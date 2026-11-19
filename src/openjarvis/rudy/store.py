@@ -11,6 +11,7 @@ import os
 import sqlite3
 import time
 import uuid
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -43,8 +44,12 @@ create index if not exists ev_m on events(mission_id, id);
 TERMINAL = {"done", "cancelled", "blocked"}
 
 
+def database_path() -> Path:
+    return Path(os.environ.get("RUDY_HOME", Path.home() / ".openjarvis-rudy")) / "rudy.db"
+
+
 def home() -> Path:
-    p = Path(os.environ.get("RUDY_HOME", Path.home() / ".openjarvis-rudy"))
+    p = database_path().parent
     p.mkdir(parents=True, exist_ok=True)
     return p
 
@@ -180,3 +185,16 @@ class Store:
         return [
             dict(r) for r in self.db.execute(q, (status, limit) if status else (limit,))
         ]
+
+    @staticmethod
+    def read_missions(path: Path) -> list[dict]:
+        """Read the entire mission list without initializing or migrating the store."""
+        with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+            db.row_factory = sqlite3.Row
+            return [
+                dict(row)
+                for row in db.execute(
+                    "select id,playbook,department,worker,status,step,used_tokens,updated "
+                    "from missions order by updated desc"
+                )
+            ]

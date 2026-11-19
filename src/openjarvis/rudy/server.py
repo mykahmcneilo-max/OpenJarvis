@@ -21,6 +21,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from .playbooks import PLAYBOOKS
+from .report import build_report
 from .runner import run
 from .store import Store, home
 
@@ -95,6 +96,12 @@ def sprite(name: str):
 @app.get("/api/missions")
 def missions() -> list[dict]:
     return _store().missions()
+
+
+@app.get("/api/report")
+def report() -> dict:
+    data, markdown = build_report()
+    return {**data, "markdown": markdown}
 
 
 @app.get("/api/missions/{mid}")

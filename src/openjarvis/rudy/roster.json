@@ -1,0 +1,205 @@
+{
+  "teams": [
+    {
+      "id": "command",
+      "name": "Command",
+      "goal": "M3 · coordinate the RUDY rollout",
+      "members": [
+        {
+          "name": "Zack.1",
+          "kind": "claude",
+          "model": "Claude",
+          "schedule": "General check-ins and on demand"
+        },
+        {
+          "name": "Cody.1",
+          "kind": "codex",
+          "model": "Codex",
+          "schedule": "Queued work while on duty"
+        }
+      ]
+    },
+    {
+      "id": "intelligence",
+      "name": "Intelligence",
+      "goal": "M1 · map the codebase and evaluate tools",
+      "members": [
+        {
+          "name": "intel-2 (cartographer)",
+          "kind": "local",
+          "model": "qwen2.5:7b",
+          "schedule": "On demand"
+        },
+        {
+          "name": "intel-3 (tool evaluator)",
+          "kind": "local",
+          "model": "qwen3.5:9b",
+          "schedule": "On demand"
+        }
+      ]
+    },
+    {
+      "id": "tiktok",
+      "name": "TikTok Intel",
+      "goal": "M4 · review saved clips and identify useful tools",
+      "members": [
+        {
+          "name": "RUDY TikTok Scout",
+          "kind": "script",
+          "model": null,
+          "schedule": "Every 3 hours"
+        },
+        {
+          "name": "intel-1 (tiktok scout)",
+          "kind": "local",
+          "model": "qwen3.5:9b",
+          "schedule": "During collection or on demand"
+        },
+        {
+          "name": "Deep Watch vision",
+          "kind": "local",
+          "model": "qwen2.5vl:7b",
+          "schedule": "During deep-watch analysis"
+        }
+      ]
+    },
+    {
+      "id": "scouts",
+      "name": "Scouts",
+      "goal": "M4 · route useful research to departments",
+      "members": [
+        {
+          "name": "RUDY Scouts",
+          "kind": "script",
+          "model": null,
+          "schedule": "Every 4 hours"
+        },
+        {
+          "name": "scout-1 (grader)",
+          "kind": "local",
+          "model": "qwen2.5:7b",
+          "schedule": "During collection or on demand"
+        }
+      ]
+    },
+    {
+      "id": "pathfinders",
+      "name": "Pathfinders",
+      "goal": "M4 · resolve tool and repository clues",
+      "members": [
+        {
+          "name": "pf-1 (resolver)",
+          "kind": "local",
+          "model": "qwen2.5:7b / qwen3.5:9b",
+          "schedule": "On demand"
+        }
+      ]
+    },
+    {
+      "id": "recruiters",
+      "name": "Recruiters",
+      "goal": "M4 · evaluate candidate models",
+      "members": []
+    },
+    {
+      "id": "redteam",
+      "name": "Red Team",
+      "goal": "M5 · review security and sign off on cutover",
+      "members": []
+    },
+    {
+      "id": "blueteam",
+      "name": "Blue Team",
+      "goal": "M5 · monitor integrity and investigate detections",
+      "members": []
+    },
+    {
+      "id": "ops",
+      "name": "Ops",
+      "goal": "M3 · keep scheduled operations and dispatch running",
+      "members": [
+        {
+          "name": "RUDY Watch Officer",
+          "kind": "script",
+          "model": null,
+          "schedule": "Every 5 minutes"
+        },
+        {
+          "name": "local-1 (queue writer)",
+          "kind": "local",
+          "model": "qwen3.5:9b",
+          "schedule": "Local queue during watch runs"
+        },
+        {
+          "name": "local-2 (queue writer)",
+          "kind": "local",
+          "model": "qwen3.5:9b",
+          "schedule": "Local queue during watch runs"
+        }
+      ]
+    },
+    {
+      "id": "school",
+      "name": "School",
+      "goal": "M2 · answer school questions and check report freshness",
+      "members": [
+        {
+          "name": "school-1 (assignments)",
+          "kind": "script",
+          "model": null,
+          "schedule": "On demand"
+        }
+      ]
+    },
+    {
+      "id": "finance",
+      "name": "Finance",
+      "goal": "M4 · organize finance workflows",
+      "members": []
+    },
+    {
+      "id": "creative",
+      "name": "Creative/3D Studio",
+      "goal": "M4 · produce and review original RUDY assets",
+      "members": [
+        {
+          "name": "Studio designer",
+          "kind": "local",
+          "model": null,
+          "schedule": "On demand"
+        }
+      ]
+    },
+    {
+      "id": "appdev",
+      "name": "App Dev & UI",
+      "goal": "M4 · build the RUDY interfaces",
+      "members": []
+    },
+    {
+      "id": "media",
+      "name": "Media & Org",
+      "goal": "M4 · organize media and research",
+      "members": []
+    },
+    {
+      "id": "agentops",
+      "name": "Agent Ops",
+      "goal": "M3 · coordinate agent routing and recovery",
+      "members": []
+    },
+    {
+      "id": "reliability",
+      "name": "Reliability",
+      "goal": "M3 · verify recovery, retries, and health",
+      "members": [
+        {
+          "name": "rel-2 (regression)",
+          "kind": "local",
+          "model": "qwen2.5:7b / qwen3.5:9b",
+          "schedule": "On demand"
+        }
+      ]
+    }
+  ]
+}

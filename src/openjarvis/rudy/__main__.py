@@ -1,4 +1,4 @@
-"""CLI: python -m openjarvis.rudy run <playbook> key=value ... | map <dir> [<dir>...] | list | events <id>"""
+"""CLI: python -m openjarvis.rudy run <playbook> key=value ... | map <dir> [<dir>...] | list | events <id> | report"""
 
 from __future__ import annotations
 
@@ -11,8 +11,14 @@ from .store import Store
 
 
 def main(argv: list[str]) -> None:
-    st = Store()
     cmd = argv[0] if argv else "list"
+    if cmd == "report":
+        from .report import build_report
+
+        _, markdown = build_report()
+        print(markdown, end="")
+        return
+    st = Store()
     if cmd == "run":
         pb, kv = argv[1], dict(a.split("=", 1) for a in argv[2:])
         mid = st.create(

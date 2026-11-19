@@ -256,6 +256,10 @@ def _run_claimed(
             time.sleep(back)
             i = nxt
             continue
+        if s["kind"] == "llm" and s.get("checkpoint_after_verify"):
+            # The previous checkpoint can replay this draft if verification is interrupted.
+            i += 1
+            continue
         i += 1
         if not save(step=i, result={"ctx": ctx}):
             return store.get(mid)

@@ -8,6 +8,7 @@ import ast
 import re
 from pathlib import Path
 
+from .playbooks_local import LOCAL_PLAYBOOKS
 from .playbooks_ops import OPS_PLAYBOOKS
 
 REPO = Path(__file__).resolve().parents[3]
@@ -280,6 +281,7 @@ def _triage_verify(ctx: dict) -> tuple[bool, str]:
 
 
 PLAYBOOKS = {
+    **LOCAL_PLAYBOOKS,
     **OPS_PLAYBOOKS,
     "repo.triage": {
         "department": "intelligence",
