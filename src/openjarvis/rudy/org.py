@@ -22,6 +22,7 @@ TARGET = 200
 
 # (branch, department, role, count, engine, cadence_min, duty, params, charter)
 # engine: claude | codex | script | local1 (qwen2.5:7b) | local2 (qwen3.5:9b)
+#         | premium:<deepseek|gemini|grok|kimi> (OpenRouter, capped, falls back to local2)
 CO, AR = "Company", "Army"
 SPEC: list[tuple] = [
     # ── Company Branch: builds the RUDY desktop app ────────────────────────────
@@ -174,7 +175,7 @@ SPEC: list[tuple] = [
             "Release" if sq == "Release" else f"Engineering · {sq}",
             f"{sq} Lead",
             1,
-            "local2",
+            "premium:deepseek",
             120,
             "review",
             {"squad": sq.lower()},
@@ -195,7 +196,7 @@ SPEC: list[tuple] = [
         "Engineering · Frontend",
         "Frontend Engineer",
         6,
-        "local2",
+        "premium:deepseek",
         150,
         "ticket_work",
         {"squad": "frontend"},
@@ -206,7 +207,7 @@ SPEC: list[tuple] = [
         "Engineering · Desktop",
         "Desktop Engineer",
         5,
-        "local2",
+        "premium:deepseek",
         150,
         "ticket_work",
         {"squad": "desktop"},
@@ -217,7 +218,7 @@ SPEC: list[tuple] = [
         "Engineering · Platform",
         "Platform Engineer",
         5,
-        "local2",
+        "premium:deepseek",
         150,
         "ticket_work",
         {"squad": "platform"},
@@ -294,7 +295,7 @@ SPEC: list[tuple] = [
         "QA",
         "Code Reviewer",
         1,
-        "local2",
+        "premium:kimi",
         120,
         "code_review",
         {},
@@ -305,7 +306,7 @@ SPEC: list[tuple] = [
         "Security",
         "Security Engineer",
         2,
-        "local2",
+        "premium:grok",
         240,
         "security_review",
         {},
@@ -653,7 +654,7 @@ SPEC: list[tuple] = [
         "Swarm Lab",
         "Swarm Researcher",
         8,
-        "local2",
+        "premium:kimi",
         480,
         "library_study",
         {},
@@ -732,7 +733,7 @@ SPEC: list[tuple] = [
         "Mission Control",
         "Grader",
         2,
-        "local2",
+        "premium:gemini",
         45,
         "grade",
         {},

@@ -23,9 +23,10 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-from . import llm, org
+from . import llm, org, premium
 
 CHAT: Callable[..., dict] = llm.chat  # tests swap this out
+PREMIUM: Callable[..., dict] = premium.chat  # tier 3 (OpenRouter), falls back to CHAT
 NL = chr(10)
 SQUADS = ("frontend", "desktop", "platform", "widget", "mobile", "agents", "release")
 KINDS = ("code", "design", "art", "test", "doc")
@@ -166,13 +167,32 @@ class Job:
             "brief. Use only facts from the context; say 'unknown' instead of guessing. Never include "
             "secrets, phone numbers or email addresses."
         )
-        r = CHAT(
-            task + NL + NL + "CONTEXT:" + NL + context[-14000:],
-            tier=self.tier,
-            system=system,
-            max_tokens=max_tokens,
-            json_mode=json_mode,
-        )
+        prompt = task + NL + NL + "CONTEXT:" + NL + context[-14000:]
+        r = None
+        if self.seat["engine"].startswith("premium:"):
+            try:
+                r = PREMIUM(
+                    prompt,
+                    family=self.seat["engine"].split(":", 1)[1],
+                    system=system,
+                    max_tokens=max_tokens,
+                    json_mode=json_mode,
+                )
+                self.rec["premium_calls"] = self.rec.get("premium_calls", 0) + 1
+                self.rec["premium_usd"] = round(
+                    self.rec.get("premium_usd", 0.0) + float(r.get("usd") or 0), 6
+                )
+            except premium.PremiumUnavailable as e:
+                self.rec["premium_fallback"] = str(e)[:120]
+                r = None
+        if r is None:
+            r = CHAT(
+                prompt,
+                tier=self.tier,
+                system=system,
+                max_tokens=max_tokens,
+                json_mode=json_mode,
+            )
         self.in_tokens += int(r.get("in_tokens", 0) or 0)
         self.out_tokens += int(r.get("out_tokens", 0) or 0)
         return (r.get("text") or "").strip()
@@ -899,7 +919,8 @@ def duty_usage_watch(job: Job) -> None:
     _write(
         company_dir() / "Budget.md",
         f"# 💰 Budget: local model usage{NL}{NL}Updated {_stamp()}. All seats run on local Ollama models "
-        f"(free); total tokens so far: {total:,}. Premium (Claude, Codex) usage is on the Status Board.{NL}{NL}"
+        f"(free); total tokens so far: {total:,}. Claude and Codex usage is on the Status Board. Premium API (Gemini/Grok/DeepSeek/Kimi via OpenRouter) today: "
+        f"${premium.spent_today()['usd']:.4f} of ${premium.daily_cap():.2f} cap, {premium.spent_today()['calls']} calls.{NL}{NL}"
         f"| Branch | Department | Bots | Tokens | Ran last hour |{NL}|---|---|---|---|---|{NL}"
         + NL.join(rows)
         + NL,
