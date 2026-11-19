@@ -30,6 +30,9 @@ MODELS = {
     "grok": "x-ai/grok-4.3",  # security review
     "kimi": "moonshotai/kimi-k3.1-pro",  # strongest coder; code review, swarm study
 }
+# Thinking models spend the budget and return no text unless reasoning is off; Gemini
+# requires reasoning, so it gets low effort plus headroom instead.
+REASONING = {"gemini": {"effort": "low", "exclude": True}}
 REDACT = [
     (
         re.compile(
@@ -133,10 +136,10 @@ def chat(
         "model": model,
         "messages": ([{"role": "system", "content": redact(system)}] if system else [])
         + [{"role": "user", "content": redact(prompt)}],
-        "max_tokens": max_tokens,
+        "max_tokens": max_tokens + (512 if family in REASONING else 0),
         "temperature": 0.2,
         "usage": {"include": True},
-        "reasoning": {"exclude": True, "effort": "low"},
+        "reasoning": REASONING.get(family, {"enabled": False}),
     }
     if json_mode:
         body["response_format"] = {"type": "json_object"}
