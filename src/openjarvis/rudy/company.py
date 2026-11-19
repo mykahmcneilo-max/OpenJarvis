@@ -2,7 +2,7 @@
 
 The Company Branch runs like a software company building the RUDY desktop app:
 roadmap -> sprint planning (CPO) -> refinement (PMs) -> ticket work (designers,
-engineers, testers, writers) -> review (leads) -> build (code tickets go to Cody.1, the
+engineers, testers, writers) -> review (leads) -> build (code tickets go to Cody.2, the
 CTO, through the task queue) -> done, with a CEO memo, standups, code and security
 review, metrics, budget and privacy checks around it. Army seats digest their team's
 feeds, scan code, triage missions and watch health.
@@ -266,7 +266,7 @@ Owner: the CEO and CPO of the RUDY Company Branch. The product is the desktop ap
 
 ## Rules
 - Loopback only. No secrets, phone numbers or emails in code (the fork is public).
-- Local models draft; Cody.1 (CTO) writes the code; the General verifies and commits.
+- Local models draft; Cody.2 (CTO) writes the code; the General verifies and commits.
 """
 
 SEED = [
@@ -565,7 +565,7 @@ REPO_CONTEXT = {
 }
 
 WORK_ASK = {
-    "code": "Write an IMPLEMENTATION BRIEF for Cody.1 (the CTO), who will write the real code: 'Files' (real paths "
+    "code": "Write an IMPLEMENTATION BRIEF for Cody.2 (the CTO), who will write the real code: 'Files' (real paths "
     "from the context only; mark new files NEW), 'Approach' (numbered steps), 'Draft' (the core code, max 60 "
     "lines), 'Tests' (cases), 'Risks'.",
     "design": "Write a DESIGN SPEC: 'Layout', 'Components', 'States' (empty, loading, error, offline), 'Tokens' "
@@ -957,7 +957,7 @@ def duties() -> dict[str, Callable[[Job], None]]:
     return {**DUTIES, **ARMY_DUTIES}
 
 
-# ── build handoff to the CTO (Cody.1) ────────────────────────────────────────
+# ── build handoff to the CTO (Cody.2) ────────────────────────────────────────
 def handoff_builds() -> list[str]:
     ops = org.ops_dir()
     bl_path = ops / "backlog.json"
@@ -982,7 +982,7 @@ def handoff_builds() -> list[str]:
         ):
             t["status"] = "done" if q["status"] == "done" else "todo"
             t["notes"].append(
-                f"{_stamp()} Cody.1 build {q['status']} (General verifies and commits)"
+                f"{_stamp()} Cody.2 build {q['status']} (General verifies and commits)"
             )
             save_ticket(t)
     waiting = sum(1 for x in backlog if str(x.get("id", "")).startswith("C-TK-")) + sum(
@@ -999,24 +999,25 @@ def handoff_builds() -> list[str]:
             min(1, len(backlog)),
             {
                 "id": f"C-{t['id']}",
+                "owner": "cody2",
                 "title": f"Company build {t['id']}: {t['title']}"[:110],
                 "sandbox": "workspace-write",
                 "cwd": str(worktree()).replace("\\", "/"),
                 "add_dirs": [str(ops).replace("\\", "/")],
                 "prompt": (
-                    f"You are Cody.1 (Codex), CTO of the RUDY Company Branch, building the RUDY desktop app. "
+                    f"You are Cody.2 (Codex), CTO of the RUDY Company Branch, building the RUDY desktop app. "
                     f"Implement ticket {t['id']}: {t['title']} (squad {t['squad']}). Acceptance criteria: "
                     + "; ".join(t["acceptance"])
                     + f". The squad's implementation brief is at {brief}: read it, "
                     "but it was drafted by a small local model, so check every file path and API against the real "
                     "code and fix what's wrong. Work in this worktree; add or update tests (the General runs "
                     "them). Keep the change under an hour; if it is bigger, do the first slice and write the rest "
-                    "as notes in your report. " + RULES
+                    "as notes in your report. " + RULES.replace("Cody.1", "Cody.2")
                 ),
             },
         )
         t["handed"] = True
-        t["notes"].append(f"{_stamp()} handed to Cody.1 as C-{t['id']}")
+        t["notes"].append(f"{_stamp()} handed to Cody.2 (CTO) as C-{t['id']}")
         save_ticket(t)
         handed.append(t["id"])
         waiting += 1
@@ -1033,7 +1034,7 @@ def write_sprint_board() -> Path:
         ("todo", "📋 To do"),
         ("doing", "🔨 Doing"),
         ("review", "👀 Review"),
-        ("build", "🏗️ Build (Cody.1)"),
+        ("build", "🏗️ Build (Cody.2)"),
         ("done", "✅ Done"),
     ]
     lines = [

@@ -44,8 +44,8 @@ SPEC: list[tuple] = [
         "codex",
         0,
         "lead",
-        {"name": "Cody.1"},
-        "Cody.1 (Codex). Owns architecture and turns approved code tickets into real commits.",
+        {"name": "Cody.2"},
+        "Cody.2 (Codex), a council head. Owns architecture and turns approved code tickets into real code.",
     ),
     (
         CO,
@@ -419,8 +419,8 @@ SPEC: list[tuple] = [
         "codex",
         0,
         "lead",
-        {"name": "Cody.1 (CW5 duty)"},
-        "Cody.1's army duty: 10-minute briefings to the General.",
+        {"name": "Cody.1"},
+        "Cody.1 (Codex), a council head. Army missions and 10-minute briefings to the General.",
     ),
     (
         AR,

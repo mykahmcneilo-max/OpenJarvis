@@ -63,7 +63,7 @@ def test_org_has_200_unique_seats_in_two_branches():
         "QA Lead",
     } <= roles
     assert {s["duty"] for s in seats} <= set(company.duties())
-    assert next(s for s in seats if s["role"] == "CTO")["name"] == "Cody.1"
+    assert next(s for s in seats if s["role"] == "CTO")["name"] == "Cody.2"
 
 
 def test_due_staggers_new_seats_and_respects_cadence(env):
@@ -126,6 +126,7 @@ def test_ticket_flow_work_review_build_handoff_and_close(env):
     bl = json.loads((env["ops"] / "backlog.json").read_text(encoding="utf-8"))
     assert [x["id"] for x in bl] == ["T099", f"C-{t['id']}"]
     assert "CTO" in bl[1]["prompt"] and "RULES" in bl[1]["prompt"]
+    assert bl[1]["owner"] == "cody2" and "Cody.2" in bl[1]["prompt"]
     assert company.handoff_builds() == []  # already handed
 
     (env["ops"] / "queue").mkdir()
