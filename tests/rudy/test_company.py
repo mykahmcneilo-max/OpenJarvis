@@ -8,7 +8,7 @@ import time
 
 import pytest
 
-from openjarvis.rudy import company, org
+from openjarvis.rudy import army, company, org
 
 
 @pytest.fixture()
@@ -62,7 +62,7 @@ def test_org_has_200_unique_seats_in_two_branches():
         "Frontend Engineer",
         "QA Lead",
     } <= roles
-    assert {s["duty"] for s in seats} <= set(company.DUTIES)
+    assert {s["duty"] for s in seats} <= set(company.duties())
     assert next(s for s in seats if s["role"] == "CTO")["name"] == "Cody.1"
 
 
@@ -221,12 +221,11 @@ def test_work_runs_due_seats_writes_boards_and_tracks_usage(env, monkeypatch):
         s["id"]: {"last": time.time() - 10 * 86400} for s in seats
     }  # everyone overdue
     org.save_state(st)
-    monkeypatch.setattr(
-        company,
-        "duty_run_playbook",
+    monkeypatch.setitem(
+        army.ARMY_DUTIES,
+        "run_playbook",
         lambda job: setattr(job, "note", "skipped in test"),
     )
-    monkeypatch.setitem(company.DUTIES, "run_playbook", company.duty_run_playbook)
     res = company.work(budget_s=120, max_jobs=12)
     assert res["ran"] == 12 and res["due_left"] > 0
     assert (env["vault"] / "Company" / "Sprint Board.md").exists()
