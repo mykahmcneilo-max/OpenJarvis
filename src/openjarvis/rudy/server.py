@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import queue
+import re
 import secrets
 import subprocess
 import threading
@@ -20,6 +21,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
+from .intelligence import build_intelligence
 from .playbooks import PLAYBOOKS
 from .report import build_report
 from .runner import run
@@ -29,7 +31,12 @@ PORT = int(os.environ.get("RUDY_PORT", "8765"))
 HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
 ORIGINS = {f"http://{h}" for h in HOSTS}
 COMMAND_ORIGINS = {"http://tauri.localhost", "tauri://localhost", "http://localhost:5173"}
-COMMAND_READS = {"/api/missions", "/api/report", "/api/org"}
+INTELLIGENCE_PATH = "/api/intelligence"
+COMMAND_READS = {"/api/missions", "/api/report", "/api/org", INTELLIGENCE_PATH}
+COMMAND_INSPECTION = re.compile(r"/api/(?:missions|diagnose)/[0-9a-f]{12}")
+COMMAND_MUTATION = re.compile(r"/api/missions/[0-9a-f]{12}/(?:cancel|retry)")
+COMMAND_TOKEN_PATH = "/api/command/operator-token"
+COMMAND_EVIDENCE_FIELDS = ("step", "evidence", "reason", "route", "model", "next")
 TOKEN = secrets.token_urlsafe(24)
 UI = Path(__file__).with_name("ui.html")
 JOBS: queue.Queue = queue.Queue(maxsize=50)
@@ -41,16 +48,33 @@ app = FastAPI(title="RUDY")
 async def guard(request: Request, call_next):
     if request.headers.get("host", "") not in HOSTS:
         return JSONResponse({"error": "host not allowed"}, status_code=403)
-    if request.method not in ("GET", "HEAD", "OPTIONS"):
-        origin = request.headers.get("origin")
-        if origin and origin not in ORIGINS:
+    path = request.url.path
+    origin = request.headers.get("origin")
+    if path == INTELLIGENCE_PATH and origin and origin not in COMMAND_ORIGINS | ORIGINS:
+        return JSONResponse({"error": "origin not allowed"}, status_code=403)
+    desktop_operator = origin in COMMAND_ORIGINS and COMMAND_MUTATION.fullmatch(path) is not None
+    if request.method == "OPTIONS" and desktop_operator:
+        response = JSONResponse({}, status_code=200)
+        response.headers["Access-Control-Allow-Methods"] = "POST"
+        response.headers["Access-Control-Allow-Headers"] = "Content-Type, X-RUDY-Token"
+    elif request.method not in ("GET", "HEAD", "OPTIONS"):
+        if origin and origin not in ORIGINS and not (
+            request.method == "POST" and desktop_operator
+        ):
             return JSONResponse({"error": "origin not allowed"}, status_code=403)
         if not secrets.compare_digest(request.headers.get("x-rudy-token", ""), TOKEN):
-            return JSONResponse({"error": "missing or bad token"}, status_code=403)
-    response = await call_next(request)
-    if request.method == "GET" and request.url.path in COMMAND_READS:
+            response = JSONResponse({"error": "missing or bad token"}, status_code=403)
+        else:
+            response = await call_next(request)
+    else:
+        response = await call_next(request)
+    if (desktop_operator and request.method in ("POST", "OPTIONS")) or (
+        request.method == "GET" and (
+            path in COMMAND_READS or path == COMMAND_TOKEN_PATH
+            or COMMAND_INSPECTION.fullmatch(path)
+        )
+    ):
         response.headers.append("Vary", "Origin")
-        origin = request.headers.get("origin")
         if origin in COMMAND_ORIGINS:
             response.headers["Access-Control-Allow-Origin"] = origin
     return response
@@ -85,6 +109,13 @@ def ui() -> str:
     return UI.read_text(encoding="utf-8").replace("__RUDY_TOKEN__", TOKEN)
 
 
+@app.get(COMMAND_TOKEN_PATH)
+def command_operator_token(request: Request) -> JSONResponse:
+    if request.headers.get("origin") not in COMMAND_ORIGINS:
+        raise HTTPException(403, "origin not allowed")
+    return JSONResponse({"token": TOKEN}, headers={"Cache-Control": "no-store"})
+
+
 SPRITES = Path.home() / ".openjarvis" / "rudy" / "studio" / "sprites"
 SPRITE_NAMES = {
     f"soldier-{s}.png"
@@ -115,8 +146,13 @@ def report() -> dict:
     return {**data, "markdown": markdown}
 
 
+@app.get(INTELLIGENCE_PATH)
+def intelligence() -> JSONResponse:
+    return JSONResponse(build_intelligence(), headers={"Cache-Control": "no-store"})
+
+
 @app.get("/api/missions/{mid}")
-def mission(mid: str) -> dict:
+def mission(mid: str, request: Request) -> dict:
     st = _store()
     try:
         m = st.get(mid)
@@ -124,9 +160,40 @@ def mission(mid: str) -> dict:
         raise HTTPException(404)
     ctx = (m["result"] or {}).get("ctx", {})
     m["result"] = {k: v for k, v in (m["result"] or {}).items() if k != "ctx"}
-    m["playbook_steps"] = [s["name"] for s in PLAYBOOKS[m["playbook"]]["steps"]]
+    steps = PLAYBOOKS.get(m["playbook"], {}).get("steps", [])
+    m["playbook_steps"] = [s["name"] for s in steps]
     m["ambiguous"] = "_intent" in ctx
     m["events"] = st.events(mid)
+    if request.headers.get("origin") in COMMAND_ORIGINS:
+        result = {
+            k: m["result"][k]
+            for k in ("blocker", "output", "source", "date")
+            if k in m["result"]
+        }
+        if m["playbook"] == "school.assignments_due" and "output" in result:
+            result.setdefault("source", ctx.get("source"))
+            result.setdefault("date", ctx.get("report_checked"))
+        return {
+            "step": m["step"],
+            "playbook_steps": m["playbook_steps"],
+            "result": result,
+            "ambiguous": m["status"] == "blocked" and m["ambiguous"],
+            "operator_actions": ["cancel", "retry"],
+            "dependencies": m.get("dependencies"),
+            "approvals_needed": m.get("approvals_needed"),
+            "events": [
+                {
+                    "id": event["id"],
+                    "kind": event["kind"],
+                    "detail": {
+                        k: event["detail"][k]
+                        for k in COMMAND_EVIDENCE_FIELDS
+                        if k in event["detail"]
+                    },
+                }
+                for event in m["events"][-12:]
+            ],
+        }
     return m
 
 
@@ -182,9 +249,12 @@ def retry(mid: str, body: dict | None = None) -> dict:
 
 
 @app.get("/api/diagnose/{mid}")
-def diagnose(mid: str) -> dict:
+def diagnose(mid: str, request: Request) -> dict:
     st = _store()
-    m = st.get(mid)
+    try:
+        m = st.get(mid)
+    except KeyError:
+        raise HTTPException(404)
     ev = st.events(mid)
     bad = [
         e
@@ -192,7 +262,7 @@ def diagnose(mid: str) -> dict:
         if e["kind"] in ("blocked", "retry", "halted", "runner_error")
         or (e["kind"] == "verify" and not e["detail"].get("ok", False))
     ]
-    steps = [s["name"] for s in PLAYBOOKS[m["playbook"]]["steps"]]
+    steps = PLAYBOOKS.get(m["playbook"], {}).get("steps", [])
     blocker = (m["result"] or {}).get("blocker") or ""
     if "ambiguous" in blocker or "outcome unknown" in blocker:
         nxt = "A side effect may already have happened. Check it, then Retry with 'it ran' or 'run again'."
@@ -202,14 +272,16 @@ def diagnose(mid: str) -> dict:
             "waiting": "Emergency stop is on. Clear it, then Retry.",
             "cancelled": "Cancelled by operator. Retry resumes from the saved step.",
         }.get(m["status"], "Nothing to fix.")
-    return {
+    result = {
         "status": m["status"],
-        "failed_step": steps[m["step"]] if m["step"] < len(steps) else None,
+        "failed_step": steps[m["step"]]["name"] if 0 <= m["step"] < len(steps) else None,
         "blocker": blocker,
-        "evidence": [e["detail"] for e in bad][-5:],
         "attempts": m["attempts"],
         "next": nxt,
     }
+    if request.headers.get("origin") not in COMMAND_ORIGINS:
+        result["evidence"] = [e["detail"] for e in bad][-5:]
+    return result
 
 
 @app.get("/api/health")

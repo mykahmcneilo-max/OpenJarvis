@@ -1,65 +1,21 @@
-import { useEffect, useState } from 'react';
-
-type Mission = { id: string; playbook: string; status: string; step: number; total_steps: number };
-type Report = {
-  teams: { id: string; name: string; member_count: number }[];
-  usage: { local_tokens: number | null; premium_calls: number | null; preview_premium_calls: number };
-};
-type Org = { seats: { branch: string; department: string }[] };
-type Feed<T> = { data?: T; unavailable?: boolean };
-
-function useRudyFeed<T>(endpoint: 'missions' | 'report' | 'org') {
-  const [feed, setFeed] = useState<Feed<T>>({});
-  useEffect(() => {
-    let active = true;
-    let pending: AbortController | undefined;
-    async function refresh() {
-      const request = new AbortController();
-      pending = request;
-      const timeout = window.setTimeout(() => request.abort(), 8000);
-      try {
-        const response = await fetch(`http://127.0.0.1:8765/api/${endpoint}`, {
-          credentials: 'omit',
-          redirect: 'error',
-          cache: 'no-store',
-          signal: request.signal,
-        });
-        if (endpoint === 'org' && response.status === 404) {
-          if (active) setFeed({});
-          return;
-        }
-        if (!response.ok) throw new Error(`RUDY HTTP ${response.status}`);
-        const data: T = await response.json();
-        if (active) setFeed({ data });
-      } catch {
-        if (active) setFeed((previous) => ({ ...previous, unavailable: true }));
-      } finally {
-        window.clearTimeout(timeout);
-        if (pending === request) pending = undefined;
-      }
-    }
-    void refresh();
-    const timer = window.setInterval(() => {
-      if (!pending) void refresh();
-    }, 10000);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-      pending?.abort();
-    };
-  }, [endpoint]);
-  return feed;
-}
+import {
+  useRudyFeed, type RudyFeed as Feed, type RudyMission as Mission,
+  type RudyOrg as Org, type RudyReport as Report,
+} from '../lib/rudy-feed';
 
 const card = 'rounded-xl border border-border bg-card p-4';
 const muted = 'text-sm text-muted-foreground';
+const themedCard = 'rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-secondary)] p-4';
+const themedMuted = 'text-sm text-[var(--color-text-secondary)]';
 const count = (value: number | null) => value?.toLocaleString() ?? 'Unknown';
 
-export function RudyCommandView({ missions, report, org }: {
-  missions: Feed<Mission[]>;
+export function RudyReportCards({ report, org, themed = false }: {
   report: Feed<Report>;
   org: Feed<Org>;
+  themed?: boolean;
 }) {
+  const surfaceClass = themed ? themedCard : card;
+  const mutedClass = themed ? themedMuted : muted;
   const departments = new Map<string, number>();
   const seats = org.data?.seats ?? [];
   for (const { branch, department } of seats) {
@@ -67,9 +23,52 @@ export function RudyCommandView({ missions, report, org }: {
     departments.set(label, (departments.get(label) ?? 0) + 1);
   }
   const teams = report.data?.teams ?? [];
-  const rows = missions.data ?? [];
   const usage = report.data?.usage;
 
+  return (
+    <>
+        <section aria-label="Usage" className={`${surfaceClass} flex flex-wrap gap-x-8 gap-y-2 text-sm`}>
+          {usage ? <>
+            <span>Local tokens <strong>{count(usage.local_tokens)}</strong></span>
+            <span>Premium calls <strong>{count(usage.premium_calls)}</strong></span>
+            <span>Preview premium calls <strong>{count(usage.preview_premium_calls)}</strong></span>
+          </> : <span className={mutedClass}>{report.unavailable ? 'Usage unavailable.' : 'Loading usage…'}</span>}
+          {themed && report.unavailable && usage && <span className={mutedClass}>Showing the last report.</span>}
+        </section>
+        <section className="space-y-3">
+          <h2 className="text-lg font-semibold">Teams</h2>
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {teams.map((team) => (
+              <li key={team.id} className={surfaceClass}>
+                <h3 className="font-medium">{team.name}</h3>
+                <p className={mutedClass}>{count(team.member_count)} members</p>
+              </li>
+            ))}
+          </ul>
+          {!teams.length && <p className={mutedClass}>{report.data ? 'No teams reported.' : report.unavailable ? 'Teams unavailable.' : 'Loading teams…'}</p>}
+        </section>
+        {(org.data || org.unavailable) && (
+          <section className="space-y-3">
+            <h2 className="text-lg font-semibold">Bot departments</h2>
+            {org.unavailable && <p className={mutedClass}>Org data unavailable. Showing the last seat counts, if available.</p>}
+            {org.data && <p className={mutedClass}>{seats.length ? `${seats.length} bot seats` : 'No bot seats reported.'}</p>}
+            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {[...departments].map(([label, seats]) => (
+                <li key={label} className={surfaceClass}>{label}<p className={mutedClass}>{seats} bot seats</p></li>
+              ))}
+            </ul>
+          </section>
+        )}
+    </>
+  );
+}
+
+export function RudyCommandView({ missions, report, org }: {
+  missions: Feed<Mission[]>;
+  report: Feed<Report>;
+  org: Feed<Org>;
+}) {
+  const rows = missions.data ?? [];
   return (
     <div className="flex-1 overflow-y-auto px-6 py-8">
       <div className="mx-auto max-w-5xl space-y-8">
@@ -83,37 +82,7 @@ export function RudyCommandView({ missions, report, org }: {
                 : missions.data && report.data ? 'Connected to local RUDY' : 'Connecting to local RUDY…'}
           </p>
         </header>
-        <section aria-label="Usage" className={`${card} flex flex-wrap gap-x-8 gap-y-2 text-sm`}>
-          {usage ? <>
-            <span>Local tokens <strong>{count(usage.local_tokens)}</strong></span>
-            <span>Premium calls <strong>{count(usage.premium_calls)}</strong></span>
-            <span>Preview premium calls <strong>{count(usage.preview_premium_calls)}</strong></span>
-          </> : <span className={muted}>{report.unavailable ? 'Usage unavailable.' : 'Loading usage…'}</span>}
-        </section>
-        <section className="space-y-3">
-          <h2 className="text-lg font-semibold">Teams</h2>
-          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {teams.map((team) => (
-              <li key={team.id} className={card}>
-                <h3 className="font-medium">{team.name}</h3>
-                <p className={muted}>{count(team.member_count)} members</p>
-              </li>
-            ))}
-          </ul>
-          {!teams.length && <p className={muted}>{report.data ? 'No teams reported.' : report.unavailable ? 'Teams unavailable.' : 'Loading teams…'}</p>}
-        </section>
-        {(org.data || org.unavailable) && (
-          <section className="space-y-3">
-            <h2 className="text-lg font-semibold">Bot departments</h2>
-            {org.unavailable && <p className={muted}>Org data unavailable. Showing the last seat counts, if available.</p>}
-            {org.data && <p className={muted}>{seats.length ? `${seats.length} bot seats` : 'No bot seats reported.'}</p>}
-            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {[...departments].map(([label, seats]) => (
-                <li key={label} className={card}>{label}<p className={muted}>{seats} bot seats</p></li>
-              ))}
-            </ul>
-          </section>
-        )}
+        <RudyReportCards report={report} org={org} />
         <section className="space-y-3">
           <h2 className="text-lg font-semibold">Missions</h2>
           {!rows.length && <p className={muted}>{missions.data ? 'No missions yet.' : missions.unavailable ? 'Missions unavailable.' : 'Loading missions…'}</p>}
