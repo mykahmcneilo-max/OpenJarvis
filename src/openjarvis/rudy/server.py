@@ -76,6 +76,22 @@ def ui() -> str:
     return UI.read_text(encoding="utf-8").replace("__RUDY_TOKEN__", TOKEN)
 
 
+SPRITES = Path.home() / ".openjarvis" / "rudy" / "studio" / "sprites"
+SPRITE_NAMES = {
+    f"soldier-{s}.png"
+    for s in ("queued", "working", "reviewing", "waiting", "blocked", "done")
+}
+
+
+@app.get("/sprites/{name}")
+def sprite(name: str):
+    from fastapi.responses import FileResponse
+
+    if name not in SPRITE_NAMES or not (SPRITES / name).exists():
+        raise HTTPException(404)
+    return FileResponse(SPRITES / name, media_type="image/png")
+
+
 @app.get("/api/missions")
 def missions() -> list[dict]:
     return _store().missions()

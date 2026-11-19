@@ -380,3 +380,7 @@ PLAYBOOKS = {
         ],
     },
 }
+
+from .playbooks_intel import OPS as _INTEL  # noqa: E402
+
+PLAYBOOKS.update(_INTEL)
