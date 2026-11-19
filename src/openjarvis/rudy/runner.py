@@ -1,17 +1,24 @@
 """RUDY mission runner: plan -> act -> verify -> retry/escalate/block, resumable.
 
-A playbook is a list of steps. Each step is one of:
-  {"name", "kind": "tool",   "fn": callable(ctx) -> dict}          deterministic (tier 0)
-  {"name", "kind": "llm",    "prompt": callable(ctx) -> str, "tier": 1, "key": "summary"}
-  {"name", "kind": "verify", "fn": callable(ctx) -> (ok, reason)}  gate; failure retries the
-                                                                    previous llm step one tier up
-Context (``ctx``) is persisted after every step, so a crash resumes at the next step.
+Step kinds:
+  tool    deterministic script. ``idempotent: True`` = safe to repeat (read-only).
+          Non-idempotent tools write an *intent* before dispatch; if a run dies or the
+          tool raises, the mission blocks for reconciliation instead of repeating it.
+  llm     local model call (tier 1-2), regenerated on a failed verify. The last
+          failure's evidence is appended to the next prompt.
+  verify  gate (ok, reason).
+
+Guarantees (see tests/rudy): one runner per mission (claim + lease), checkpoints only
+while holding the claim and never over a cancellation, budget checked before every
+model call, retry state (step, tier, evidence) persisted before backoff.
 """
 
 from __future__ import annotations
 
+import os
 import time
 import traceback
+import uuid
 from typing import Any
 
 from . import llm
@@ -20,26 +27,99 @@ from .store import Store, home
 MAX_ATTEMPTS = 3
 
 
+class Blocker(Exception):
+    """Non-retryable: block the mission with this reason."""
+
+
 def stop_requested() -> bool:
     return (home() / "STOP").exists()
 
 
-def run(store: Store, mid: str, playbooks: dict[str, dict]) -> dict:
+def run(
+    store: Store, mid: str, playbooks: dict[str, dict], *, resolve: str | None = None
+) -> dict:
     m = store.get(mid)
     if m["status"] in ("done", "cancelled"):
         return m
+    owner = f"{os.getpid()}-{uuid.uuid4().hex[:6]}"
+    if not store.claim(mid, owner):
+        store.event(
+            mid, "claim_refused", "", {"reason": "another runner holds this mission"}
+        )
+        return store.get(mid)
+    try:
+        return _run_claimed(store, mid, playbooks, owner, resolve)
+    finally:
+        store.release(mid, owner)
+
+
+def _run_claimed(
+    store: Store, mid: str, playbooks: dict, owner: str, resolve: str | None
+) -> dict:
+    m = store.get(mid)
     pb = playbooks[m["playbook"]]
     worker = m["worker"] or pb.get("worker", "worker")
     ctx: dict[str, Any] = (m["result"] or {}).get("ctx", {}) | {"input": m["input"]}
     steps = pb["steps"]
     i = m["step"]
-    tier_boost = 0
-    store.update(mid, status="working", worker=worker)
+    tier_boost = m["tier_boost"]
+
+    def save(**f: Any) -> bool:
+        ok = store.update_owned(mid, owner, **f)
+        if not ok:
+            store.event(
+                mid,
+                "halted",
+                worker,
+                {"reason": "cancelled or claim lost; not overwriting"},
+            )
+        return ok
+
+    # An intent left by a previous run means a side effect may or may not have happened.
+    intent = ctx.get("_intent")
+    if intent is not None and intent.get("step") == i:
+        if resolve == "done":
+            ctx.pop("_intent")
+            i += 1
+            store.event(
+                mid,
+                "reconciled",
+                "operator",
+                {"step": intent.get("name"), "as": "already ran"},
+            )
+        elif resolve == "rerun":
+            ctx.pop("_intent")
+            store.event(
+                mid,
+                "reconciled",
+                "operator",
+                {"step": intent.get("name"), "as": "run again"},
+            )
+        else:
+            save(
+                status="blocked",
+                result={
+                    "ctx": ctx,
+                    "blocker": f"ambiguous outcome: '{intent.get('name')}' may already have run. Check it, then retry with resolve=done (it ran) or resolve=rerun (run it again).",
+                },
+            )
+            store.event(
+                mid,
+                "blocked",
+                worker,
+                {
+                    "step": intent.get("name"),
+                    "evidence": "intent recorded without completion",
+                },
+            )
+            return store.get(mid)
+    if not save(status="working", worker=worker, step=i, result={"ctx": ctx}):
+        return store.get(mid)
     store.event(mid, "working", worker, {"step": i})
 
     while i < len(steps):
         if stop_requested():
-            store.update(mid, status="waiting", result={"ctx": ctx})
+            save(status="waiting", result={"ctx": ctx})
             store.event(
                 mid, "paused", worker, {"reason": "emergency stop file present"}
             )
@@ -51,24 +131,46 @@ def run(store: Store, mid: str, playbooks: dict[str, dict]) -> dict:
         s = steps[i]
         try:
             if s["kind"] == "tool":
-                ctx.update(s["fn"](ctx) or {})
+                if not s.get("idempotent"):
+                    ctx["_intent"] = {"step": i, "name": s["name"], "ts": time.time()}
+                    if not save(step=i, result={"ctx": ctx}):
+                        return store.get(mid)
+                try:
+                    ctx.update(s["fn"](ctx) or {})
+                except Exception as e:
+                    if not s.get("idempotent"):
+                        raise Blocker(
+                            f"side-effect step '{s['name']}' failed after dispatch ({type(e).__name__}: {e}); outcome unknown, reconcile before retry"
+                        ) from e
+                    raise
+                ctx.pop("_intent", None)
                 store.event(
                     mid, "step_ok", worker, {"step": s["name"], "route": "script"}
                 )
             elif s["kind"] == "llm":
+                cur = store.get(mid)
+                if cur["used_tokens"] >= cur["budget_tokens"]:
+                    raise Blocker(
+                        f"token budget exhausted ({cur['used_tokens']}/{cur['budget_tokens']}); raise the budget or simplify the mission"
+                    )
                 tier = min(s.get("tier", 1) + tier_boost, max(llm.LADDER))
+                prompt = s["prompt"](ctx)
+                if ctx.get("_last_evidence"):
+                    prompt += f"\n\nYour previous attempt failed this check: {ctx['_last_evidence']}. Fix that."
                 out = llm.chat(
-                    s["prompt"](ctx),
+                    prompt,
                     tier=tier,
                     max_tokens=s.get("max_tokens", 600),
                     json_mode=s.get("json", False),
                     system=pb.get("system", ""),
                 )
                 ctx[s.get("key", s["name"])] = out["text"]
-                used = (
-                    store.get(mid)["used_tokens"] + out["in_tokens"] + out["out_tokens"]
-                )
-                store.update(mid, used_tokens=used)
+                if not save(
+                    used_tokens=cur["used_tokens"]
+                    + out["in_tokens"]
+                    + out["out_tokens"]
+                ):
+                    return store.get(mid)
                 store.event(
                     mid,
                     "step_ok",
@@ -86,12 +188,9 @@ def run(store: Store, mid: str, playbooks: dict[str, dict]) -> dict:
                     }
                     | {"step": s["name"]},
                 )
-                if used > m["budget_tokens"]:
-                    raise RuntimeError(
-                        f"token budget exceeded ({used}/{m['budget_tokens']})"
-                    )
             elif s["kind"] == "verify":
-                store.update(mid, status="reviewing")
+                if not save(status="reviewing"):
+                    return store.get(mid)
                 ok, reason = s["fn"](ctx)
                 store.event(
                     mid,
@@ -101,16 +200,17 @@ def run(store: Store, mid: str, playbooks: dict[str, dict]) -> dict:
                 )
                 if not ok:
                     raise AssertionError(reason)
-                store.update(mid, status="working")
+                ctx.pop("_last_evidence", None)
+                if not save(status="working"):
+                    return store.get(mid)
         except Exception as e:  # retry with evidence, escalate a tier, or block
             attempts = store.get(mid)["attempts"] + 1
             evidence = f"{type(e).__name__}: {e}"
-            store.update(mid, attempts=attempts, result={"ctx": ctx})
-            if attempts >= MAX_ATTEMPTS or isinstance(e, KeyError):
-                store.update(
-                    mid,
+            if isinstance(e, (Blocker, KeyError)) or attempts >= MAX_ATTEMPTS:
+                save(
                     status="blocked",
                     step=i,
+                    attempts=attempts,
                     result={"ctx": ctx, "blocker": evidence},
                 )
                 store.event(
@@ -125,7 +225,23 @@ def run(store: Store, mid: str, playbooks: dict[str, dict]) -> dict:
                 )
                 return store.get(mid)
             tier_boost += 1
+            ctx["_last_evidence"] = evidence[:300]
+            # Redo the producing step only if it is a model call (safe to regenerate).
+            nxt = (
+                i - 1
+                if s["kind"] == "verify" and i > 0 and steps[i - 1]["kind"] == "llm"
+                else i
+            )
             back = 2**attempts
+            # Persist the retry plan BEFORE backoff so a crash resumes correctly.
+            if not save(
+                status="working",
+                step=nxt,
+                attempts=attempts,
+                tier_boost=tier_boost,
+                result={"ctx": ctx},
+            ):
+                return store.get(mid)
             store.event(
                 mid,
                 "retry",
@@ -134,24 +250,21 @@ def run(store: Store, mid: str, playbooks: dict[str, dict]) -> dict:
                     "step": s["name"],
                     "attempt": attempts,
                     "evidence": evidence,
-                    "next": f"tier+{tier_boost}, backoff {back}s",
+                    "next": f"step {nxt}, tier+{tier_boost}, backoff {back}s",
                 },
             )
             time.sleep(back)
-            # Redo the producing step only if it is a model call (safe to regenerate).
-            # Script/tool steps may have side effects and are never re-run automatically.
-            if s["kind"] == "verify" and i > 0 and steps[i - 1]["kind"] == "llm":
-                i -= 1
+            i = nxt
             continue
         i += 1
-        store.update(mid, step=i, result={"ctx": ctx})
+        if not save(step=i, result={"ctx": ctx}):
+            return store.get(mid)
 
-    final = {k: v for k, v in ctx.items() if k != "input"}
-    store.update(
-        mid,
+    final = {k: v for k, v in ctx.items() if k != "input" and not k.startswith("_")}
+    if save(
         status="done",
         step=i,
         result={"ctx": ctx, "output": final.get(pb.get("output", ""), final)},
-    )
-    store.event(mid, "done", worker, {"steps": len(steps)})
+    ):
+        store.event(mid, "done", worker, {"steps": len(steps)})
     return store.get(mid)

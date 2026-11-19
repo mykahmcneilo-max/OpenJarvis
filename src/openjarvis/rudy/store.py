@@ -28,6 +28,9 @@ create table if not exists missions (
   attempts int not null default 0,
   budget_tokens int not null default 20000,
   used_tokens int not null default 0,
+  owner text,                      -- runner holding the claim
+  lease_until real,                -- claim expiry (crash recovery)
+  tier_boost int not null default 0,
   created real, updated real
 );
 create table if not exists events (
@@ -53,6 +56,44 @@ class Store:
         self.db.row_factory = sqlite3.Row
         self.db.execute("pragma journal_mode=wal")
         self.db.executescript(SCHEMA)
+        cols = {r[1] for r in self.db.execute("pragma table_info(missions)")}
+        for col, ddl in (
+            ("owner", "text"),
+            ("lease_until", "real"),
+            ("tier_boost", "int not null default 0"),
+        ):
+            if col not in cols:  # migrate older preview DBs in place
+                self.db.execute(f"alter table missions add column {col} {ddl}")
+
+    # ---- claims: one runner per mission, recoverable after a crash ----
+    def claim(self, mid: str, owner: str, lease_s: float = 180) -> bool:
+        now = time.time()
+        cur = self.db.execute(
+            "update missions set owner=?, lease_until=? where id=? "
+            "and status not in ('done','cancelled') "
+            "and (owner is null or owner=? or lease_until<?)",
+            (owner, now + lease_s, mid, owner, now),
+        )
+        return cur.rowcount == 1
+
+    def release(self, mid: str, owner: str) -> None:
+        self.db.execute(
+            "update missions set owner=null, lease_until=null where id=? and owner=?",
+            (mid, owner),
+        )
+
+    def update_owned(self, mid: str, owner: str, **f: Any) -> bool:
+        """Checkpoint only while we hold the claim and the mission is not cancelled."""
+        if "result" in f:
+            f["result"] = json.dumps(f["result"])
+        f["updated"] = time.time()
+        f["lease_until"] = time.time() + 180
+        cols = ",".join(f"{k}=?" for k in f)
+        cur = self.db.execute(
+            f"update missions set {cols} where id=? and owner=? and status!='cancelled'",
+            (*f.values(), mid, owner),
+        )
+        return cur.rowcount == 1
 
     def create(
         self,
@@ -64,16 +105,12 @@ class Store:
         worker: str = "",
         budget_tokens: int = 20000,
     ) -> str:
-        if idem_key:
-            row = self.db.execute(
-                "select id from missions where idem_key=?", (idem_key,)
-            ).fetchone()
-            if row:
-                return row["id"]
         mid = uuid.uuid4().hex[:12]
         now = time.time()
-        self.db.execute(
-            "insert into missions(id,idem_key,playbook,department,worker,status,input,created,updated,budget_tokens)"
+        # Atomic: concurrent same-key creates resolve to one canonical row; only the
+        # winner writes the 'queued' event.
+        cur = self.db.execute(
+            "insert or ignore into missions(id,idem_key,playbook,department,worker,status,input,created,updated,budget_tokens)"
             " values(?,?,?,?,?,'queued',?,?,?,?)",
             (
                 mid,
@@ -87,6 +124,10 @@ class Store:
                 budget_tokens,
             ),
         )
+        if cur.rowcount == 0 and idem_key:
+            return self.db.execute(
+                "select id from missions where idem_key=?", (idem_key,)
+            ).fetchone()["id"]
         self.event(mid, "queued", worker, {"playbook": playbook})
         return mid
 

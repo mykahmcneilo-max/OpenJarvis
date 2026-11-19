@@ -14,8 +14,22 @@ VAULT = Path.home() / "Documents" / "Jarvis Notes"
 
 # ---------- cartographer: map one code area (Intelligence/App-dev support) ----------
 def _gather(ctx: dict) -> dict:
-    root = REPO / ctx["input"]["target"]
-    files = sorted(p for p in root.rglob("*.py") if "__pycache__" not in p.parts)[:60]
+    base = (REPO / "src").resolve()
+    root = (REPO / ctx["input"]["target"]).resolve()
+    if root != base and base not in root.parents:
+        raise KeyError(
+            f"target outside repo src/: {ctx['input']['target']}"
+        )  # non-retryable
+    files = []
+    for p in root.rglob("*.py"):  # bounded walk: stop at 60 files, skip big/out-of-tree
+        if "__pycache__" in p.parts or not p.resolve().is_relative_to(base):
+            continue
+        if p.stat().st_size > 400_000:
+            continue
+        files.append(p)
+        if len(files) >= 60:
+            break
+    files.sort()
     lines = []
     for p in files:
         rel = p.relative_to(REPO).as_posix()
@@ -161,7 +175,126 @@ def _broken_tier1_prompt(ctx: dict) -> str:
     return "Reply with exactly: ROUTE OK"
 
 
+# ---------- repo.triage (Intelligence: draft disposition for one GitHub repo) ----------
+REJECTED = [
+    "understand-anything",
+    "claude-obsidian",
+    "obsidian-second-brain",
+    "llm_wiki_secondbrain",
+    "ccusage",
+    "deep-implement",
+]
+INSTALLED = [
+    "rtk-ai/rtk",
+    "graphify",
+    "skillspector",
+    "scrapling",
+    "hyperframes",
+    "claude-video",
+    "agent-reach",
+    "ponytail",
+    "obsidian-skills",
+    "superpowers",
+    "emilkowalski/skills",
+    "lemo-opuscar",
+    "motionsites",
+    "taste-skill",
+    "karpathy-skills",
+    "stop-slop",
+    "deep-plan",
+    "deep-project",
+    "whisper.cpp",
+    "ollama",
+]
+DISPOSITIONS = ["active", "optional", "reference", "overlap", "blocked", "rejected"]
+DEPARTMENTS = [
+    "intelligence",
+    "school",
+    "finance",
+    "creative",
+    "appdev",
+    "media",
+    "reliability",
+    "redteam",
+    "blueteam",
+    "agentops",
+    "study",
+    "none",
+]
+KNOWN = (
+    "Installed and verified on this PC: RTK (rtk-ai/rtk), Graphify, SkillSpector (NVIDIA), Scrapling, "
+    "HyperFrames, Watch (bradautomates/claude-video) with local WhisperX, Agent Reach, Ponytail, "
+    "obsidian-skills, superpowers, emilkowalski/skills, lemo-opuscar, MotionSites, taste-skill, "
+    "karpathy-guidelines, stop-slop, deep-plan, deep-project, whisper.cpp, Ollama (local models).\n"
+    "Rejected after SkillSpector CRITICAL: Understand-Anything, claude-obsidian, obsidian-second-brain, "
+    "LLM_Wiki_SecondBrain, ccusage. deep-implement MEDIUM (not active).\n"
+    "RUDY needs: mission orchestration, local LLM routing, research/scraping, school tracking, finance "
+    "(read-only), content/video creation, app/UI dev + browser testing, media/photo organizing, "
+    "reliability tests, security (red/blue team), agent ops/token savings, product study."
+)
+
+
+def _triage_prompt(ctx: dict) -> str:
+    r = ctx["input"]
+    return (
+        "You triage GitHub tools for RUDY, a local-first AI command center on one Windows PC.\n"
+        f"{KNOWN}\n\nREPO: {r['repo']}\nPURPOSE: {r['desc']}\n\n"
+        "Return JSON with keys: disposition (one of active, optional, reference, overlap, blocked, "
+        "rejected; DEFAULT to optional when unsure), department (one of "
+        + ", ".join(DEPARTMENTS)
+        + "), job (<=12 words: the distinct "
+        "job it would do in RUDY), overlaps_with (installed tool name or empty), reason (<=20 words). "
+        "Rules: 'active' only if it fills a distinct RUDY need not covered by installed tools; "
+        "'overlap' if an installed tool already does it; 'rejected' only if it was rejected above; "
+        "'blocked' if it needs a paid service, account or non-Windows platform; 'reference' for docs, "
+        "catalogs or inspiration; otherwise 'optional'."
+    )
+
+
+def _triage_verify(ctx: dict) -> tuple[bool, str]:
+    import json
+
+    try:
+        d = json.loads(ctx.get("verdict", ""))
+    except ValueError:
+        return False, "model did not return valid JSON"
+    if d.get("disposition") not in DISPOSITIONS:
+        return False, f"bad disposition {d.get('disposition')!r}"
+    if d.get("department") not in DEPARTMENTS:
+        return False, f"bad department {d.get('department')!r}"
+    name = ctx["input"]["repo"].lower()
+    if any(r in name for r in REJECTED):
+        d["disposition"], d["reason"] = (
+            "rejected",
+            "SkillSpector CRITICAL/MEDIUM in our review (fact, not model call)",
+        )
+    elif any(t in name for t in INSTALLED):
+        d["disposition"], d["reason"] = (
+            "active",
+            "installed and verified on this PC (fact)",
+        )
+    ctx["triage"] = d
+    return True, f"{d['disposition']} / {d['department']}"
+
+
 PLAYBOOKS = {
+    "repo.triage": {
+        "department": "intelligence",
+        "worker": "intel-3 (tool evaluator)",
+        "output": "triage",
+        "steps": [
+            {
+                "name": "draft disposition (local llm, json)",
+                "kind": "llm",
+                "tier": 2,
+                "key": "verdict",
+                "prompt": _triage_prompt,
+                "json": True,
+                "max_tokens": 200,
+            },
+            {"name": "verify enums + json", "kind": "verify", "fn": _triage_verify},
+        ],
+    },
     "fixture.broken_route": {
         "department": "reliability",
         "worker": "rel-2 (regression)",
@@ -195,6 +328,7 @@ PLAYBOOKS = {
             {
                 "name": "finish (script)",
                 "kind": "tool",
+                "idempotent": True,
                 "fn": lambda c: {"finished": True},
             },
         ],
@@ -204,7 +338,12 @@ PLAYBOOKS = {
         "worker": "intel-2 (cartographer)",
         "output": "summary",
         "steps": [
-            {"name": "gather facts (script)", "kind": "tool", "fn": _gather},
+            {
+                "name": "gather facts (script)",
+                "kind": "tool",
+                "fn": _gather,
+                "idempotent": True,
+            },
             {
                 "name": "summarize (local llm)",
                 "kind": "llm",
@@ -228,10 +367,16 @@ PLAYBOOKS = {
             {
                 "name": "read tracker + report (script)",
                 "kind": "tool",
+                "idempotent": True,
                 "fn": _due_gather,
             },
             {"name": "verify freshness + source", "kind": "verify", "fn": _due_verify},
-            {"name": "compose answer (script)", "kind": "tool", "fn": _due_answer},
+            {
+                "name": "compose answer (script)",
+                "kind": "tool",
+                "fn": _due_answer,
+                "idempotent": True,
+            },
         ],
     },
 }

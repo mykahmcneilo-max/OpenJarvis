@@ -1,5 +1,7 @@
-"""RUDY preview server (127.0.0.1 only): missions API + Command/Missions/Diagnose UI.
+"""RUDY preview server (127.0.0.1 only): missions API + Command/Missions/Intelligence UI.
 
+Hardening (CW5 review 2026-11-18): loopback Host allowlist, Origin check and a
+per-session token on every mutation, bounded single worker queue for the GPU.
 Run: python -m openjarvis.rudy.server  (port RUDY_PORT, default 8765)
 """
 
@@ -7,38 +9,71 @@ from __future__ import annotations
 
 import json
 import os
+import queue
+import secrets
 import subprocess
 import threading
+import time
 import urllib.request
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse
 
 from .playbooks import PLAYBOOKS
 from .runner import run
 from .store import Store, home
 
-app = FastAPI(title="RUDY")
+PORT = int(os.environ.get("RUDY_PORT", "8765"))
+HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
+ORIGINS = {f"http://{h}" for h in HOSTS}
+TOKEN = secrets.token_urlsafe(24)
 UI = Path(__file__).with_name("ui.html")
-_lock = threading.Lock()
+JOBS: queue.Queue = queue.Queue(maxsize=50)
+
+app = FastAPI(title="RUDY")
+
+
+@app.middleware("http")
+async def guard(request: Request, call_next):
+    if request.headers.get("host", "") not in HOSTS:
+        return JSONResponse({"error": "host not allowed"}, status_code=403)
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        origin = request.headers.get("origin")
+        if origin and origin not in ORIGINS:
+            return JSONResponse({"error": "origin not allowed"}, status_code=403)
+        if not secrets.compare_digest(request.headers.get("x-rudy-token", ""), TOKEN):
+            return JSONResponse({"error": "missing or bad token"}, status_code=403)
+    return await call_next(request)
 
 
 def _store() -> Store:
     return Store()
 
 
-def _run_bg(mid: str) -> None:
-    def go() -> None:
-        with _lock:  # one mission at a time on the GPU for now
-            run(_store(), mid, PLAYBOOKS)
+def _worker() -> None:  # one GPU worker; jobs = (mission_id, resolve)
+    while True:
+        mid, resolve = JOBS.get()
+        try:
+            run(_store(), mid, PLAYBOOKS, resolve=resolve)
+        except Exception as e:  # never kill the worker thread
+            _store().event(mid, "runner_error", "server", {"error": str(e)[:300]})
+        JOBS.task_done()
 
-    threading.Thread(target=go, daemon=True).start()
+
+threading.Thread(target=_worker, daemon=True).start()
 
 
-@app.get("/")
-def ui() -> FileResponse:
-    return FileResponse(UI)
+def _enqueue(mid: str, resolve: str | None = None) -> None:
+    try:
+        JOBS.put_nowait((mid, resolve))
+    except queue.Full:
+        raise HTTPException(429, "queue full; try again shortly")
+
+
+@app.get("/", response_class=HTMLResponse)
+def ui() -> str:
+    return UI.read_text(encoding="utf-8").replace("__RUDY_TOKEN__", TOKEN)
 
 
 @app.get("/api/missions")
@@ -56,7 +91,7 @@ def mission(mid: str) -> dict:
     ctx = (m["result"] or {}).get("ctx", {})
     m["result"] = {k: v for k, v in (m["result"] or {}).items() if k != "ctx"}
     m["playbook_steps"] = [s["name"] for s in PLAYBOOKS[m["playbook"]]["steps"]]
-    m["ctx_keys"] = list(ctx)
+    m["ambiguous"] = "_intent" in ctx
     m["events"] = st.events(mid)
     return m
 
@@ -80,7 +115,7 @@ def create(body: dict) -> dict:
         worker=PLAYBOOKS[pb]["worker"],
     )
     if st.get(mid)["status"] == "queued":
-        _run_bg(mid)
+        _enqueue(mid)
     return {"id": mid}
 
 
@@ -93,19 +128,22 @@ def cancel(mid: str) -> dict:
 
 
 @app.post("/api/missions/{mid}/retry")
-def retry(mid: str) -> dict:
+def retry(mid: str, body: dict | None = None) -> dict:
     st = _store()
     m = st.get(mid)
-    if m["status"] not in ("blocked", "cancelled", "waiting"):
+    stale = (m.get("lease_until") or 0) < time.time()
+    if m["status"] in ("done",) or (
+        m["status"] in ("working", "reviewing") and not stale
+    ):
         raise HTTPException(409, f"mission is {m['status']}")
+    resolve = (body or {}).get("resolve")
+    if resolve not in (None, "done", "rerun"):
+        raise HTTPException(400, "resolve must be done or rerun")
     st.update(mid, status="queued", attempts=0)
     st.event(
-        mid,
-        "retry_requested",
-        "operator",
-        {"from_step": m["step"], "reason": "operator retry from failed step"},
+        mid, "retry_requested", "operator", {"from_step": m["step"], "resolve": resolve}
     )
-    _run_bg(mid)
+    _enqueue(mid, resolve)
     return {"ok": True}
 
 
@@ -117,20 +155,22 @@ def diagnose(mid: str) -> dict:
     bad = [
         e
         for e in ev
-        if e["kind"] in ("blocked", "retry", "verify")
-        and not e["detail"].get("ok", False)
+        if e["kind"] in ("blocked", "retry", "halted", "runner_error")
+        or (e["kind"] == "verify" and not e["detail"].get("ok", False))
     ]
     steps = [s["name"] for s in PLAYBOOKS[m["playbook"]]["steps"]]
-    failed_step = steps[m["step"]] if m["step"] < len(steps) else None
-    blocker = (m["result"] or {}).get("blocker")
-    nxt = {
-        "blocked": "Fix the cause shown, then Retry: the mission resumes at the failed step, completed steps are not repeated.",
-        "waiting": "Emergency stop is on. Clear it, then Retry.",
-        "cancelled": "Cancelled by operator. Retry to resume from the saved step.",
-    }.get(m["status"], "Nothing to fix.")
+    blocker = (m["result"] or {}).get("blocker") or ""
+    if "ambiguous" in blocker or "outcome unknown" in blocker:
+        nxt = "A side effect may already have happened. Check it, then Retry with 'it ran' or 'run again'."
+    else:
+        nxt = {
+            "blocked": "Fix the cause shown, then Retry: the mission resumes at the failed step; completed steps are not repeated.",
+            "waiting": "Emergency stop is on. Clear it, then Retry.",
+            "cancelled": "Cancelled by operator. Retry resumes from the saved step.",
+        }.get(m["status"], "Nothing to fix.")
     return {
         "status": m["status"],
-        "failed_step": failed_step,
+        "failed_step": steps[m["step"]] if m["step"] < len(steps) else None,
         "blocker": blocker,
         "evidence": [e["detail"] for e in bad][-5:],
         "attempts": m["attempts"],
@@ -140,7 +180,7 @@ def diagnose(mid: str) -> dict:
 
 @app.get("/api/health")
 def health() -> dict:
-    out: dict = {"stop": (home() / "STOP").exists()}
+    out: dict = {"stop": (home() / "STOP").exists(), "queue": JOBS.qsize()}
     try:
         with urllib.request.urlopen("http://127.0.0.1:11434/api/ps", timeout=3) as r:
             out["ollama"] = [m["name"] for m in json.loads(r.read()).get("models", [])]
@@ -169,10 +209,11 @@ def health() -> dict:
         }
     except Exception:
         out["gpu"] = None
-    st = _store()
-    out["local_tokens"] = st.db.execute(
-        "select coalesce(sum(used_tokens),0) from missions"
-    ).fetchone()[0]
+    out["local_tokens"] = (
+        _store()
+        .db.execute("select coalesce(sum(used_tokens),0) from missions")
+        .fetchone()[0]
+    )
     out["premium_calls"] = 0
     return out
 
@@ -190,4 +231,4 @@ def stop(body: dict) -> dict:
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run(app, host="127.0.0.1", port=int(os.environ.get("RUDY_PORT", "8765")))
+    uvicorn.run(app, host="127.0.0.1", port=PORT)
