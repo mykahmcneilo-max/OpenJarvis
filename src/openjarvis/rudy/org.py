@@ -171,7 +171,7 @@ SPEC: list[tuple] = [
     *[
         (
             CO,
-            f"Engineering · {sq}",
+            "Release" if sq == "Release" else f"Engineering · {sq}",
             f"{sq} Lead",
             1,
             "local2",
