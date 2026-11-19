@@ -77,8 +77,9 @@ def build_report(
     db_path: Path | None = None,
     note_path: Path | None = None,
     roster_path: Path = ROSTER,
+    persist: bool = True,
 ) -> tuple[dict, str]:
-    """Return structured data and Markdown, and replace the Obsidian report note."""
+    """Return structured data and Markdown, optionally replacing the Obsidian report note."""
     state_dir = state_dir or Path.home() / ".openjarvis" / "rudy"
     db_path = db_path or database_path()
     note_path = note_path or Path.home() / "Documents" / "Jarvis Notes" / "Agents" / "RUDY Report.md"
@@ -201,6 +202,8 @@ def build_report(
         "warnings": warnings,
     }
     markdown = _render(report)
+    if not persist:
+        return report, markdown
     # Readers see a complete report even when several GETs arrive together.
     with NamedTemporaryFile(dir=note_path.parent, encoding="utf-8", mode="w", delete=False) as temp:
         temporary_path = Path(temp.name)

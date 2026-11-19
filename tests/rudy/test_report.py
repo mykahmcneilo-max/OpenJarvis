@@ -76,13 +76,19 @@ def test_report_api_uses_existing_get_guard(tmp_path, monkeypatch):
     monkeypatch.setattr(
         server,
         "build_report",
-        lambda: build_report(
-            state_dir=tmp_path, db_path=tmp_path / "missing.db", note_path=note
+        lambda **kwargs: build_report(
+            state_dir=tmp_path, db_path=tmp_path / "missing.db", note_path=note, **kwargs
         ),
     )
     client = TestClient(server.app, base_url=f"http://127.0.0.1:{server.PORT}")
     assert client.get("/api/report", headers={"Host": "foreign.test"}).status_code == 403
     assert not note.exists()
-    response = client.get("/api/report")
+    response = client.get("/api/report", headers={"Origin": "http://tauri.localhost"})
     assert response.status_code == 200
-    assert response.json()["markdown"] == note.read_text(encoding="utf-8")
+    assert response.headers["access-control-allow-origin"] == "http://tauri.localhost"
+    assert response.json()["markdown"]
+    assert not note.exists()
+    foreign = client.get("/api/report", headers={"Origin": "https://foreign.test"})
+    assert "access-control-allow-origin" not in foreign.headers
+    token_page = client.get("/", headers={"Origin": "http://tauri.localhost"})
+    assert "access-control-allow-origin" not in token_page.headers

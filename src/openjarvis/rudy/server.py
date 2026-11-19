@@ -28,6 +28,8 @@ from .store import Store, home
 PORT = int(os.environ.get("RUDY_PORT", "8765"))
 HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
 ORIGINS = {f"http://{h}" for h in HOSTS}
+COMMAND_ORIGINS = {"http://tauri.localhost", "tauri://localhost", "http://localhost:5173"}
+COMMAND_READS = {"/api/missions", "/api/report", "/api/org"}
 TOKEN = secrets.token_urlsafe(24)
 UI = Path(__file__).with_name("ui.html")
 JOBS: queue.Queue = queue.Queue(maxsize=50)
@@ -45,7 +47,13 @@ async def guard(request: Request, call_next):
             return JSONResponse({"error": "origin not allowed"}, status_code=403)
         if not secrets.compare_digest(request.headers.get("x-rudy-token", ""), TOKEN):
             return JSONResponse({"error": "missing or bad token"}, status_code=403)
-    return await call_next(request)
+    response = await call_next(request)
+    if request.method == "GET" and request.url.path in COMMAND_READS:
+        response.headers.append("Vary", "Origin")
+        origin = request.headers.get("origin")
+        if origin in COMMAND_ORIGINS:
+            response.headers["Access-Control-Allow-Origin"] = origin
+    return response
 
 
 def _store() -> Store:
@@ -95,12 +103,15 @@ def sprite(name: str):
 
 @app.get("/api/missions")
 def missions() -> list[dict]:
-    return _store().missions()
+    return [
+        {**row, "total_steps": len(PLAYBOOKS.get(row["playbook"], {}).get("steps", []))}
+        for row in _store().missions()
+    ]
 
 
 @app.get("/api/report")
 def report() -> dict:
-    data, markdown = build_report()
+    data, markdown = build_report(persist=False)
     return {**data, "markdown": markdown}
 
 
