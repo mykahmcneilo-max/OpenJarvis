@@ -612,6 +612,9 @@ REPO_CONTEXT = {
     "release": [("frontend/src-tauri/tauri.conf.json", 2500), ("Makefile", 1500)],
 }
 
+# Audit fix: drafts were cut off at 1100 tokens, so reviewers could never approve them.
+DRAFT_TOKENS = {"code": 2500, "test": 2500, "design": 2000, "doc": 1800, "art": 1200}
+
 WORK_ASK = {
     "code": "Write an IMPLEMENTATION BRIEF for Cody.2 (the CTO), who will write the real code: 'Files' (real paths "
     "from the context only; mark new files NEW), 'Approach' (numbered steps), 'Draft' (the core code, max 60 "
@@ -675,7 +678,9 @@ def duty_ticket_work(job: Job) -> None:
         + _read(company_dir() / "Roadmap.md", 1500)
     )
     body = job.ask(
-        WORK_ASK[t["kind"]] + " Meet every acceptance criterion.", ctx, max_tokens=1100
+        WORK_ASK[t["kind"]] + " Meet every acceptance criterion.",
+        ctx,
+        max_tokens=DRAFT_TOKENS.get(t["kind"], 2000),
     )
     rel = f"Work/{t['id']} {_slug(t['title'])}.md"
     _write(
@@ -695,18 +700,23 @@ def duty_ticket_work(job: Job) -> None:
     job.note = f"{t['id']} → review"
 
 
-def duty_review(job: Job) -> None:
-    params = job.seat["params"]
-    t = _oldest("review", lambda t: _matches(t, params))
-    if not t:
-        job.note = "nothing to review"
-        return
-    work = _read(company_dir() / t["work"], 7000) if t.get("work") else ""
+REVIEWS_PER_RUN = 3
+
+
+def _review_one(job: Job, t: dict) -> str:
+    work = _read(company_dir() / t["work"], 9000) if t.get("work") else ""
+    files = _repo_context(t["squad"])[:3000]
     raw = job.ask(
-        "Review this work against EACH acceptance criterion. Approve only if all are met and file paths look "
-        'real. Reply JSON: {"verdict":"approve"|"changes","reasons":["..."]}',
+        "Review this work against EACH acceptance criterion. Approve when every criterion is met; Cody.2 "
+        "verifies exact file paths and APIs before building, so judge the substance, not path spelling. "
+        'Reply JSON: {"verdict":"approve"|"changes","reasons":["..."]}',
         f"TICKET {t['id']}: {t['title']}{NL}ACCEPTANCE:{NL}"
         + NL.join(f"- {a}" for a in t["acceptance"])
+        + NL
+        + NL
+        + "REPO FILES (for reference):"
+        + NL
+        + files
         + NL
         + NL
         + "WORK:"
@@ -727,7 +737,19 @@ def duty_review(job: Job) -> None:
             f"{_stamp()} changes requested by {job.seat['name']}: {reasons}"
         )
     save_ticket(t)
-    job.note = f"{t['id']} → {t['status']}"
+    return f"{t['id']} → {t['status']}"
+
+
+def duty_review(job: Job) -> None:
+    """Audit fix: reviews were the bottleneck (17 waiting), so a lead clears up to 3 per run."""
+    params = job.seat["params"]
+    done = []
+    for _ in range(REVIEWS_PER_RUN):
+        t = _oldest("review", lambda t: _matches(t, params))
+        if not t:
+            break
+        done.append(_review_one(job, t))
+    job.note = ", ".join(done) if done else "nothing to review"
 
 
 def duty_code_review(job: Job) -> None:
