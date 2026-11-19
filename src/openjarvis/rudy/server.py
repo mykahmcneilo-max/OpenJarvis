@@ -32,6 +32,7 @@ def _run_bg(mid: str) -> None:
     def go() -> None:
         with _lock:  # one mission at a time on the GPU for now
             run(_store(), mid, PLAYBOOKS)
+
     threading.Thread(target=go, daemon=True).start()
 
 
@@ -71,8 +72,13 @@ def create(body: dict) -> dict:
     if pb not in PLAYBOOKS:
         raise HTTPException(400, f"unknown playbook {pb}")
     st = _store()
-    mid = st.create(pb, body.get("input", {}), idem_key=body.get("idem"),
-                    department=PLAYBOOKS[pb]["department"], worker=PLAYBOOKS[pb]["worker"])
+    mid = st.create(
+        pb,
+        body.get("input", {}),
+        idem_key=body.get("idem"),
+        department=PLAYBOOKS[pb]["department"],
+        worker=PLAYBOOKS[pb]["worker"],
+    )
     if st.get(mid)["status"] == "queued":
         _run_bg(mid)
     return {"id": mid}
@@ -93,7 +99,12 @@ def retry(mid: str) -> dict:
     if m["status"] not in ("blocked", "cancelled", "waiting"):
         raise HTTPException(409, f"mission is {m['status']}")
     st.update(mid, status="queued", attempts=0)
-    st.event(mid, "retry_requested", "operator", {"from_step": m["step"], "reason": "operator retry from failed step"})
+    st.event(
+        mid,
+        "retry_requested",
+        "operator",
+        {"from_step": m["step"], "reason": "operator retry from failed step"},
+    )
     _run_bg(mid)
     return {"ok": True}
 
@@ -103,7 +114,12 @@ def diagnose(mid: str) -> dict:
     st = _store()
     m = st.get(mid)
     ev = st.events(mid)
-    bad = [e for e in ev if e["kind"] in ("blocked", "retry", "verify") and not e["detail"].get("ok", False)]
+    bad = [
+        e
+        for e in ev
+        if e["kind"] in ("blocked", "retry", "verify")
+        and not e["detail"].get("ok", False)
+    ]
     steps = [s["name"] for s in PLAYBOOKS[m["playbook"]]["steps"]]
     failed_step = steps[m["step"]] if m["step"] < len(steps) else None
     blocker = (m["result"] or {}).get("blocker")
@@ -112,8 +128,14 @@ def diagnose(mid: str) -> dict:
         "waiting": "Emergency stop is on. Clear it, then Retry.",
         "cancelled": "Cancelled by operator. Retry to resume from the saved step.",
     }.get(m["status"], "Nothing to fix.")
-    return {"status": m["status"], "failed_step": failed_step, "blocker": blocker,
-            "evidence": [e["detail"] for e in bad][-5:], "attempts": m["attempts"], "next": nxt}
+    return {
+        "status": m["status"],
+        "failed_step": failed_step,
+        "blocker": blocker,
+        "evidence": [e["detail"] for e in bad][-5:],
+        "attempts": m["attempts"],
+        "next": nxt,
+    }
 
 
 @app.get("/api/health")
@@ -125,13 +147,32 @@ def health() -> dict:
     except Exception as e:
         out["ollama"] = f"offline: {e}"
     try:
-        g = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.used,memory.total,utilization.gpu", "--format=csv,noheader,nounits"],
-                           capture_output=True, text=True, timeout=5).stdout.strip().split(", ")
-        out["gpu"] = {"name": g[0], "mem_used": int(g[1]), "mem_total": int(g[2]), "util": int(g[3])}
+        g = (
+            subprocess.run(
+                [
+                    "nvidia-smi",
+                    "--query-gpu=name,memory.used,memory.total,utilization.gpu",
+                    "--format=csv,noheader,nounits",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
+            .stdout.strip()
+            .split(", ")
+        )
+        out["gpu"] = {
+            "name": g[0],
+            "mem_used": int(g[1]),
+            "mem_total": int(g[2]),
+            "util": int(g[3]),
+        }
     except Exception:
         out["gpu"] = None
     st = _store()
-    out["local_tokens"] = st.db.execute("select coalesce(sum(used_tokens),0) from missions").fetchone()[0]
+    out["local_tokens"] = st.db.execute(
+        "select coalesce(sum(used_tokens),0) from missions"
+    ).fetchone()[0]
     out["premium_calls"] = 0
     return out
 
@@ -148,4 +189,5 @@ def stop(body: dict) -> dict:
 
 if __name__ == "__main__":
     import uvicorn
+
     uvicorn.run(app, host="127.0.0.1", port=int(os.environ.get("RUDY_PORT", "8765")))

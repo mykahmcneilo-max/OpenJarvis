@@ -54,10 +54,20 @@ class Store:
         self.db.execute("pragma journal_mode=wal")
         self.db.executescript(SCHEMA)
 
-    def create(self, playbook: str, inp: dict, *, idem_key: str | None = None,
-               department: str = "", worker: str = "", budget_tokens: int = 20000) -> str:
+    def create(
+        self,
+        playbook: str,
+        inp: dict,
+        *,
+        idem_key: str | None = None,
+        department: str = "",
+        worker: str = "",
+        budget_tokens: int = 20000,
+    ) -> str:
         if idem_key:
-            row = self.db.execute("select id from missions where idem_key=?", (idem_key,)).fetchone()
+            row = self.db.execute(
+                "select id from missions where idem_key=?", (idem_key,)
+            ).fetchone()
             if row:
                 return row["id"]
         mid = uuid.uuid4().hex[:12]
@@ -65,7 +75,17 @@ class Store:
         self.db.execute(
             "insert into missions(id,idem_key,playbook,department,worker,status,input,created,updated,budget_tokens)"
             " values(?,?,?,?,?,'queued',?,?,?,?)",
-            (mid, idem_key, playbook, department, worker, json.dumps(inp), now, now, budget_tokens),
+            (
+                mid,
+                idem_key,
+                playbook,
+                department,
+                worker,
+                json.dumps(inp),
+                now,
+                now,
+                budget_tokens,
+            ),
         )
         self.event(mid, "queued", worker, {"playbook": playbook})
         return mid
@@ -89,16 +109,33 @@ class Store:
     def event(self, mid: str, kind: str, worker: str = "", detail: Any = None) -> None:
         self.db.execute(
             "insert into events(mission_id,ts,kind,worker,detail) values(?,?,?,?,?)",
-            (mid, time.time(), kind, worker, json.dumps(detail or {}, default=str)[:4000]),
+            (
+                mid,
+                time.time(),
+                kind,
+                worker,
+                json.dumps(detail or {}, default=str)[:4000],
+            ),
         )
 
-    def events(self, mid: str | None = None, after: int = 0, limit: int = 500) -> list[dict]:
-        q = "select * from events where id>?" + (" and mission_id=?" if mid else "") + " order by id limit ?"
+    def events(
+        self, mid: str | None = None, after: int = 0, limit: int = 500
+    ) -> list[dict]:
+        q = (
+            "select * from events where id>?"
+            + (" and mission_id=?" if mid else "")
+            + " order by id limit ?"
+        )
         args = (after, mid, limit) if mid else (after, limit)
-        return [dict(r) | {"detail": json.loads(r["detail"])} for r in self.db.execute(q, args)]
+        return [
+            dict(r) | {"detail": json.loads(r["detail"])}
+            for r in self.db.execute(q, args)
+        ]
 
     def missions(self, status: str | None = None, limit: int = 200) -> list[dict]:
         q = "select id,playbook,department,worker,status,step,attempts,used_tokens,updated from missions"
         q += " where status=?" if status else ""
         q += " order by updated desc limit ?"
-        return [dict(r) for r in self.db.execute(q, (status, limit) if status else (limit,))]
+        return [
+            dict(r) for r in self.db.execute(q, (status, limit) if status else (limit,))
+        ]

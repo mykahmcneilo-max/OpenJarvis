@@ -18,8 +18,15 @@ def rudy(tmp_path, monkeypatch):
     monkeypatch.setattr(playbooks, "FIX_FILE", tmp_path / "fixed.txt")
 
     def fake_chat(prompt, *, tier=1, **kw):
-        return {"text": "ROUTE OK", "model": llm.LADDER[tier], "route": "local", "tier": tier,
-                "in_tokens": 5, "out_tokens": 2, "seconds": 0.0}
+        return {
+            "text": "ROUTE OK",
+            "model": llm.LADDER[tier],
+            "route": "local",
+            "tier": tier,
+            "in_tokens": 5,
+            "out_tokens": 2,
+            "seconds": 0.0,
+        }
 
     monkeypatch.setattr(llm, "chat", fake_chat)
     return store.Store(tmp_path / "t.db"), runner, playbooks, tmp_path
@@ -48,7 +55,9 @@ def test_blocked_then_fixed_resumes_without_repeating_side_effect(rudy):
     st.update(mid, status="queued", attempts=0)
     m = runner.run(st, mid, pb.PLAYBOOKS)
     assert m["status"] == "done"
-    assert m["result"]["ctx"]["side_effect_runs"] == 1  # exactly once across block + resume
+    assert (
+        m["result"]["ctx"]["side_effect_runs"] == 1
+    )  # exactly once across block + resume
 
 
 def test_same_request_twice_is_one_mission(rudy):
