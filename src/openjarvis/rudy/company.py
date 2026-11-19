@@ -126,6 +126,30 @@ def _norm(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", s.lower()).strip()
 
 
+# Local models echo their own ticket id ("TK-024: ...") and reword titles,
+# which let the same idea through three times. Strip the prefix and compare
+# content words against open tickets.
+_TK_PREFIX = re.compile(r"^\s*(?:TK-\d+\s*[:\-–]\s*)+", re.I)
+_STOP = {"a", "an", "the", "to", "of", "on", "in", "for", "and", "or", "when", "with"}
+
+
+def _words(s: str) -> set[str]:
+    return {w for w in _norm(_TK_PREFIX.sub("", s)).split() if w not in _STOP}
+
+
+_IDENT = re.compile(r"[\w/.]*\w[._]\w[\w/.]*")  # file paths, snake_case names
+
+
+def _similar(a: str, b: str, threshold: float = 0.6) -> bool:
+    # Titles naming different files or identifiers are different tickets.
+    if set(_IDENT.findall(a.lower())) != set(_IDENT.findall(b.lower())):
+        return False
+    wa, wb = _words(a), _words(b)
+    if len(wa) < 3 or len(wb) < 3:
+        return False
+    return len(wa & wb) / len(wa | wb) >= threshold
+
+
 def _rot(seat: dict, rec: dict, n: int) -> int:
     """Deterministic rotation: each seat walks its own path through n items."""
     h = int(hashlib.sha1(seat["id"].encode()).hexdigest()[:6], 16)
@@ -260,10 +284,13 @@ def new_ticket(
     acceptance: list | None = None,
     source: str = "",
 ) -> dict | None:
+    title = _TK_PREFIX.sub("", title or "")
     if squad not in SQUADS or kind not in KINDS or not title.strip():
         return None
     existing = tickets()
     if any(_norm(x["title"]) == _norm(title) for x in existing):
+        return None
+    if any(x["status"] != "done" and _similar(x["title"], title) for x in existing):
         return None
     n = max([int(x["id"].split("-")[1]) for x in existing] or [0]) + 1
     acc = [str(a) for a in (acceptance or []) if str(a).strip()][:6]

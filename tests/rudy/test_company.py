@@ -163,6 +163,47 @@ def test_review_rejections_send_ticket_back_then_to_backlog(env):
     assert next(x for x in company.tickets() if x["id"] == t["id"])["status"] == "todo"
 
 
+def test_new_ticket_rejects_reworded_duplicates(env):
+    first = company.new_ticket(
+        "Build 'Chill Mode' toggle: shift high-load agents to planning/reporting "
+        "every 10 minutes when usage >85%",
+        "agents",
+        "code",
+        3,
+        ["a"],
+    )
+    assert first
+    # Same idea, reworded, with the model's own id echoed in front.
+    assert not company.new_ticket(
+        "TK-024: Implement 'Chill Mode' toggle to shift high-load agents to "
+        "reporting when usage >85%",
+        "agents",
+        "code",
+        3,
+        ["a"],
+    )
+    # A different page with a similar shape still gets through.
+    other = company.new_ticket(
+        "TK-099: Render watch freshness on a RUDY Status Board page",
+        "frontend",
+        "code",
+        1,
+        ["a"],
+    )
+    assert other and other["title"].startswith("Render watch")
+    # Once the original is done, the idea may come back.
+    first["status"] = "done"
+    company.save_ticket(first)
+    assert company.new_ticket(
+        "Implement 'Chill Mode' toggle to shift high-load agents to reporting "
+        "when usage >85%",
+        "agents",
+        "code",
+        3,
+        ["a"],
+    )
+
+
 def test_plan_sprint_validates_and_dedupes(env):
     company.new_ticket("Existing ticket", "frontend", "code", 2, ["a"])
     env["chat"].plan = [
