@@ -353,3 +353,7 @@ ARMY_DUTIES: dict[str, Callable[[Job], None]] = {
     "vault_tidy": duty_vault_tidy,
     "library_study": duty_library_study,
 }
+
+from .mission import MISSION_DUTIES  # noqa: E402  (Armory + Mission Control)
+
+ARMY_DUTIES.update(MISSION_DUTIES)

@@ -635,6 +635,13 @@ def duty_ticket_work(job: Job) -> None:
         f"TICKET {t['id']}: {t['title']}{NL}SQUAD: {t['squad']} · KIND: {t['kind']}{NL}ACCEPTANCE:{NL}"
         + NL.join(f"- {a}" for a in t["acceptance"])
         + NL
+        + "READY-MADE FIRST (Armory matches; build on these, don't start from scratch):"
+        + NL
+        + NL.join(
+            f"- {m['name']} ({m['fit']}): {m['how']} · {m['where']}"
+            for m in t.get("reuse", [])
+        )
+        + NL
         + "REVIEW NOTES:"
         + NL
         + NL.join(t["notes"][-4:])
@@ -1036,6 +1043,15 @@ def handoff_builds() -> list[str]:
                     f"You are Cody.2 (Codex), CTO of the RUDY Company Branch, building the RUDY desktop app. "
                     f"Implement ticket {t['id']}: {t['title']} (squad {t['squad']}). Acceptance criteria: "
                     + "; ".join(t["acceptance"])
+                    + (
+                        ". Ready-made first (Armory): "
+                        + "; ".join(
+                            f"{m['name']} ({m['fit']}): {m['how']} at {m['where']}"
+                            for m in t.get("reuse", [])
+                        )
+                        if t.get("reuse")
+                        else ""
+                    )
                     + f". The squad's implementation brief is at {brief}: read it, "
                     "but it was drafted by a small local model, so check every file path and API against the real "
                     "code and fix what's wrong. Work in this worktree; add or update tests (the General runs "
