@@ -8,6 +8,8 @@ import ast
 import re
 from pathlib import Path
 
+from .playbooks_ops import OPS_PLAYBOOKS
+
 REPO = Path(__file__).resolve().parents[3]
 VAULT = Path.home() / "Documents" / "Jarvis Notes"
 
@@ -278,6 +280,7 @@ def _triage_verify(ctx: dict) -> tuple[bool, str]:
 
 
 PLAYBOOKS = {
+    **OPS_PLAYBOOKS,
     "repo.triage": {
         "department": "intelligence",
         "worker": "intel-3 (tool evaluator)",
