@@ -8,6 +8,7 @@ import ast
 import re
 from pathlib import Path
 
+from .playbooks_issue import ISSUE_PLAYBOOKS
 from .playbooks_local import LOCAL_PLAYBOOKS
 from .playbooks_ops import OPS_PLAYBOOKS
 
@@ -282,6 +283,7 @@ def _triage_verify(ctx: dict) -> tuple[bool, str]:
 
 PLAYBOOKS = {
     **LOCAL_PLAYBOOKS,
+    **ISSUE_PLAYBOOKS,
     **OPS_PLAYBOOKS,
     "repo.triage": {
         "department": "intelligence",
