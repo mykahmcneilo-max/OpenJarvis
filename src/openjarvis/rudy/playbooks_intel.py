@@ -48,8 +48,17 @@ def _prompt(ctx: dict) -> str:
         + ", ".join(AREAS)
         + "), takeaway (<=20 words, the useful idea itself), why_you (<=20 words, why it "
         "matters to them specifically), action (<=12 words, a concrete next step, or 'none'). "
-        "Be honest: memes, hype or vague clips score low."
+        "SCORING RUBRIC (be strict; most videos are 3-6): 9-10 = names a specific tool/repo/technique "
+        "the person can use this week for a TOP goal (cyber career, Digital Closet, KSU, their AI setup); "
+        "7-8 = specific and relevant but not urgent; 5-6 = relevant topic, little concrete info; "
+        "3-4 = vague, hype, teaser, 'comment X/DM me/link in bio' with no substance; 0-2 = irrelevant. "
+        "At most 1 in 5 videos deserves 9+."
     )
+
+
+BAIT = re.compile(
+    r"\b(dm me|link in (my )?bio|comment [A-Z\"']|wait until the end)\b", re.I
+)
 
 
 def _verify(ctx: dict) -> tuple[bool, str]:
@@ -67,6 +76,14 @@ def _verify(ctx: dict) -> tuple[bool, str]:
             False,
             f"out-of-range fields: score={d.get('score')} kind={d.get('kind')} area={d.get('area')}",
         )
+    cap = ctx["input"].get("caption", "")
+    if (
+        BAIT.search(cap)
+        and d["score"] > 4
+        and "github" not in cap.lower()
+        and "http" not in cap.lower()
+    ):
+        d["score"], d["capped"] = 4, "engagement bait without a named tool or link"
     ctx["intel"] = d
     return True, f"score {d['score']} {d['kind']}/{d['area']}"
 
