@@ -388,3 +388,7 @@ PLAYBOOKS.update(_INTEL)
 from .playbooks_find import FIND as _FIND  # noqa: E402
 
 PLAYBOOKS.update(_FIND)
+
+from .playbooks_scout import SCOUT as _SCOUT  # noqa: E402
+
+PLAYBOOKS.update(_SCOUT)
