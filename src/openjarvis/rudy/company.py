@@ -182,13 +182,41 @@ class Job:
 
 
 # ── tickets ──────────────────────────────────────────────────────────────────
+def _normalize(t: dict, p: Path) -> dict | None:
+    """Fill fields a hand-written ticket (Codex, a person) may leave out; drop unusable ones."""
+    if not isinstance(t, dict) or not t.get("title"):
+        return None
+    mtime = p.stat().st_mtime
+    t.setdefault("id", p.stem)
+    t["squad"] = str(t.get("squad", "")).lower()
+    t["kind"] = str(t.get("kind", "")).lower()
+    if t["squad"] not in SQUADS or t["kind"] not in KINDS:
+        return None
+    t.setdefault("points", 2)
+    t["acceptance"] = [str(a) for a in (t.get("acceptance") or []) if str(a).strip()]
+    t.setdefault("status", "todo" if t["acceptance"] else "backlog")
+    for k, v in (
+        ("assignee", ""),
+        ("notes", []),
+        ("rejections", 0),
+        ("work", ""),
+        ("source", ""),
+    ):
+        t.setdefault(k, v)
+    t["created"] = float(t.get("created") or mtime)
+    t["updated"] = float(t.get("updated") or t["created"])
+    return t
+
+
 def tickets() -> list[dict]:
     out = []
     for p in sorted(tickets_dir().glob("TK-*.json")):
         try:
-            out.append(json.loads(p.read_text(encoding="utf-8")))
-        except ValueError:
+            t = _normalize(json.loads(p.read_text(encoding="utf-8")), p)
+        except (ValueError, OSError, TypeError):
             continue
+        if t:
+            out.append(t)
     return out
 
 

@@ -248,3 +248,33 @@ def test_first_pass_saves_anchors_so_seats_come_due_later(env, monkeypatch):
     assert sum("anchor" in v for v in st.values()) > 150
     later = org.due(org.seats(), st, t0 + 3601)
     assert len(later) > 150
+
+
+def test_hand_written_tickets_are_normalized_not_fatal(env):
+    d = company.tickets_dir()
+    d.mkdir(parents=True)
+    (d / "TK-020.json").write_text(
+        json.dumps(
+            {
+                "id": "TK-020",
+                "title": "Codex ticket",
+                "squad": "Frontend",
+                "kind": "code",
+                "acceptance": ["a"],
+                "status": "todo",
+            }
+        ),
+        encoding="utf-8",
+    )
+    (d / "TK-021.json").write_text(
+        json.dumps({"title": "bad squad", "squad": "sales", "kind": "code"}),
+        encoding="utf-8",
+    )
+    (d / "TK-022.json").write_text("{not json", encoding="utf-8")
+    ts = company.tickets()
+    assert [t["id"] for t in ts] == ["TK-020"]
+    assert (
+        ts[0]["squad"] == "frontend" and ts[0]["updated"] > 0 and ts[0]["notes"] == []
+    )
+    assert company.run_seat(seat("Frontend Engineer"), {})["ok"]
+    assert company.run_seat(seat("COO"), {})["ok"]
