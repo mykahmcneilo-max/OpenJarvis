@@ -40,7 +40,14 @@ def _prompt(ctx: dict) -> str:
         "You curate a person's saved TikTok videos. Their profile:\n"
         + _profile()
         + "\n\n"
-        f"VIDEO by @{it.get('author', '')}: {it.get('caption', '')[:600]}\n\n"
+        f"VIDEO by @{it.get('author', '')}: {it.get('caption', '')[:600]}\n"
+        + (
+            f"WHAT THE VIDEO SAYS (audio transcript): {it['deep'].get('transcript', '')[:1800]}\n"
+            f"ON SCREEN: {it['deep'].get('on_screen', '')[:600]}\n"
+            if it.get("deep")
+            else ""
+        )
+        + "\nJudge from the transcript and on-screen text, not just the caption. "
         "Return JSON: score (0-10: how much THIS person would value it given their goals and past interests; "
         "10 = directly advances a top goal), kind (one of "
         + ", ".join(KINDS)
@@ -115,6 +122,7 @@ tags: [tiktok-intel]
 > **Next step:** {esc(d.get("action", "none"))}
 
 {it.get("caption", "")}
+{("## What the video says" + chr(10) + it["deep"]["transcript"][:900] + ("…" if len(it["deep"]["transcript"]) > 900 else "") + chr(10) + chr(10) + "**On screen:** " + it["deep"].get("on_screen", "")[:400]) if it.get("deep") and it["deep"].get("transcript") else ""}
 
 [Watch on TikTok]({it["url"]}) · Back to [[TikTok Intel Board]]
 """,
