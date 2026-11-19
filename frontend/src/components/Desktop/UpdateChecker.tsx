@@ -6,6 +6,8 @@ const CHECK_INTERVAL_MS = 30 * 60 * 1000; // 30 minutes
 const DISABLED_KEY = 'oj-auto-update-disabled';
 
 export function isAutoUpdateDisabled(): boolean {
+  // RUDY Command builds update through the RUDY release train, never from upstream OpenJarvis.
+  if (import.meta.env.VITE_RUDY_COMMAND === '1') return true;
   try {
     return localStorage.getItem(DISABLED_KEY) === '1';
   } catch {

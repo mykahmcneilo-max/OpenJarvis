@@ -9,6 +9,10 @@ import { AgentsPage } from './pages/AgentsPage';
 import { DataSourcesPage } from './pages/DataSourcesPage';
 import { LogsPage } from './pages/LogsPage';
 import { RudyCommandPage } from './pages/RudyCommandPage';
+
+// RUDY Command desktop build (VITE_RUDY_COMMAND=1): opens on the RUDY Command page and skips the
+// OpenJarvis backend setup, so it never runs `uv sync` or starts a second server next to live Jarvis.
+const RUDY_BUILD = import.meta.env.VITE_RUDY_COMMAND === '1';
 import { CommandPalette } from './components/CommandPalette';
 import { SetupScreen } from './components/SetupScreen';
 import { Toaster } from './components/ui/sonner';
@@ -20,7 +24,7 @@ import { track, hashId } from './lib/analytics';
 import { offerAnalyticsChoice } from './lib/analytics-invitation';
 
 export default function App() {
-  const [setupDone, setSetupDone] = useState(!isTauri());
+  const [setupDone, setSetupDone] = useState(!isTauri() || RUDY_BUILD);
   const handleSetupReady = useCallback(() => {
     setSetupDone(true);
     // Only fire once per install — guard against setup screen re-appearing
@@ -194,7 +198,8 @@ export default function App() {
       <UpdateChecker />
       <Routes>
         <Route element={<Layout />}>
-          <Route index element={<ChatPage />} />
+          <Route index element={RUDY_BUILD ? <RudyCommandPage /> : <ChatPage />} />
+          {RUDY_BUILD && <Route path="chat" element={<ChatPage />} />}
           <Route path="dashboard" element={<DashboardPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="get-started" element={<GetStartedPage />} />
