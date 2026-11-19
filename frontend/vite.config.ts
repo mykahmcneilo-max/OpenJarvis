@@ -14,6 +14,9 @@ const apiTarget = process.env.OPENJARVIS_VITE_PROXY_TARGET
   || 'http://localhost:8000';
 
 export default defineConfig({
+  define: {
+    'import.meta.env.RUDY_BUILD': JSON.stringify(['1', 'true'].includes(process.env.RUDY_BUILD ?? '')),
+  },
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, './src'),

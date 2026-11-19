@@ -486,6 +486,39 @@ def _latest_standup() -> str:
     return _read(files[-1], 3000) if files else ""
 
 
+def _design_vote_lines() -> str:
+    path = org.ops_dir() / "design_votes.json"
+    try:
+        votes = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    if not isinstance(votes, dict):
+        return ""
+
+    ranked = []
+    for draft_id, tally in votes.items():
+        if not re.fullmatch(r"[A-Z0-9-]+", draft_id) or not isinstance(tally, dict):
+            continue
+        up, down = tally.get("up"), tally.get("down")
+        if type(up) is int and type(down) is int and up > down >= 0:
+            ranked.append((up - down, draft_id))
+    if not ranked:
+        return ""
+
+    # The stream's headings map generated vote IDs to targets and direction slugs.
+    labels = dict(
+        re.findall(
+            r"(?m)^### ([A-Z0-9-]+) · (.+)$",
+            _read(company_dir() / "Design Votes.md", 100_000),
+        )
+    )
+    return NL.join(
+        f"- {draft_id} ({score:+d})"
+        + (f" · {labels[draft_id][:200]}" if draft_id in labels else "")
+        for score, draft_id in sorted(ranked, reverse=True)[:8]
+    )
+
+
 def duty_plan_sprint(job: Job) -> None:
     ts = tickets()
     open_n = sum(t["status"] in OPEN for t in ts)
@@ -493,14 +526,23 @@ def duty_plan_sprint(job: Job) -> None:
         job.note = f"sprint full ({open_n} open)"
         return
     plan = worktree() / "docs" / "rudy" / "desktop-app-plan.md"
+    brief = _read(company_dir() / "Design Brief.md", 10_000)
+    directions = re.search(r"(?ms)^## Directions[ \t]*\n(.*?)(?=^## |\Z)", brief)
+    design_directions = directions[1].strip()[:6000] if directions else ""
     ctx = (
         f"ROADMAP:{NL}{_read(company_dir() / 'Roadmap.md', 3500)}{NL}{NL}"
         f"DESKTOP APP PLAN:{NL}{_read(plan, 3500) or '(not written yet)'}{NL}{NL}"
         f"VOICE OF THE USER:{NL}{_read(company_dir() / 'Voice of the User.md', 2500)}{NL}{NL}"
-        f"EXISTING TICKETS (do not duplicate):{NL}{_ticket_lines(ts, 80)}"
+        f"EXISTING TICKETS (do not duplicate):{NL}{_ticket_lines(ts, 80)}{NL}{NL}"
+        f"DESIGN DIRECTIONS:{NL}{design_directions or '(no directions yet)'}{NL}{NL}"
+        f"TOP DESIGN VOTES (net positive, highest first):{NL}"
+        f"{_design_vote_lines() or '(no winners yet)'}"
     )
     raw = job.ask(
-        "Propose up to 4 NEW tickets for the next sprint, each under one hour of work. Reply JSON: "
+        "Propose up to 4 NEW tickets for the next sprint, each under one hour of work. "
+        "Prioritize implementing the highest-ranked UI drafts with a known target "
+        "and direction. Apply the design brief and cite the vote ID in acceptance criteria. "
+        "Skip work an existing ticket already covers. Reply JSON: "
         '{"tickets":[{"title":"...","squad":"'
         + "|".join(SQUADS)
         + '","kind":"'

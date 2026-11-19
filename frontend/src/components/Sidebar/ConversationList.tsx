@@ -1,5 +1,6 @@
 import { MessageCircle, Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router';
+import { CHAT_PATH } from '../../lib/rudy-build';
 import { useAppStore } from '../../lib/store';
 
 interface Props {
@@ -64,7 +65,7 @@ export function ConversationList({ searchQuery }: Props) {
             <button
               onClick={() => {
                 selectConversation(conv.id);
-                navigate('/');
+                navigate(CHAT_PATH);
               }}
               className="flex-1 text-left px-3 py-2 min-w-0 cursor-pointer"
             >

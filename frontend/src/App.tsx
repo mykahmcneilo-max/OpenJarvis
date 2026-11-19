@@ -1,17 +1,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { Routes, Route } from 'react-router';
-import { Layout } from './components/Layout';
-import { ChatPage } from './pages/ChatPage';
-import { DashboardPage } from './pages/DashboardPage';
-import { SettingsPage } from './pages/SettingsPage';
-import { GetStartedPage } from './pages/GetStartedPage';
-import { AgentsPage } from './pages/AgentsPage';
-import { DataSourcesPage } from './pages/DataSourcesPage';
-import { LogsPage } from './pages/LogsPage';
-import { RudyCommandPage } from './pages/RudyCommandPage';
+import { AppRoutes } from './AppRoutes';
 
-// RUDY Command desktop build (VITE_RUDY_COMMAND=1): opens on the RUDY Command page and skips the
-// OpenJarvis backend setup, so it never runs `uv sync` or starts a second server next to live Jarvis.
+// RUDY Command desktop build: skips the OpenJarvis backend setup (no uv sync, no second server).
 const RUDY_BUILD = import.meta.env.VITE_RUDY_COMMAND === '1';
 import { CommandPalette } from './components/CommandPalette';
 import { SetupScreen } from './components/SetupScreen';
@@ -196,19 +186,7 @@ export default function App() {
   return (
     <>
       <UpdateChecker />
-      <Routes>
-        <Route element={<Layout />}>
-          <Route index element={RUDY_BUILD ? <RudyCommandPage /> : <ChatPage />} />
-          {RUDY_BUILD && <Route path="chat" element={<ChatPage />} />}
-          <Route path="dashboard" element={<DashboardPage />} />
-          <Route path="settings" element={<SettingsPage />} />
-          <Route path="get-started" element={<GetStartedPage />} />
-          <Route path="data-sources" element={<DataSourcesPage />} />
-          <Route path="agents" element={<AgentsPage />} />
-          <Route path="logs" element={<LogsPage />} />
-          <Route path="rudy" element={<RudyCommandPage />} />
-        </Route>
-      </Routes>
+      <AppRoutes />
       <Toaster position="bottom-right" />
       {commandPaletteOpen && <CommandPalette />}
       {optInModalOpen && (

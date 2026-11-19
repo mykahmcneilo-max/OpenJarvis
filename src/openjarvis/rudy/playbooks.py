@@ -8,6 +8,7 @@ import ast
 import re
 from pathlib import Path
 
+from .playbooks_blue import BLUE_PLAYBOOKS
 from .playbooks_issue import ISSUE_PLAYBOOKS
 from .playbooks_local import LOCAL_PLAYBOOKS
 from .playbooks_ops import OPS_PLAYBOOKS
@@ -94,13 +95,11 @@ def _carto_verify(ctx: dict) -> tuple[bool, str]:
 
 
 # ---------- school.assignments_due (M2 slice) ----------
-def _due_gather(ctx: dict) -> dict:
+def _due_rows(tracker: Path, days: int) -> list[dict]:
     import datetime as dt
 
-    days = int(ctx["input"].get("days", 7))
     today = dt.date.today()
     rows = []
-    tracker = VAULT / "Study" / "Assignments.md"
     for ln in tracker.read_text(encoding="utf-8", errors="replace").splitlines():
         c = [x.strip() for x in ln.strip().strip("|").split("|")]
         if (
@@ -119,6 +118,12 @@ def _due_gather(ctx: dict) -> dict:
                         "overdue": d < today,
                     }
                 )
+    return sorted(rows, key=lambda r: r["due"])
+
+
+def _due_gather(ctx: dict) -> dict:
+    tracker = VAULT / "Study" / "Assignments.md"
+    rows = _due_rows(tracker, int(ctx["input"].get("days", 7)))
     rep = VAULT / "Study" / "KSU" / "Daily Deadline Report.md"
     checked = (
         re.search(
@@ -128,7 +133,7 @@ def _due_gather(ctx: dict) -> dict:
         else None
     )
     return {
-        "due": sorted(rows, key=lambda r: r["due"]),
+        "due": rows,
         "source": tracker.relative_to(VAULT).as_posix(),
         "report_checked": checked.group(1) if checked else None,
     }
@@ -288,6 +293,7 @@ def _triage_verify(ctx: dict) -> tuple[bool, str]:
 
 
 PLAYBOOKS = {
+    **BLUE_PLAYBOOKS,
     **LOCAL_PLAYBOOKS,
     **ISSUE_PLAYBOOKS,
     **OPS_PLAYBOOKS,

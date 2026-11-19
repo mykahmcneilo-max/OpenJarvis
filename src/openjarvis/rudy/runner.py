@@ -204,7 +204,7 @@ def _run_claimed(
                     )
                 tier = s.get("tier", 1)
                 if not s.get("fixed_tier"):
-                    tier = min(tier + tier_boost, max(llm.LADDER))
+                    tier = min(tier + tier_boost, s.get("max_tier", max(llm.LADDER)))
                 prompt = s["prompt"](ctx)
                 if ctx.get("_last_evidence"):
                     prompt += f"\n\nYour previous attempt failed this check: {ctx['_last_evidence']}. Fix that."
@@ -214,6 +214,7 @@ def _run_claimed(
                     max_tokens=s.get("max_tokens", 600),
                     json_mode=s.get("json", False),
                     system=s.get("system", pb.get("system", "")),
+                    **({"local_only": True} if s.get("local_only") else {}),
                 )
                 ctx[s.get("key", s["name"])] = out["text"]
                 if not save(

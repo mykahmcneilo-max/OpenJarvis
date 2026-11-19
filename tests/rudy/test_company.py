@@ -193,6 +193,54 @@ def test_plan_sprint_validates_and_dedupes(env):
     assert new["squad"] == "widget" and new["points"] == 8 and new["status"] == "todo"
 
 
+def test_plan_sprint_prioritizes_winning_design_drafts(env):
+    (env["ops"] / "design_votes.json").write_text(
+        json.dumps(
+            {
+                "D1001-1": {"up": 5, "down": 4},
+                "D1001-2": {"up": 3, "down": 0},
+                "D1001-3": {"up": 1, "down": 1},
+                "D1001-4": {"up": 0, "down": 1},
+                "D1001-5": {"up": "invalid", "down": 0},
+            }
+        ),
+        encoding="utf-8",
+    )
+    company_dir = env["vault"] / "Company"
+    company_dir.mkdir()
+    (company_dir / "Design Brief.md").write_text(
+        "# Design Brief\n\n## Directions\n\n"
+        "### Daybook (`daybook`)\nUse ruled evidence rows.\n\n"
+        "## Research\nBackground outside the planning brief.\n",
+        encoding="utf-8",
+    )
+    (company_dir / "Design Votes.md").write_text(
+        "### D1001-2 · UI design draft: round-1-missions/daybook\n",
+        encoding="utf-8",
+    )
+    env["chat"].plan = [
+        {
+            "title": "Build Daybook mission rows",
+            "squad": "frontend",
+            "kind": "code",
+            "acceptance": ["Match D1001-2 with ruled evidence rows"],
+        }
+    ]
+
+    assert company.run_seat(seat("CPO"), {})["ok"]
+
+    prompt = env["calls"][-1]["prompt"]
+    assert "D1001-2 (+3) · UI design draft: round-1-missions/daybook" in prompt
+    assert prompt.index("D1001-2") < prompt.index("D1001-1")
+    assert all(f"D1001-{n}" not in prompt for n in (3, 4, 5))
+    assert "Use ruled evidence rows." in prompt
+    assert "Background outside the planning brief." not in prompt
+    assert any(
+        t["acceptance"] == ["Match D1001-2 with ruled evidence rows"]
+        for t in company.tickets()
+    )
+
+
 def test_privacy_scan_reports_location_not_value(env):
     wt = env["wt"]
     subprocess.run(["git", "init", "-q", str(wt)], check=True)
