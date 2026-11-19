@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RUDY Command</title>
+<style>
+:root{--bg:#07080b;--panel:#0d1016;--line:#1d2430;--fg:#d9dfe7;--dim:#6b7686;--acc:#ff7a45;--ok:#4ade80;--warn:#fbbf24;--bad:#f87171;--rev:#60a5fa}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:13px/1.45 ui-monospace,"Cascadia Code",Consolas,monospace;height:100vh;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:18px;padding:10px 16px;border-bottom:1px solid var(--line)}
+h1{margin:0;font-size:16px;letter-spacing:.35em;color:var(--acc)}
+nav button{background:none;border:0;color:var(--dim);font:inherit;letter-spacing:.15em;padding:6px 10px;cursor:pointer;border-bottom:2px solid transparent}
+nav button.on{color:var(--fg);border-color:var(--acc)}
+.sp{flex:1}.pill{padding:3px 8px;border:1px solid var(--line);border-radius:99px;color:var(--dim)}
+#stop{background:#2a0f0f;color:var(--bad);border:1px solid #5b1d1d;border-radius:6px;font:inherit;padding:5px 10px;cursor:pointer}
+#stop.on{background:var(--bad);color:#000}
+main{flex:1;display:grid;grid-template-columns:1fr 340px;min-height:0}
+#view{position:relative;min-height:0;overflow:auto}
+canvas{width:100%;height:100%;display:block}
+aside{border-left:1px solid var(--line);padding:12px;overflow:auto;background:var(--panel)}
+aside h2{font-size:11px;letter-spacing:.25em;color:var(--dim);margin:0 0 8px}
+.k{color:var(--dim)}.st{font-weight:700}.queued{color:var(--dim)}.working{color:var(--acc)}.reviewing{color:var(--rev)}.waiting{color:var(--warn)}.blocked{color:var(--bad)}.done{color:var(--ok)}.cancelled{color:var(--dim)}
+.btn{background:#121722;color:var(--fg);border:1px solid var(--line);border-radius:6px;font:inherit;padding:5px 10px;cursor:pointer;margin:6px 6px 0 0}
+.btn:hover{border-color:var(--acc)}
+table{width:100%;border-collapse:collapse}td,th{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}th{color:var(--dim);font-weight:400;letter-spacing:.1em}tr.click{cursor:pointer}tr.click:hover{background:#111621}
+.ev{border-left:2px solid var(--line);padding:2px 0 2px 8px;margin:4px 0;color:var(--dim);word-break:break-word}.ev b{color:var(--fg)}
+#ask{display:flex;gap:6px;padding:8px 16px;border-top:1px solid var(--line)}#ask input{flex:1;background:#0b0e14;border:1px solid var(--line);color:var(--fg);font:inherit;padding:8px;border-radius:6px}
+.list{padding:12px}.legend{position:absolute;left:12px;bottom:10px;color:var(--dim);font-size:11px}
+@media (max-width:800px){main{grid-template-columns:1fr}aside{border-left:0;border-top:1px solid var(--line)}}
+</style></head><body>
+<header><h1>RUDY</h1>
+<nav><button data-v="command" class="on">COMMAND</button><button data-v="missions">MISSIONS</button><button data-v="intel">INTELLIGENCE</button></nav>
+<span class="sp"></span><span class="pill" id="vitals">…</span>
+<label class="pill"><input type="checkbox" id="rm"> reduced motion</label>
+<button id="stop" title="Emergency stop: pauses all workers after their current step">STOP</button></header>
+<main><div id="view"><canvas id="floor"></canvas><div class="legend">● queued ● working ● reviewing ● waiting ● blocked ● done · click a soldier or station</div></div>
+<aside id="side"><h2>INSPECT</h2><div class="k">Select a worker or mission.</div></aside></main>
+<div id="ask"><input id="q" placeholder='Ask RUDY… e.g. "what assignments are due?"' autocomplete="off"><button class="btn" id="send">Send</button></div>
+<script>
+const DEPTS=[["hq","HQ / Command"],["intelligence","Intelligence"],["school","School & Ops"],["finance","Finance"],["creative","Creative"],["appdev","App Dev & UI"],["media","Media & Org"],["reliability","Reliability"],["redteam","Red Team"],["blueteam","Blue Team"],["agentops","Agent Ops"],["study","Product Study"]];
+const COLORS={queued:"#6b7686",working:"#ff7a45",reviewing:"#60a5fa",waiting:"#fbbf24",blocked:"#f87171",done:"#4ade80",cancelled:"#6b7686"};
+let missions=[],lastEv=0,sel=null,view="command",soldiers={},reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+const $=s=>document.querySelector(s),cv=$("#floor"),cx=cv.getContext("2d");$("#rm").checked=reduced;
+const api=(p,o)=>fetch(p,o).then(r=>r.json());
+function layout(){const W=cv.clientWidth,H=cv.clientHeight,cols=4,rows=3,pw=W/cols,ph=H/rows;const L={};DEPTS.forEach(([k,n],i)=>{const c=i%cols,r=Math.floor(i/cols);L[k]={x:c*pw+14,y:r*ph+14,w:pw-28,h:ph-28,name:n}});return L}
+function stationFor(m,L){const d=L[m.department]||L.hq;if(m.status==="queued")return {x:L.hq.x+L.hq.w*0.5,y:L.hq.y+L.hq.h*0.6};if(m.status==="reviewing")return {x:d.x+d.w*0.8,y:d.y+d.h*0.35};if(m.status==="blocked")return {x:d.x+d.w*0.2,y:d.y+d.h*0.8};if(m.status==="done")return {x:d.x+d.w*0.85,y:d.y+d.h*0.8};return {x:d.x+d.w*0.45,y:d.y+d.h*0.55}}
+function soldier(x,y,col,hl){cx.save();cx.translate(x,y);cx.fillStyle="#1b2230";cx.beginPath();cx.ellipse(0,5,7,4,0,0,7);cx.fill();cx.fillStyle=col;cx.beginPath();cx.arc(0,0,5,0,7);cx.fill();cx.fillStyle="#2f3a2a";cx.beginPath();cx.arc(0,-1.5,4,Math.PI,0);cx.fill();if(hl){cx.strokeStyle="#fff";cx.lineWidth=1.5;cx.beginPath();cx.arc(0,0,9,0,7);cx.stroke()}cx.restore()}
+function draw(){if(view!=="command"){requestAnimationFrame(draw);return}const dpr=devicePixelRatio||1;if(cv.width!==cv.clientWidth*dpr){cv.width=cv.clientWidth*dpr;cv.height=cv.clientHeight*dpr}cx.setTransform(dpr,0,0,dpr,0,0);cx.clearRect(0,0,cv.width,cv.height);const L=layout();
+for(const k in L){const d=L[k];cx.strokeStyle="#1d2430";cx.fillStyle=k==="hq"?"#130d0a":"#0b0e14";cx.beginPath();cx.roundRect(d.x,d.y,d.w,d.h,8);cx.fill();cx.stroke();cx.fillStyle=k==="hq"?"#ff7a45":"#6b7686";cx.font="11px ui-monospace";cx.fillText(d.name.toUpperCase(),d.x+10,d.y+18);const n=missions.filter(m=>m.department===k&&!["done","cancelled"].includes(m.status)).length;if(n){cx.fillStyle="#ff7a45";cx.fillText(n+" active",d.x+d.w-70,d.y+18)}
+cx.fillStyle="#141a24";[[.45,.55],[.8,.35],[.2,.8],[.85,.8]].forEach(([a,b])=>cx.fillRect(d.x+d.w*a-12,d.y+d.h*b+8,24,4))}
+for(const m of missions.slice(0,40)){const b=stationFor(m,L);let hsh=0;for(const c of m.id)hsh=(hsh*31+c.charCodeAt(0))>>>0;const t={x:b.x+((hsh%7)-3)*9,y:b.y+(((hsh>>3)%5)-2)*8};let s=soldiers[m.id]||(soldiers[m.id]={x:L.hq.x+20,y:L.hq.y+40});const sp=reduced?1:0.08;s.x+=(t.x-s.x)*sp;s.y+=(t.y-s.y)*sp;soldier(s.x,s.y,COLORS[m.status]||"#888",sel===m.id);s.t=t}
+requestAnimationFrame(draw)}
+cv.addEventListener("click",e=>{const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;let best=null,bd=14;for(const id in soldiers){const s=soldiers[id],d=Math.hypot(s.x-x,s.y-y);if(d<bd){bd=d;best=id}}if(best)inspect(best);else{const L=layout();for(const k in L){const d=L[k];if(x>d.x&&x<d.x+d.w&&y>d.y&&y<d.y+d.h){deptPanel(k,d.name);break}}}});
+function esc(s){return String(s??"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]))}
+async function inspect(id){sel=id;const m=await api("/api/missions/"+id);const steps=m.playbook_steps.map((s,i)=>`<div class="ev">${i<m.step?"✓":i===m.step?"▶":"·"} ${esc(s)}</div>`).join("");const ev=m.events.slice(-12).map(e=>`<div class="ev"><b>${esc(e.kind)}</b> ${esc(JSON.stringify(e.detail)).slice(0,220)}</div>`).join("");const out=m.result&&(m.result.output||m.result.blocker);
+$("#side").innerHTML=`<h2>MISSION ${esc(m.id)}</h2><div><span class="st ${m.status}">${m.status.toUpperCase()}</span> · ${esc(m.playbook)}</div><div class="k">worker ${esc(m.worker)} · attempts ${m.attempts} · local tokens ${m.used_tokens}</div>
+<h2 style="margin-top:12px">STEPS</h2>${steps}${out?`<h2 style="margin-top:12px">${m.result.blocker?"BLOCKER":"RESULT"}</h2><pre style="white-space:pre-wrap;margin:0">${esc(typeof out==="string"?out:JSON.stringify(out,null,1))}</pre>`:""}
+<div><button class="btn" onclick="diag('${m.id}')">Diagnose</button><button class="btn" onclick="act('${m.id}','retry')">Retry</button><button class="btn" onclick="act('${m.id}','cancel')">Cancel</button></div>
+<h2 style="margin-top:12px">EVIDENCE</h2>${ev}`}
+async function diag(id){const d=await api("/api/diagnose/"+id);$("#side").insertAdjacentHTML("afterbegin",`<div class="ev" style="border-color:#f87171"><b>DIAGNOSE</b> ${esc(d.status)} · failed step: ${esc(d.failed_step||"none")}<br>${esc(d.blocker||"")}<br><b>next:</b> ${esc(d.next)}</div>`)}
+async function act(id,a){await fetch(`/api/missions/${id}/${a}`,{method:"POST"});setTimeout(()=>inspect(id),400)}
+function deptPanel(k,name){const ms=missions.filter(m=>m.department===k);$("#side").innerHTML=`<h2>${esc(name.toUpperCase())}</h2>`+(ms.map(m=>`<div class="ev" style="cursor:pointer" onclick="inspect('${m.id}')"><span class="st ${m.status}">${m.status}</span> ${esc(m.playbook)} · ${esc(m.worker)}</div>`).join("")||'<div class="k">No missions yet.</div>')}
+function renderList(){const v=$("#view");if(view==="command"&&!reduced){v.querySelector("canvas").style.display="block";v.querySelectorAll(".list").forEach(e=>e.remove());return}v.querySelector("canvas").style.display="none";let html="";
+if(view==="intel"){html=`<div class="list"><h2 class="k">INTELLIGENCE</h2><div class="k">Code map, research findings and source freshness land here (M1 map: Research/AI Tooling/RUDY M1 Code Map.md).</div><table><tr><th>MAPPED AREA</th><th>STATUS</th><th>LOCAL TOKENS</th></tr>${missions.filter(m=>m.playbook==="cartographer").map(m=>`<tr class="click" onclick="inspect('${m.id}')"><td>${esc(m.id)}</td><td class="${m.status}">${m.status}</td><td>${m.used_tokens}</td></tr>`).join("")}</table></div>`}
+else{html=`<div class="list"><table><tr><th>MISSION</th><th>DEPARTMENT</th><th>WORKER</th><th>STATUS</th><th>STEP</th><th>TOKENS</th></tr>${missions.map(m=>`<tr class="click" onclick="inspect('${m.id}')"><td>${esc(m.playbook)}</td><td>${esc(m.department)}</td><td>${esc(m.worker)}</td><td class="st ${m.status}">${m.status}</td><td>${m.step}</td><td>${m.used_tokens}</td></tr>`).join("")}</table></div>`}
+v.querySelectorAll(".list").forEach(e=>e.remove());v.insertAdjacentHTML("beforeend",html)}
+async function tick(){missions=await api("/api/missions");const ev=await api("/api/events?after="+lastEv);if(ev.length){lastEv=ev[ev.length-1].id;if(sel&&ev.some(e=>e.mission_id===sel))inspect(sel)}renderList();const h=await api("/api/health");$("#vitals").textContent=`GPU ${h.gpu?h.gpu.util+"% "+Math.round(h.gpu.mem_used/1024)+"/"+Math.round(h.gpu.mem_total/1024)+"GB":"n/a"} · local tok ${h.local_tokens} · premium ${h.premium_calls}`;$("#stop").classList.toggle("on",h.stop);$("#stop").textContent=h.stop?"STOPPED":"STOP"}
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{document.querySelectorAll("nav button").forEach(x=>x.classList.remove("on"));b.classList.add("on");view=b.dataset.v;renderList()});
+$("#rm").onchange=e=>{reduced=e.target.checked;renderList()};
+$("#stop").onclick=async()=>{const on=!$("#stop").classList.contains("on");await api("/api/stop",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({on})});tick()};
+async function send(){const q=$("#q").value.trim();if(!q)return;let pb="school.assignments_due",input={days:7};if(/map|code/i.test(q)){pb="cartographer";input={target:"src/openjarvis/"+(q.split(" ").pop())}}const r=await api("/api/missions",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({playbook:pb,input})});$("#q").value="";setTimeout(()=>inspect(r.id),500)}
+$("#send").onclick=send;$("#q").onkeydown=e=>{if(e.key==="Enter")send()};
+tick();setInterval(tick,1500);requestAnimationFrame(draw);
+</script></body></html>
