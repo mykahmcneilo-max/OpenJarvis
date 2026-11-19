@@ -1,0 +1,37 @@
+[
+  {
+    "id": "T045-1",
+    "title": "Connect the widget to local RUDY reads",
+    "sandbox": "workspace-write",
+    "cwd": "C:/Users/Uoza/OpenJarvis-rudy",
+    "prompt": "You are Cody.1 (Codex), CW5 for RUDY. 50 min. In frontend/src/lib/rudy-widget-feed.ts expose an Event/Report transport and a testable cursor loop. Add only /api/events to COMMAND_READS in src/openjarvis/rudy/server.py. Verify approved origins and rejection of unrelated reads, 500-row pagination, duplicate IDs, quiet bootstrap/reconnect and stale reports with mocked responses. Read docs/rudy/general-widget.md. Keep RUDY loopback-only. Do not provision phone access, change NIM files, commit, or push."
+  },
+  {
+    "id": "T045-2",
+    "title": "Create tent artwork and scene prototype",
+    "sandbox": "workspace-write",
+    "cwd": "C:/Users/Uoza/OpenJarvis-rudy",
+    "prompt": "You are Cody.1 (Codex), CW5 for RUDY. 55 min. Use the six local Blender soldier PNGs in a shared frontend/src/components/RudyWidget scene. Add layered tent and rough General idle/walk/shoot and soldier walk-in/drop/walk-out assets or static fallbacks. Verify doorway layering, frame anchors, missing asset fallback and both a compact desktop and narrow phone viewport. Read docs/rudy/general-widget.md. Keep RUDY loopback-only. Do not provision phone access, change NIM files, commit, or push."
+  },
+  {
+    "id": "T045-3",
+    "title": "Drive the scene from events and add the composer",
+    "sandbox": "workspace-write",
+    "cwd": "C:/Users/Uoza/OpenJarvis-rudy",
+    "prompt": "You are Cody.1 (Codex), CW5 for RUDY. 55 min. After tasks 1–2, implement the scene reducer and interactive composer in frontend/src/components/RudyWidget. Wire T044 report to fresh GET; hand generic questions to existing desktop chat and expose dictation through OS input where supported. Test priority, burst coalescing, fresh vs historical repair cues, reduced motion, keyboard access and typed/transcribed report routing. Read docs/rudy/general-widget.md. Keep RUDY loopback-only. Do not provision phone access, change NIM files, commit, or push."
+  },
+  {
+    "id": "T045-4",
+    "title": "Host the widget in a secondary Tauri window",
+    "sandbox": "workspace-write",
+    "cwd": "C:/Users/Uoza/OpenJarvis-rudy",
+    "prompt": "You are Cody.1 (Codex), CW5 for RUDY. 45 min. After task 3, add the isolated widget route and secondary window under frontend/src-tauri. Verify open/close, focus, always-on-top, position clamping and loopback reads on Windows. Run or record the pending macOS smoke check depending on host availability. Read docs/rudy/general-widget.md. Keep RUDY loopback-only. Do not provision phone access, change NIM files, commit, or push."
+  },
+  {
+    "id": "T045-5",
+    "title": "Package the fixture-backed phone PWA",
+    "sandbox": "workspace-write",
+    "cwd": "C:/Users/Uoza/OpenJarvis-rudy",
+    "prompt": "You are Cody.1 (Codex), CW5 for RUDY. 50 min. After task 3, expose the shared widget as a responsive installable PWA with icons, manifest and static-only service-worker cache. Verify fixture report and composer flow with a test chat adapter, disconnected status without an approved endpoint, and that private data never enters Cache Storage. Include iPhone installation and WidgetKit handoff notes; live phone chat and native widget work are deferred. Read docs/rudy/general-widget.md. Keep RUDY loopback-only. Do not provision phone access, change NIM files, commit, or push."
+  }
+]

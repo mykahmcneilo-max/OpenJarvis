@@ -6,10 +6,14 @@ latency so missions can show what ran where and why.
 
 from __future__ import annotations
 
+import base64
+import http.client
 import json
 import os
 import time
 import urllib.request
+from contextlib import closing
+from pathlib import Path
 
 OLLAMA = os.environ.get("RUDY_OLLAMA", "http://127.0.0.1:11434")
 
@@ -28,6 +32,7 @@ def chat(
     max_tokens: int = 600,
     json_mode: bool = False,
     timeout: int = 300,
+    loopback_only: bool = False,
 ) -> dict:
     model = LADDER[tier]
     body = {
@@ -41,13 +46,21 @@ def chat(
     if json_mode:
         body["format"] = "json"
     t0 = time.time()
-    req = urllib.request.Request(
-        f"{OLLAMA}/api/chat",
-        data=json.dumps(body).encode(),
-        headers={"Content-Type": "application/json"},
-    )
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        d = json.loads(r.read())
+    if loopback_only:
+        with closing(http.client.HTTPConnection("127.0.0.1", 11434, timeout=timeout)) as conn:
+            conn.request("POST", "/api/chat", json.dumps(body), {"Content-Type": "application/json"})
+            with conn.getresponse() as response:
+                if response.status != 200:
+                    raise RuntimeError(f"Local Ollama returned HTTP {response.status}")
+                d = json.loads(response.read())
+    else:
+        req = urllib.request.Request(
+            f"{OLLAMA}/api/chat",
+            data=json.dumps(body).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            d = json.loads(r.read())
     return {
         "text": d.get("message", {}).get("content", ""),
         "model": model,
@@ -55,5 +68,40 @@ def chat(
         "tier": tier,
         "in_tokens": d.get("prompt_eval_count", 0),
         "out_tokens": d.get("eval_count", 0),
+        "seconds": round(time.time() - t0, 2),
+    }
+
+
+def vision_chat(prompt: str, image_path: Path | str, max_tokens: int) -> dict:
+    """Send one screenshot directly to the installed loopback Ollama model."""
+    model = "qwen2.5vl:7b"
+    body = {
+        "model": model,
+        "messages": [
+            {
+                "role": "user",
+                "content": prompt,
+                "images": [base64.b64encode(Path(image_path).read_bytes()).decode("ascii")],
+            }
+        ],
+        "stream": False,
+        "options": {"num_predict": max_tokens, "temperature": 0.2},
+    }
+    t0 = time.time()
+    # Use a direct connection with no configured proxies or redirects for screenshots.
+    with closing(http.client.HTTPConnection("127.0.0.1", 11434, timeout=300)) as conn:
+        conn.request(
+            "POST", "/api/chat", json.dumps(body), {"Content-Type": "application/json"}
+        )
+        response = conn.getresponse()
+        if response.status != 200:
+            raise RuntimeError(f"Local Ollama vision returned HTTP {response.status}")
+        data = json.loads(response.read())
+    return {
+        "text": data.get("message", {}).get("content", ""),
+        "model": model,
+        "route": "local",
+        "in_tokens": data.get("prompt_eval_count", 0),
+        "out_tokens": data.get("eval_count", 0),
         "seconds": round(time.time() - t0, 2),
     }

@@ -11,6 +11,7 @@ from pathlib import Path
 from .playbooks_issue import ISSUE_PLAYBOOKS
 from .playbooks_local import LOCAL_PLAYBOOKS
 from .playbooks_ops import OPS_PLAYBOOKS
+from .store import BLOCKED_DEMO
 
 REPO = Path(__file__).resolve().parents[3]
 VAULT = Path.home() / "Documents" / "Jarvis Notes"
@@ -121,7 +122,7 @@ def _due_gather(ctx: dict) -> dict:
     rep = VAULT / "Study" / "KSU" / "Daily Deadline Report.md"
     checked = (
         re.search(
-            r"Checked\s+([0-9T:\-]+)", rep.read_text(encoding="utf-8", errors="replace")
+            r"Checked\s+([0-9T:+-]+)", rep.read_text(encoding="utf-8", errors="replace")
         )
         if rep.exists()
         else None
@@ -148,16 +149,21 @@ def _due_verify(ctx: dict) -> tuple[bool, str]:
 def _due_answer(ctx: dict) -> dict:
     lines = [
         f"{r['due']} {r['item']} ({r['class']})" + (" OVERDUE" if r["overdue"] else "")
-        for r in ctx["due"][:8]
+        for r in ctx["due"]
     ]
     return {
-        "answer": "\n".join(lines) or "Nothing due in the window.",
-        "evidence": f"source {ctx['source']}; school report checked {ctx['report_checked']}",
+        "school_result": {
+            "answer": "\n".join(lines) or "Nothing due in the window.",
+            "source": ctx["source"],
+            "report_checked": ctx["report_checked"],
+            "item_count": len(lines),
+        },
     }
 
 
 # ---------- test fixtures (Reliability: prove retry/escalate/block/resume) ----------
 FIX_FILE = Path.home() / ".openjarvis-rudy" / "fixture-fixed.txt"
+BLOCKED_DEMO_REASON = "Simulated connector dependency deliberately unavailable."
 
 
 def _count_runs(ctx: dict) -> dict:
@@ -311,6 +317,7 @@ PLAYBOOKS = {
                 "name": "local llm call (tier 1 route broken)",
                 "kind": "llm",
                 "tier": 1,
+                "fallbacks": {"tier-2": {"tier": 2}},
                 "key": "reply",
                 "prompt": _broken_tier1_prompt,
                 "max_tokens": 10,
@@ -337,6 +344,17 @@ PLAYBOOKS = {
                 "kind": "tool",
                 "idempotent": True,
                 "fn": lambda c: {"finished": True},
+            },
+        ],
+    },
+    BLOCKED_DEMO: {
+        "department": "reliability",
+        "worker": "rel-2 (regression)",
+        "steps": [
+            {
+                "name": "check simulated connector dependency",
+                "kind": "verify",
+                "fn": lambda _: (False, BLOCKED_DEMO_REASON),
             },
         ],
     },
@@ -369,7 +387,7 @@ PLAYBOOKS = {
     "school.assignments_due": {
         "department": "school",
         "worker": "school-1 (assignments)",
-        "output": "answer",
+        "output": "school_result",
         "steps": [
             {
                 "name": "read tracker + report (script)",
@@ -399,3 +417,7 @@ PLAYBOOKS.update(_FIND)
 from .playbooks_scout import SCOUT as _SCOUT  # noqa: E402
 
 PLAYBOOKS.update(_SCOUT)
+
+from .playbooks_recruit import RECRUIT as _RECRUIT  # noqa: E402
+
+PLAYBOOKS.update(_RECRUIT)

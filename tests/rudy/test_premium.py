@@ -112,6 +112,7 @@ def test_premium_seat_uses_premium_then_falls_back_to_local(ops, monkeypatch):
 
 def test_only_code_and_public_research_seats_are_premium():
     allowed = {
+        "App Attacker",
         "Code Reviewer",
         "Security Engineer",
         "Frontend Engineer",

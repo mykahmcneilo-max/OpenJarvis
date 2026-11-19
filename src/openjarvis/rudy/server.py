@@ -7,6 +7,7 @@ Run: python -m openjarvis.rudy.server  (port RUDY_PORT, default 8765)
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import queue
@@ -15,26 +16,45 @@ import subprocess
 import threading
 import time
 import urllib.request
+from contextlib import asynccontextmanager, closing
+from datetime import date
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
-from .playbooks import PLAYBOOKS
+from .org import seats
+from .playbooks import BLOCKED_DEMO_REASON, PLAYBOOKS, _due_answer
+from .playbooks_recruit import recruits_path
+from .premium import redact
 from .report import build_report
-from .runner import run
-from .store import Store, home
+from .runner import MODEL_PROVIDER, approved_fallbacks, mission_steps, run
+from .store import BLOCKED_DEMO, Store, home
+from .studio_feed import build_studio
 
 PORT = int(os.environ.get("RUDY_PORT", "8765"))
 HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
 ORIGINS = {f"http://{h}" for h in HOSTS}
 COMMAND_ORIGINS = {"http://tauri.localhost", "tauri://localhost", "http://localhost:5173"}
-COMMAND_READS = {"/api/missions", "/api/report", "/api/org"}
+COMMAND_READS = {"/api/missions", "/api/report", "/api/org", "/api/studio"}
 TOKEN = secrets.token_urlsafe(24)
 UI = Path(__file__).with_name("ui.html")
 JOBS: queue.Queue = queue.Queue(maxsize=50)
+ASK_JOBS: set[str] = set()
+ASK_LOCK = threading.Lock()
+SUBMIT_LOCK = threading.RLock()
 
-app = FastAPI(title="RUDY")
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    demo = PLAYBOOKS[BLOCKED_DEMO]
+    st = _store()
+    with closing(st.db):
+        st.seed_blocked_demo(demo["department"], demo["worker"], BLOCKED_DEMO_REASON)
+    yield
+
+
+app = FastAPI(title="RUDY", lifespan=lifespan)
 
 
 @app.middleware("http")
@@ -60,24 +80,30 @@ def _store() -> Store:
     return Store()
 
 
-def _worker() -> None:  # one GPU worker; jobs = (mission_id, resolve)
+def _worker() -> None:  # one GPU worker
     while True:
-        mid, resolve = JOBS.get()
+        mid = JOBS.get()
         try:
-            run(_store(), mid, PLAYBOOKS, resolve=resolve)
+            st = _store()
+            with closing(st.db):
+                run(st, mid, PLAYBOOKS, queued_only=True)
         except Exception as e:  # never kill the worker thread
             _store().event(mid, "runner_error", "server", {"error": str(e)[:300]})
-        JOBS.task_done()
+        finally:
+            with ASK_LOCK:
+                ASK_JOBS.discard(mid)
+            JOBS.task_done()
 
 
 threading.Thread(target=_worker, daemon=True).start()
 
 
-def _enqueue(mid: str, resolve: str | None = None) -> None:
-    try:
-        JOBS.put_nowait((mid, resolve))
-    except queue.Full:
-        raise HTTPException(429, "queue full; try again shortly")
+def _enqueue(mid: str) -> None:
+    with SUBMIT_LOCK:
+        try:
+            JOBS.put_nowait(mid)
+        except queue.Full:
+            raise HTTPException(429, "queue full; try again shortly") from None
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -105,7 +131,7 @@ def sprite(name: str):
 def missions() -> list[dict]:
     return [
         {**row, "total_steps": len(PLAYBOOKS.get(row["playbook"], {}).get("steps", []))}
-        for row in _store().missions()
+        for row in _store().missions(include_demo=True)
     ]
 
 
@@ -115,16 +141,40 @@ def report() -> dict:
     return {**data, "markdown": markdown}
 
 
+@app.get("/api/studio")
+def studio() -> dict:
+    return build_studio(time.time())
+
+
+@app.get("/api/recruits")
+def recruits() -> dict:
+    try:
+        return json.loads(recruits_path().read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {"candidates": []}
+
+
 @app.get("/api/missions/{mid}")
 def mission(mid: str) -> dict:
     st = _store()
-    try:
-        m = st.get(mid)
-    except KeyError:
-        raise HTTPException(404)
+    m = _get_mission(st, mid)
+    steps = _mission_steps(m)
     ctx = (m["result"] or {}).get("ctx", {})
     m["result"] = {k: v for k, v in (m["result"] or {}).items() if k != "ctx"}
-    m["playbook_steps"] = [s["name"] for s in PLAYBOOKS[m["playbook"]]["steps"]]
+    if (
+        m["playbook"] == "school.assignments_due"
+        and m["status"] == "done"
+        and "due" in ctx
+        and "school_result" not in ctx
+    ):
+        m["result"]["output"] = _due_answer(ctx)["school_result"]
+    m["playbook_steps"] = [s["name"] for s in steps]
+    m["fallbacks"] = _fallback_list(m, steps)
+    m["routes"] = [
+        {"scope": scope, "route": route, "disabled": st.route_disabled(scope, route)}
+        for scope, route in (("playbook", m["playbook"]), ("provider", MODEL_PROVIDER))
+    ]
+    m.pop("retry_resolution")
     m["ambiguous"] = "_intent" in ctx
     m["events"] = st.events(mid)
     return m
@@ -138,53 +188,192 @@ def events(after: int = 0) -> list[dict]:
 @app.post("/api/missions")
 def create(body: dict) -> dict:
     pb = body.get("playbook")
-    if pb not in PLAYBOOKS:
+    if pb not in PLAYBOOKS or pb == BLOCKED_DEMO:
         raise HTTPException(400, f"unknown playbook {pb}")
+    idem = body.get("idem")
+    ask = body.get("ask")
+    inp = body.get("input", {})
+    legacy_idem = None
+    if ask is not None:
+        if not isinstance(ask, str) or not (normalized := " ".join(ask.casefold().split())):
+            raise HTTPException(400, "ask must be non-empty text")
+        if not isinstance(inp, dict):
+            raise HTTPException(400, "ask input must be an object")
+        prefix = f"ask:{date.today().isoformat()}:{pb}"
+        legacy_digest = hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+        legacy_idem = f"{prefix}:{legacy_digest}"
+        signature = json.dumps([normalized, inp], sort_keys=True, separators=(",", ":"))
+        digest = hashlib.sha256(signature.encode("utf-8")).hexdigest()
+        idem = f"{prefix}:v2:{digest}"
+    if idem == BLOCKED_DEMO:
+        raise HTTPException(400, "reserved mission key")
     st = _store()
-    mid = st.create(
-        pb,
-        body.get("input", {}),
-        idem_key=body.get("idem"),
-        department=PLAYBOOKS[pb]["department"],
-        worker=PLAYBOOKS[pb]["worker"],
-    )
-    if st.get(mid)["status"] == "queued":
-        _enqueue(mid)
+    with closing(st.db):
+        mid = st.id_for_input(legacy_idem, inp) if legacy_idem is not None else None
+        if mid is None:
+            mid = st.create(
+                pb,
+                inp,
+                idem_key=idem,
+                department=PLAYBOOKS[pb]["department"],
+                worker=PLAYBOOKS[pb]["worker"],
+            )
+        if ask is not None:
+            with ASK_LOCK:
+                if mid not in ASK_JOBS and st.get(mid)["status"] == "queued":
+                    _enqueue(mid)
+                    ASK_JOBS.add(mid)
+        elif st.get(mid)["status"] == "queued":
+            _enqueue(mid)
     return {"id": mid}
 
 
-@app.post("/api/missions/{mid}/cancel")
-def cancel(mid: str) -> dict:
+def _get_mission(st: Store, mid: str) -> dict:
+    try:
+        return st.get(mid)
+    except KeyError:
+        raise HTTPException(404) from None
+
+
+def _mission_steps(m: dict) -> list[dict]:
+    ctx = (m["result"] or {}).get("ctx", {}) | {"input": m["input"]}
+    return mission_steps(PLAYBOOKS.get(m["playbook"], {"steps": []}), m, ctx)
+
+
+def _fallback_list(m: dict, steps: list[dict]) -> list[dict]:
+    return [
+        {
+            "step": i,
+            "name": step["name"],
+            "selected": m["fallback_choices"].get(str(i)),
+            "options": [
+                {"id": key, "kind": "model", "tier": override["tier"]}
+                if "tier" in override else {"id": key, "kind": "tool"}
+                for key, override in approved_fallbacks(step).items()
+            ],
+        }
+        for i, step in enumerate(steps)
+    ]
+
+
+@app.get("/api/missions/{mid}/fallbacks")
+def fallbacks(mid: str) -> list[dict]:
     st = _store()
-    st.update(mid, status="cancelled")
-    st.event(mid, "cancelled", "operator", {"by": "user"})
+    with closing(st.db):
+        m = _get_mission(st, mid)
+    return _fallback_list(m, _mission_steps(m))
+
+
+@app.post("/api/missions/{mid}/{action}")
+def operator_action(mid: str, action: str, body: dict | None = None) -> dict:
+    body = body or {}
+    st = _store()
+    with closing(st.db), SUBMIT_LOCK:
+        with st.operator_transaction():
+            m = _get_mission(st, mid)
+            if m["playbook"] == BLOCKED_DEMO:
+                raise HTTPException(409, "blocked demo is read-only")
+            if m["status"] in ("done", "cancelled"):
+                raise HTTPException(409, f"mission is {m['status']}")
+            changes, kind, detail = _operator_change(m, action, body)
+            enqueue = changes.get("status") == "queued"
+            if enqueue and JOBS.full():
+                raise HTTPException(429, "queue full; try again shortly")
+            st.update(mid, **changes)
+            st.event(mid, kind, "operator", detail)
+        if enqueue:
+            _enqueue(mid)
     return {"ok": True}
 
 
-@app.post("/api/missions/{mid}/retry")
-def retry(mid: str, body: dict | None = None) -> dict:
-    st = _store()
-    m = st.get(mid)
-    stale = (m.get("lease_until") or 0) < time.time()
-    if m["status"] in ("done",) or (
-        m["status"] in ("working", "reviewing") and not stale
+def _operator_change(m: dict, action: str, body: dict) -> tuple[dict, str, dict]:
+    status, paused = m["status"], m["paused"]
+    if action == "cancel":
+        return {"status": "cancelled", "paused": 0, "retry_resolution": None}, "cancelled", {}
+    if action == "pause":
+        if paused or status == "blocked":
+            raise HTTPException(409, "mission is already paused or blocked")
+        changes = {"paused": 1}
+        if not m["owner"]:
+            changes["status"] = "waiting"
+        return changes, "pause_requested", {"step": m["step"]}
+    if m["owner"] and (
+        action not in ("resume", "retry") or (m["lease_until"] or 0) >= time.time()
     ):
-        raise HTTPException(409, f"mission is {m['status']}")
-    resolve = (body or {}).get("resolve")
-    if resolve not in (None, "done", "rerun"):
-        raise HTTPException(400, "resolve must be done or rerun")
-    st.update(mid, status="queued", attempts=0)
-    st.event(
-        mid, "retry_requested", "operator", {"from_step": m["step"], "resolve": resolve}
+        raise HTTPException(409, "runner still owns the mission")
+    if action == "resume":
+        if not paused:
+            raise HTTPException(409, "mission is not paused")
+        changes = {
+            "paused": 0, "status": "blocked" if status == "blocked" else "queued",
+            "owner": None, "lease_until": None,
+        }
+        return changes, "resumed", {"step": m["step"]}
+    if action == "retry":
+        if paused or status == "queued":
+            raise HTTPException(409, "mission is paused or already queued")
+        resolve = body.get("resolve")
+        if resolve not in (None, "done", "rerun"):
+            raise HTTPException(400, "resolve must be done or rerun")
+        return {
+            "status": "queued", "attempts": 0, "owner": None, "lease_until": None,
+            "retry_resolution": resolve,
+        }, "retry_requested", {"from_step": m["step"], "resolve": resolve}
+    if action == "reassign":
+        worker = body.get("worker")
+        if not any(worker == seat["id"] for seat in seats()):
+            raise HTTPException(400, "unknown worker id")
+        if worker == m["worker"]:
+            raise HTTPException(409, "worker already assigned")
+        return {"worker": worker}, "reassigned", {"worker": worker}
+    if action == "fallback":
+        step, choice = body.get("step"), body.get("id")
+        if type(step) is not int or step != m["step"] or not (paused or status == "blocked"):
+            raise HTTPException(409, "fallback requires the current blocked or paused step")
+        if (m["result"] or {}).get("ctx", {}).get("_intent"):
+            raise HTTPException(409, "reconcile the side effect before changing fallback")
+        steps = _mission_steps(m)
+        if (
+            not isinstance(choice, str)
+            or not 0 <= step < len(steps)
+            or choice not in approved_fallbacks(steps[step])
+        ):
+            raise HTTPException(400, "fallback is not approved for this step")
+        choices = m["fallback_choices"] | {str(step): choice}
+        return {"fallback_choices": json.dumps(choices)}, "fallback_selected", {
+            "step": step, "id": choice,
+        }
+    raise HTTPException(404, "unknown operator action")
+
+
+@app.get("/api/routes")
+def routes() -> list[dict]:
+    st = _store()
+    with closing(st.db):
+        return st.routes()
+
+
+@app.post("/api/routes/{scope}/{route}/{action}")
+def control_route(scope: str, route: str, action: str, body: dict) -> dict:
+    known = (scope == "playbook" and route in PLAYBOOKS and route != BLOCKED_DEMO) or (
+        scope == "provider" and route == MODEL_PROVIDER
     )
-    _enqueue(mid, resolve)
+    if not known or action not in ("disable", "enable"):
+        raise HTTPException(404, "unknown route or action")
+    reason = body.get("reason")
+    if not isinstance(reason, str) or not reason.strip() or len(reason) > 500:
+        raise HTTPException(400, "reason must contain 1 to 500 characters")
+    st = _store()
+    with closing(st.db):
+        safe_reason = redact(reason.strip().replace(TOKEN, "[redacted]"))
+        st.set_route(scope, route, action == "disable", safe_reason)
     return {"ok": True}
 
 
 @app.get("/api/diagnose/{mid}")
 def diagnose(mid: str) -> dict:
     st = _store()
-    m = st.get(mid)
+    m = _get_mission(st, mid)
     ev = st.events(mid)
     bad = [
         e
@@ -192,15 +381,19 @@ def diagnose(mid: str) -> dict:
         if e["kind"] in ("blocked", "retry", "halted", "runner_error")
         or (e["kind"] == "verify" and not e["detail"].get("ok", False))
     ]
-    steps = [s["name"] for s in PLAYBOOKS[m["playbook"]]["steps"]]
+    steps = [s["name"] for s in _mission_steps(m)]
     blocker = (m["result"] or {}).get("blocker") or ""
-    if "ambiguous" in blocker or "outcome unknown" in blocker:
+    if m["playbook"] == BLOCKED_DEMO:
+        nxt = "This demo stays blocked so its diagnosis is always available."
+    elif m["paused"]:
+        nxt = "Resume when the runner has released the mission."
+    elif "ambiguous" in blocker or "outcome unknown" in blocker:
         nxt = "A side effect may already have happened. Check it, then Retry with 'it ran' or 'run again'."
     else:
         nxt = {
             "blocked": "Fix the cause shown, then Retry: the mission resumes at the failed step; completed steps are not repeated.",
             "waiting": "Emergency stop is on. Clear it, then Retry.",
-            "cancelled": "Cancelled by operator. Retry resumes from the saved step.",
+            "cancelled": "Cancelled by operator. Create a new mission to start over.",
         }.get(m["status"], "Nothing to fix.")
     return {
         "status": m["status"],

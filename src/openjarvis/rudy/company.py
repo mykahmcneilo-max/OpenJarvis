@@ -158,7 +158,13 @@ class Job:
         return 1 if self.seat["engine"] == "local1" else 2
 
     def ask(
-        self, task: str, context: str, *, max_tokens: int = 500, json_mode: bool = False
+        self,
+        task: str,
+        context: str,
+        *,
+        max_tokens: int = 500,
+        json_mode: bool = False,
+        loopback_only: bool = False,
     ) -> str:
         s = self.seat
         system = (
@@ -169,7 +175,7 @@ class Job:
         )
         prompt = task + NL + NL + "CONTEXT:" + NL + context[-14000:]
         r = None
-        if self.seat["engine"].startswith("premium:"):
+        if not loopback_only and self.seat["engine"].startswith("premium:"):
             try:
                 r = PREMIUM(
                     prompt,
@@ -192,6 +198,7 @@ class Job:
                 system=system,
                 max_tokens=max_tokens,
                 json_mode=json_mode,
+                **({"loopback_only": True} if loopback_only else {}),
             )
         self.in_tokens += int(r.get("in_tokens", 0) or 0)
         self.out_tokens += int(r.get("out_tokens", 0) or 0)
@@ -1029,10 +1036,11 @@ DUTIES: dict[str, Callable[[Job], None]] = {
 
 
 def duties() -> dict[str, Callable[[Job], None]]:
-    """Company duties plus the Army's (army.py, owned by the General)."""
+    """Company, Desktop Studio, and Army duties."""
     from .army import ARMY_DUTIES
+    from .studio import STUDIO_DUTIES
 
-    return {**DUTIES, **ARMY_DUTIES}
+    return {**DUTIES, **ARMY_DUTIES, **STUDIO_DUTIES}
 
 
 # ── build handoff to the CTO (Cody.2) ────────────────────────────────────────

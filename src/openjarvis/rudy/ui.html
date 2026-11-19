@@ -23,6 +23,7 @@ table{width:100%;border-collapse:collapse}td,th{padding:6px 8px;border-bottom:1p
 .ev{border-left:2px solid var(--line);padding:2px 0 2px 8px;margin:4px 0;color:var(--dim);word-break:break-word}.ev b{color:var(--fg)}
 #ask{display:flex;gap:6px;padding:8px 16px;border-top:1px solid var(--line)}#ask input{flex:1;background:#0b0e14;border:1px solid var(--line);color:var(--fg);font:inherit;padding:8px;border-radius:6px}
 .list{padding:12px}.legend{position:absolute;left:12px;bottom:10px;color:var(--dim);font-size:11px}
+.flagship{color:var(--warn)}
 @media (max-width:800px){main{grid-template-columns:1fr}aside{border-left:0;border-top:1px solid var(--line)}}
 </style></head><body>
 <header><h1>RUDY</h1>
@@ -30,7 +31,9 @@ table{width:100%;border-collapse:collapse}td,th{padding:6px 8px;border-bottom:1p
 <span class="sp"></span><span class="pill" id="vitals">…</span>
 <label class="pill"><input type="checkbox" id="rm"> reduced motion</label>
 <button id="stop" title="Emergency stop: pauses all workers after their current step">STOP</button></header>
-<main><div id="view"><canvas id="floor"></canvas><div class="legend">● queued ● working ● reviewing ● waiting ● blocked ● done · click a soldier or station</div></div>
+<main><div id="view"><canvas id="floor"></canvas><div class="legend">● queued ● working ● reviewing ● waiting ● blocked ● done · click a soldier or station</div>
+<section id="recruits" hidden><div class="list"><h2 class="k">RECRUITS</h2><button class="btn" onclick="scanRecruits()">Scan candidates</button>
+<div id="recruit-roster"><p class="k">No recruit roster yet.</p></div></div></section></div>
 <aside id="side"><h2>INSPECT</h2><div class="k">Select a worker or mission.</div></aside></main>
 <div id="ask"><input id="q" placeholder='Ask RUDY… e.g. "what assignments are due?"' autocomplete="off"><button class="btn" id="send">Send</button></div>
 <script>
@@ -50,23 +53,116 @@ for(const m of missions.slice(0,40)){const b=stationFor(m,L);let hsh=0;for(const
 requestAnimationFrame(draw)}
 cv.addEventListener("click",e=>{const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;let best=null,bd=14;for(const id in soldiers){const s=soldiers[id],d=Math.hypot(s.x-x,s.y-y);if(d<bd){bd=d;best=id}}if(best)inspect(best);else{const L=layout();for(const k in L){const d=L[k];if(x>d.x&&x<d.x+d.w&&y>d.y&&y<d.y+d.h){deptPanel(k,d.name);break}}}});
 function esc(s){return String(s??"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]))}
+function resultText(m,out){
+  if(m.playbook==="school.assignments_due"&&out?.answer!=null){
+    return `${out.answer}\n\nSource: ${out.source}\nReport checked: ${out.report_checked}\nItems: ${out.item_count}`;
+  }
+  return typeof out==="string"?out:JSON.stringify(out,null,1);
+}
+const flagshipBadge='<span class="flagship" role="img" aria-label="Flagship">&#9733;</span>';
+function renderRecruitRoster(recruits){
+  const rows=recruits.map(r=>`<tr><td>${r.icon==="flagship"?flagshipBadge+" ":""}${esc(r.name)}</td><td>${r.vram_gb==null?"Unknown":esc(r.vram_gb)+" GB"}</td><td>${r.shortlisted?"Shortlisted":r.fits_vram?"Review":"Fit unconfirmed"}</td></tr>`).join("");
+  $("#recruit-roster").innerHTML=rows
+    ? `<p class="k">${flagshipBadge} Flagship model</p><table><tr><th>MODEL</th><th>EST. VRAM</th><th>ASSESSMENT</th></tr>${rows}</table>`
+    : '<p class="k">No recruit roster yet.</p>';
+}
+async function scanRecruits(){
+  const m=await api("/api/missions",{method:"POST",body:JSON.stringify({playbook:"recruit.scan",input:{}})});
+  if(m.id)inspect(m.id);
+  else $("#side").textContent=m.detail||m.error||"Could not start scan.";
+}
 async function inspect(id){sel=id;const m=await api("/api/missions/"+id);const steps=m.playbook_steps.map((s,i)=>`<div class="ev">${i<m.step?"✓":i===m.step?"▶":"·"} ${esc(s)}</div>`).join("");const ev=m.events.slice(-12).map(e=>`<div class="ev"><b>${esc(e.kind)}</b> ${esc(JSON.stringify(e.detail)).slice(0,220)}</div>`).join("");const out=m.result&&(m.result.output||m.result.blocker);
-$("#side").innerHTML=`<h2>MISSION ${esc(m.id)}</h2><div><span class="st ${m.status}">${m.status.toUpperCase()}</span> · ${esc(m.playbook)}</div><div class="k">worker ${esc(m.worker)} · attempts ${m.attempts} · local tokens ${m.used_tokens}</div>
-<h2 style="margin-top:12px">STEPS</h2>${steps}${out?`<h2 style="margin-top:12px">${m.result.blocker?"BLOCKER":"RESULT"}</h2><pre style="white-space:pre-wrap;margin:0">${esc(typeof out==="string"?out:JSON.stringify(out,null,1))}</pre>`:""}
-<div><button class="btn" onclick="diag('${m.id}')">Diagnose</button>${m.ambiguous?`<button class="btn" onclick="act('${m.id}','retry','done')">It ran → continue</button><button class="btn" onclick="act('${m.id}','retry','rerun')">Run it again</button>`:`<button class="btn" onclick="act('${m.id}','retry')">Retry</button>`}<button class="btn" onclick="act('${m.id}','cancel')">Cancel</button></div>
-<h2 style="margin-top:12px">EVIDENCE</h2>${ev}`}
+if(sel!==id)return;
+const mutable=m.playbook!=="fixture.blocked_demo"&&!["done","cancelled"].includes(m.status);
+const options=m.fallbacks[m.step];
+$("#side").innerHTML=`<h2>MISSION ${esc(m.id)}</h2><div><span class="st ${m.status}">${m.paused?"PAUSED":m.status.toUpperCase()}</span> · ${esc(m.playbook)}</div><div class="k">worker ${esc(m.worker)} · attempts ${m.attempts} · local tokens ${m.used_tokens}</div>
+<h2 style="margin-top:12px">STEPS</h2>${steps}${out?`<h2 style="margin-top:12px">${m.result.blocker?"BLOCKER":"RESULT"}</h2><pre style="white-space:pre-wrap;margin:0">${esc(resultText(m,out))}</pre>`:""}
+<div><button class="btn" onclick="diag('${m.id}')">Diagnose</button><span id="mission-actions"></span></div>
+<div id="route-actions"></div><div id="operator-error" role="status"></div>
+<h2 style="margin-top:12px">EVIDENCE</h2>${ev}`;
+if(mutable){
+  const action=(label,name,body={})=>operatorButton("#mission-actions",label,()=>act(id,name,body));
+  if(m.paused)action("Resume","resume");
+  else if(m.status!=="blocked")action("Pause","pause");
+  if(!m.paused&&["blocked","waiting"].includes(m.status)){
+    if(m.ambiguous){
+      action("It ran → continue","retry",{resolve:"done"});
+      action("Run it again","retry",{resolve:"rerun"});
+    }else action("Retry from saved step","retry");
+  }
+  operatorButton("#mission-actions","Cancel",()=>{
+    if(confirm("Cancel this mission?"))act(id,"cancel");
+  });
+  if(!m.owner){
+    operatorButton("#mission-actions","Reassign",()=>{
+      const worker=prompt("New roster worker ID");
+      if(worker?.trim())act(id,"reassign",{worker:worker.trim()});
+    });
+    if(!m.ambiguous&&(m.paused||m.status==="blocked")&&options?.options.length){
+      const choices=document.createElement("select");
+      choices.setAttribute("aria-label","Approved fallback");
+      for(const option of options.options){
+        const label=option.kind==="model"?`${option.id} (model tier ${option.tier})`:option.id;
+        choices.add(new Option(label,option.id,false,option.id===options.selected));
+      }
+      $("#mission-actions").append(choices);
+      operatorButton("#mission-actions","Choose fallback",()=>act(id,"fallback",{step:m.step,id:choices.value}));
+    }
+  }
+}
+for(const {scope,route,disabled} of m.routes){
+  if(scope==="playbook"&&m.playbook==="fixture.blocked_demo")continue;
+  const action=disabled?"enable":"disable";
+  operatorButton("#route-actions",`${disabled?"Enable":"Disable"} ${route}`,()=>{
+    const reason=prompt(`Reason to ${action} ${route} for all missions`);
+    if(reason?.trim())operatorPost(id,`/api/routes/${scope}/${encodeURIComponent(route)}/${action}`,{reason:reason.trim()});
+  });
+}}
 async function diag(id){const d=await api("/api/diagnose/"+id);$("#side").insertAdjacentHTML("afterbegin",`<div class="ev" style="border-color:#f87171"><b>DIAGNOSE</b> ${esc(d.status)} · failed step: ${esc(d.failed_step||"none")}<br>${esc(d.blocker||"")}<br><b>next:</b> ${esc(d.next)}</div>`)}
-async function act(id,a,resolve){await fetch(`/api/missions/${id}/${a}`,{method:"POST",headers:H,body:JSON.stringify(resolve?{resolve}:{})});setTimeout(()=>inspect(id),400)}
+function operatorButton(parent,label,action){
+  const button=document.createElement("button");
+  button.className="btn";
+  button.textContent=label;
+  button.onclick=action;
+  $(parent).append(button);
+}
+function act(id,action,body={}){return operatorPost(id,`/api/missions/${id}/${action}`,body)}
+async function operatorPost(id,path,body){
+  try{
+    const response=await fetch(path,{method:"POST",headers:H,body:JSON.stringify(body)});
+    if(!response.ok){
+      const error=await response.json();
+      throw new Error(error.detail||error.error||"Operator action failed");
+    }
+    if(sel===id)await inspect(id);
+  }catch(error){
+    if(sel===id)$("#operator-error").textContent=error.message;
+  }
+}
 function deptPanel(k,name){const ms=missions.filter(m=>m.department===k);$("#side").innerHTML=`<h2>${esc(name.toUpperCase())}</h2>`+(ms.map(m=>`<div class="ev" style="cursor:pointer" onclick="inspect('${m.id}')"><span class="st ${m.status}">${m.status}</span> ${esc(m.playbook)} · ${esc(m.worker)}</div>`).join("")||'<div class="k">No missions yet.</div>')}
-function renderList(){const v=$("#view");if(view==="command"&&!reduced){v.querySelector("canvas").style.display="block";v.querySelectorAll(".list").forEach(e=>e.remove());return}v.querySelector("canvas").style.display="none";let html="";
+function renderList(){const v=$("#view");$("#recruits").hidden=view!=="intel";if(view==="command"&&!reduced){v.querySelector("canvas").style.display="block";v.querySelectorAll(":scope > .list").forEach(e=>e.remove());return}v.querySelector("canvas").style.display="none";let html="";
 if(view==="intel"){html=`<div class="list"><h2 class="k">INTELLIGENCE</h2><div class="k">Code map, research findings and source freshness land here (M1 map: Research/AI Tooling/RUDY M1 Code Map.md).</div><table><tr><th>MAPPED AREA</th><th>STATUS</th><th>LOCAL TOKENS</th></tr>${missions.filter(m=>m.playbook==="cartographer").map(m=>`<tr class="click" onclick="inspect('${m.id}')"><td>${esc(m.id)}</td><td class="${m.status}">${m.status}</td><td>${m.used_tokens}</td></tr>`).join("")}</table></div>`}
 else{html=`<div class="list"><table><tr><th>MISSION</th><th>DEPARTMENT</th><th>WORKER</th><th>STATUS</th><th>STEP</th><th>TOKENS</th></tr>${missions.map(m=>`<tr class="click" onclick="inspect('${m.id}')"><td>${esc(m.playbook)}</td><td>${esc(m.department)}</td><td>${esc(m.worker)}</td><td class="st ${m.status}">${m.status}</td><td>${m.step}</td><td>${m.used_tokens}</td></tr>`).join("")}</table></div>`}
-v.querySelectorAll(".list").forEach(e=>e.remove());v.insertAdjacentHTML("beforeend",html)}
+v.querySelectorAll(":scope > .list").forEach(e=>e.remove());v.insertAdjacentHTML("beforeend",html)}
+async function refreshRecruits(){
+  if(view!=="intel")return;
+  const result=await api("/api/recruits");
+  if(Array.isArray(result.candidates))renderRecruitRoster(result.candidates);
+}
 async function tick(){missions=await api("/api/missions");const ev=await api("/api/events?after="+lastEv);if(ev.length){lastEv=ev[ev.length-1].id;if(sel&&ev.some(e=>e.mission_id===sel))inspect(sel)}renderList();const h=await api("/api/health");$("#vitals").textContent=`GPU ${h.gpu?h.gpu.util+"% "+Math.round(h.gpu.mem_used/1024)+"/"+Math.round(h.gpu.mem_total/1024)+"GB":"n/a"} · local tok ${h.local_tokens} · premium ${h.premium_calls}`;$("#stop").classList.toggle("on",h.stop);$("#stop").textContent=h.stop?"STOPPED":"STOP"}
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{document.querySelectorAll("nav button").forEach(x=>x.classList.remove("on"));b.classList.add("on");view=b.dataset.v;renderList()});
 $("#rm").onchange=e=>{reduced=e.target.checked;renderList()};
 $("#stop").onclick=async()=>{const on=!$("#stop").classList.contains("on");await api("/api/stop",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({on})});tick()};
-async function send(){const q=$("#q").value.trim();if(!q)return;let pb="school.assignments_due",input={days:7};if(/map|code/i.test(q)){pb="cartographer";input={target:"src/openjarvis/"+(q.split(" ").pop())}}const r=await api("/api/missions",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({playbook:pb,input})});$("#q").value="";setTimeout(()=>inspect(r.id),500)}
+async function send(){
+  const q=$("#q").value.trim();if(!q)return;
+  let playbook="school.assignments_due",input={days:7};
+  if(/map|code/i.test(q)){playbook="cartographer";input={target:"src/openjarvis/"+q.split(/\s+/).pop()}}
+  const r=await api("/api/missions",{method:"POST",body:JSON.stringify({playbook,input,ask:q})});
+  if(!r.id){$("#side").textContent=r.detail||r.error||"Could not start mission.";return}
+  if($("#q").value.trim()===q)$("#q").value="";
+  setTimeout(()=>inspect(r.id),500);
+}
 $("#send").onclick=send;$("#q").onkeydown=e=>{if(e.key==="Enter")send()};
-tick();setInterval(tick,1500);requestAnimationFrame(draw);
+async function refresh(){try{await refreshRecruits()}finally{await tick()}}
+refresh();setInterval(refresh,1500);requestAnimationFrame(draw);
 </script></body></html>

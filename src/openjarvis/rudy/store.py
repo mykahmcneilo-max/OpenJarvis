@@ -11,7 +11,7 @@ import os
 import sqlite3
 import time
 import uuid
-from contextlib import closing
+from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -39,9 +39,15 @@ create table if not exists events (
   mission_id text, ts real, kind text, worker text, detail text
 );
 create index if not exists ev_m on events(mission_id, id);
+create table if not exists route_controls (
+  scope text not null, route text not null, disabled integer not null,
+  reason text not null, updated real not null,
+  primary key (scope, route)
+);
 """
 
 TERMINAL = {"done", "cancelled", "blocked"}
+BLOCKED_DEMO = "fixture.blocked_demo"
 
 
 def database_path() -> Path:
@@ -61,21 +67,60 @@ class Store:
         self.db.row_factory = sqlite3.Row
         self.db.execute("pragma journal_mode=wal")
         self.db.executescript(SCHEMA)
-        cols = {r[1] for r in self.db.execute("pragma table_info(missions)")}
-        for col, ddl in (
+        columns = (
             ("owner", "text"),
             ("lease_until", "real"),
             ("tier_boost", "int not null default 0"),
-        ):
-            if col not in cols:  # migrate older preview DBs in place
-                self.db.execute(f"alter table missions add column {col} {ddl}")
+            ("paused", "int not null default 0"),
+            ("fallback_choices", "text not null default '{}'"),
+            ("retry_resolution", "text"),
+        )
+        cols = {r[1] for r in self.db.execute("pragma table_info(missions)")}
+        if any(col not in cols for col, _ in columns):
+            with self.operator_transaction():
+                cols = {r[1] for r in self.db.execute("pragma table_info(missions)")}
+                for col, ddl in columns:
+                    if col not in cols:
+                        self.db.execute(f"alter table missions add column {col} {ddl}")
+
+    @contextmanager
+    def operator_transaction(self):
+        """Serialize state validation, mutation and its audit event across connections."""
+        with self.db:
+            self.db.execute("begin immediate")
+            yield
+
+    def set_route(self, scope: str, route: str, disabled: bool, reason: str) -> None:
+        with self.operator_transaction():
+            self.db.execute(
+                "insert into route_controls values (?,?,?,?,?) "
+                "on conflict(scope,route) do update set disabled=excluded.disabled, "
+                "reason=excluded.reason, updated=excluded.updated",
+                (scope, route, disabled, reason, time.time()),
+            )
+            self.event("", "route_disabled" if disabled else "route_enabled", "operator",
+                       {"scope": scope, "route": route})
+
+    def routes(self) -> list[dict]:
+        return [dict(r) for r in self.db.execute(
+            "select * from route_controls order by scope, route"
+        )]
+
+    def route_disabled(self, scope: str, route: str) -> bool:
+        return self.db.execute(
+            "select 1 from route_controls where scope=? and route=? and disabled=1",
+            (scope, route),
+        ).fetchone() is not None
 
     # ---- claims: one runner per mission, recoverable after a crash ----
-    def claim(self, mid: str, owner: str, lease_s: float = 180) -> bool:
+    def claim(
+        self, mid: str, owner: str, lease_s: float = 180, *, queued_only: bool = False
+    ) -> bool:
         now = time.time()
+        eligible = "status='queued'" if queued_only else "status not in ('done','cancelled')"
         cur = self.db.execute(
             "update missions set owner=?, lease_until=? where id=? "
-            "and status not in ('done','cancelled') "
+            f"and {eligible} and paused=0 "
             "and (owner is null or owner=? or lease_until<?)",
             (owner, now + lease_s, mid, owner, now),
         )
@@ -136,6 +181,17 @@ class Store:
         self.event(mid, "queued", worker, {"playbook": playbook})
         return mid
 
+    def id_for_input(self, idem_key: str, inp: dict) -> str | None:
+        row = self.db.execute(
+            "select id, input from missions where idem_key=?", (idem_key,)
+        ).fetchone()
+        if row is not None and (
+            json.dumps(json.loads(row["input"] or "{}"), sort_keys=True)
+            == json.dumps(inp, sort_keys=True)
+        ):
+            return row["id"]
+        return None
+
     def get(self, mid: str) -> dict[str, Any]:
         r = self.db.execute("select * from missions where id=?", (mid,)).fetchone()
         if not r:
@@ -143,7 +199,29 @@ class Store:
         d = dict(r)
         d["input"] = json.loads(d["input"] or "{}")
         d["result"] = json.loads(d["result"]) if d["result"] else None
+        d["fallback_choices"] = json.loads(d["fallback_choices"])
         return d
+
+    def seed_blocked_demo(self, department: str, worker: str, reason: str) -> None:
+        mid = uuid.uuid4().hex[:12]
+        now = time.time()
+        cur = self.db.execute(
+            "insert or ignore into missions"
+            "(id,idem_key,playbook,department,worker,status,result,created,updated) "
+            "values(?,?,?,?,?,'blocked',?,?,?)",
+            (
+                mid,
+                BLOCKED_DEMO,
+                BLOCKED_DEMO,
+                department,
+                worker,
+                json.dumps({"blocker": reason}),
+                now,
+                now,
+            ),
+        )
+        if cur.rowcount:
+            self.event(mid, "blocked", worker, {"reason": reason})
 
     def update(self, mid: str, **f: Any) -> None:
         if "result" in f:
@@ -178,13 +256,24 @@ class Store:
             for r in self.db.execute(q, args)
         ]
 
-    def missions(self, status: str | None = None, limit: int = 200) -> list[dict]:
-        q = "select id,playbook,department,worker,status,step,attempts,used_tokens,updated from missions"
+    def missions(
+        self, status: str | None = None, limit: int = 200, *, include_demo: bool = False
+    ) -> list[dict]:
+        q = "select id,playbook,department,worker,status,step,attempts,used_tokens,updated,paused"
+        args = ()
+        if include_demo:
+            q += """, (id is (select id from missions
+                where playbook='school.assignments_due' and status='done'
+                order by created, id limit 1) or idem_key is ?) as pinned"""
+            args = (BLOCKED_DEMO,)
+        q += " from missions"
         q += " where status=?" if status else ""
-        q += " order by updated desc limit ?"
-        return [
-            dict(r) for r in self.db.execute(q, (status, limit) if status else (limit,))
-        ]
+        q += " order by "
+        if include_demo:
+            q += "pinned desc, "
+        q += "updated desc, id desc limit ?"
+        args += (status, limit) if status else (limit,)
+        return [dict(r) for r in self.db.execute(q, args)]
 
     @staticmethod
     def read_missions(path: Path) -> list[dict]:

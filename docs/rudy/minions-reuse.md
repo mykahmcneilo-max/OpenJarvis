@@ -1,6 +1,6 @@
 # Reusing Minions and Conductor in RUDY
 
-The reusable seam is Conductor's plan parsing and dependency validation. Extract it before trying a two-step local drafting pilot. The current agent entry points bind planning, provider calls and tracing together. Preserving RUDY's execution and privacy behavior requires more than an under-one-hour flag change.
+Conductor's plan parsing and dependency validation now live in the standard-library-only `openjarvis.plan` module. The future two-step local drafting pilot can import that module directly. The current agent entry points bind planning, provider calls and tracing together.
 
 ## What the hybrid agents do
 
@@ -20,10 +20,12 @@ The reusable seam is Conductor's plan parsing and dependency validation. Extract
 
 | Function | Decision |
 | --- | --- |
-| `conductor._parse_plan(text, n_workers)` and `_validate_plan(plan, n_workers)` | Extract these pure helpers and have both Conductor and the RUDY pilot call them. They supply the new pilot's plan validation, which `local.task` currently has no need for. Preserve Conductor's JSON and literal compatibility. RUDY should additionally enforce a two-step ceiling, strict integer indexes, explicit predecessor lists, and a single allowed outcome for each step. Plan shape validation alone grants no permission to run tools or write files. |
+| `openjarvis.plan.parse_plan(text, n_workers)` and `validate_plan(plan, n_workers)` | Conductor uses these shared helpers, preserving JSON and literal parsing, its retry, and its last-worker fallback. The future RUDY pilot should additionally enforce a two-step ceiling, strict integer indexes, explicit predecessor lists, and a single allowed outcome for each step. Plan shape validation alone grants no permission to run tools or write files. |
 | `conductor._build_step_prompt(question, subtask, prior_steps, access)` | Reuse the predecessor-selection logic if useful after extraction. Keep RUDY's source-as-data system message and explicit context bounds. The current helper always includes the question, interpolates prior outputs verbatim and applies no size cap, so it cannot replace `playbooks_local._prompt()` directly. |
 | `conductor._default_pool()`, `_resolve_worker_pool()`, `_call_worker()` and `ConductorAgent._call_worker_secured()` | Keep `llm.LADDER`, `llm.chat()` and `company.Job.ask()`. The Conductor pool can probe endpoints and resolve hosted routes. Its local branch calls an OpenAI-compatible vLLM helper and returns a tuple. RUDY uses Ollama's native `/api/chat`, its own context and JSON controls, and a result dictionary with route, tier, timing and usage. |
 | `ConductorAgent.run()`, `_run_paradigm()` and `MinionsAgent.run()`, `_run_paradigm()` | Keep `runner.run()` for missions and `company.run_seat()` for duties. Neither hybrid agent owns RUDY mission state, verified checkpoints, vault writes or seat accounting. Minions also binds an external protocol dependency, provider clients and conversation logging. A flag alone would leave those differences in place. |
 | `minions._context_for()`, `_prefetch_context_secured()` and `_run_swe()` | Keep `playbooks_local._read()` and its credential screening. `_context_for()` packages benchmark metadata, prefetch can make outbound requests, and the SWE path serves a separate repository workflow. None implements bounded local file intake. |
 
 Start with synthetic two-step drafting in `tests/rudy/` using fake chat calls. Keep the pilot disabled by default, run workers serially, and route all writes through the existing verified playbook path. Revisit Company integration only after the pilot shows that two steps improve output enough to justify the extra model call.
+
+The General can run the parser regression tests with `pytest -p no:cacheprovider tests/rudy/test_plan.py`.

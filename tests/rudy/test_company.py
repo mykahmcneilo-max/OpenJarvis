@@ -8,7 +8,7 @@ import time
 
 import pytest
 
-from openjarvis.rudy import army, company, org
+from openjarvis.rudy import army, company, org, studio
 
 
 @pytest.fixture()
@@ -226,6 +226,11 @@ def test_work_runs_due_seats_writes_boards_and_tracks_usage(env, monkeypatch):
         army.ARMY_DUTIES,
         "run_playbook",
         lambda job: setattr(job, "note", "skipped in test"),
+    )
+    monkeypatch.setitem(
+        studio.STUDIO_DUTIES,
+        "run_tests",
+        lambda job: setattr(job, "note", "nested pytest skipped"),
     )
     res = company.work(budget_s=120, max_jobs=12)
     assert res["ran"] == 12 and res["due_left"] > 0

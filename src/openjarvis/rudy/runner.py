@@ -25,6 +25,7 @@ from . import llm
 from .store import Store, home
 
 MAX_ATTEMPTS = 3
+MODEL_PROVIDER = "ollama"
 
 
 class Blocker(Exception):
@@ -35,14 +36,52 @@ def stop_requested() -> bool:
     return (home() / "STOP").exists()
 
 
+def mission_steps(playbook: dict, mission: dict, ctx: dict) -> list[dict]:
+    if "select_steps" in playbook:
+        status = mission["status"]
+        if status == "queued" and "ctx" in (mission["result"] or {}):
+            status = "waiting"
+        return playbook["select_steps"](ctx, status)
+    return playbook["steps"]
+
+
+def approved_fallbacks(step: dict) -> dict:
+    """Return executable overrides declared by the playbook for this step."""
+    approved = {}
+    for key, choice in step.get("fallbacks", {}).items():
+        if step["kind"] == "llm" and choice.get("tier") in llm.LADDER:
+            approved[key] = {"tier": choice["tier"], "fixed_tier": True}
+        elif callable(choice.get("fn")):
+            override = {"fn": choice["fn"]}
+            if step["kind"] != "verify":
+                override |= {
+                    "kind": "tool",
+                    "idempotent": bool(choice.get("idempotent", False)),
+                }
+            approved[key] = override
+    return approved
+
+
+def _effective_step(step: dict, choice: str | None) -> dict:
+    if choice is None:
+        return step
+    override = approved_fallbacks(step).get(choice)
+    if override is None:
+        raise Blocker("selected fallback is no longer approved")
+    return step | override
+
+
 def run(
-    store: Store, mid: str, playbooks: dict[str, dict], *, resolve: str | None = None
+    store: Store, mid: str, playbooks: dict[str, dict], *,
+    resolve: str | None = None, queued_only: bool = False,
 ) -> dict:
     m = store.get(mid)
-    if m["status"] in ("done", "cancelled"):
+    if m["status"] in ("done", "cancelled") or m["paused"]:
+        return m
+    if queued_only and m["status"] != "queued":
         return m
     owner = f"{os.getpid()}-{uuid.uuid4().hex[:6]}"
-    if not store.claim(mid, owner):
+    if not store.claim(mid, owner, queued_only=queued_only):
         store.event(
             mid, "claim_refused", "", {"reason": "another runner holds this mission"}
         )
@@ -60,9 +99,10 @@ def _run_claimed(
     pb = playbooks[m["playbook"]]
     worker = m["worker"] or pb.get("worker", "worker")
     ctx: dict[str, Any] = (m["result"] or {}).get("ctx", {}) | {"input": m["input"]}
-    steps = pb["steps"]
+    steps = mission_steps(pb, m, ctx)
     i = m["step"]
     tier_boost = m["tier_boost"]
+    resolve = resolve or m["retry_resolution"]
 
     def save(**f: Any) -> bool:
         ok = store.update_owned(mid, owner, **f)
@@ -113,23 +153,32 @@ def _run_claimed(
                 },
             )
             return store.get(mid)
-    if not save(status="working", worker=worker, step=i, result={"ctx": ctx}):
+    if not save(
+        status="working", worker=worker, step=i, result={"ctx": ctx},
+        retry_resolution=None,
+    ):
         return store.get(mid)
     store.event(mid, "working", worker, {"step": i})
 
     while i < len(steps):
-        if stop_requested():
+        current = store.get(mid)
+        if current["status"] == "cancelled":
+            return current
+        if current["paused"] or stop_requested():
             save(status="waiting", result={"ctx": ctx})
-            store.event(
-                mid, "paused", worker, {"reason": "emergency stop file present"}
-            )
-            return store.get(mid)
-        if store.get(mid)["status"] == "cancelled":
-            store.event(mid, "cancelled", worker, {"step": i})
+            if not current["paused"]:
+                store.event(
+                    mid, "paused", worker, {"reason": "emergency stop file present"}
+                )
             return store.get(mid)
 
         s = steps[i]
         try:
+            if store.route_disabled("playbook", m["playbook"]):
+                raise Blocker("playbook route disabled by operator")
+            s = _effective_step(s, m["fallback_choices"].get(str(i)))
+            if s["kind"] == "llm" and store.route_disabled("provider", MODEL_PROVIDER):
+                raise Blocker("provider route disabled by operator")
             if s["kind"] == "tool":
                 if not s.get("idempotent"):
                     ctx["_intent"] = {"step": i, "name": s["name"], "ts": time.time()}
@@ -153,7 +202,9 @@ def _run_claimed(
                     raise Blocker(
                         f"token budget exhausted ({cur['used_tokens']}/{cur['budget_tokens']}); raise the budget or simplify the mission"
                     )
-                tier = min(s.get("tier", 1) + tier_boost, max(llm.LADDER))
+                tier = s.get("tier", 1)
+                if not s.get("fixed_tier"):
+                    tier = min(tier + tier_boost, max(llm.LADDER))
                 prompt = s["prompt"](ctx)
                 if ctx.get("_last_evidence"):
                     prompt += f"\n\nYour previous attempt failed this check: {ctx['_last_evidence']}. Fix that."
@@ -162,7 +213,7 @@ def _run_claimed(
                     tier=tier,
                     max_tokens=s.get("max_tokens", 600),
                     json_mode=s.get("json", False),
-                    system=pb.get("system", ""),
+                    system=s.get("system", pb.get("system", "")),
                 )
                 ctx[s.get("key", s["name"])] = out["text"]
                 if not save(
@@ -227,11 +278,13 @@ def _run_claimed(
             tier_boost += 1
             ctx["_last_evidence"] = evidence[:300]
             # Redo the producing step only if it is a model call (safe to regenerate).
-            nxt = (
-                i - 1
-                if s["kind"] == "verify" and i > 0 and steps[i - 1]["kind"] == "llm"
-                else i
-            )
+            nxt = i
+            if s["kind"] == "verify" and i > 0:
+                previous = steps[i - 1]
+                choice = m["fallback_choices"].get(str(i - 1))
+                override = approved_fallbacks(previous).get(choice) if choice else {}
+                if override is not None and override.get("kind", previous["kind"]) == "llm":
+                    nxt = i - 1
             back = 2**attempts
             # Persist the retry plan BEFORE backoff so a crash resumes correctly.
             if not save(
