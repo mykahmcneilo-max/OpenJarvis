@@ -61,6 +61,25 @@ export async function runMissionAction(
   return true;
 }
 
+export type RudyOrder = {
+  id: string; kind: string; lead: string; lead_rank: string | null; lead_name: string | null;
+  aspects: { id: string; title: string; owner: string }[]; teams: string[]; gate: string;
+};
+
+/** RUDY as the hub: hand an order to the chain of command (POST /api/rudy/request, operator token). */
+export async function sendRudyOrder(text: string, fetcher: typeof fetch = fetch): Promise<RudyOrder> {
+  const session = await fetcher(`${apiRoot}/command/operator-token`, { ...requestOptions, signal: AbortSignal.timeout(8000) });
+  if (!session.ok) throw new Error(`Could not get the RUDY operator token (HTTP ${session.status}).`);
+  const { token } = await session.json();
+  if (typeof token !== 'string' || !token) throw new Error('RUDY returned an invalid operator token.');
+  const response = await fetcher(`${apiRoot}/rudy/request`, {
+    ...requestOptions, signal: AbortSignal.timeout(15000), method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-RUDY-Token': token }, body: JSON.stringify({ text }),
+  });
+  if (!response.ok) throw new Error(`RUDY's teams could not take it (HTTP ${response.status}).`);
+  return response.json();
+}
+
 export function useRudyFeed<T>(endpoint: Endpoint | null, interval: number | null = 10000): RudyFeed<T> {
   const [snapshot, setSnapshot] = useState<{ endpoint: Endpoint; feed: RudyFeed<T> }>();
   useEffect(() => {

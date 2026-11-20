@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import type { RudyMission } from '../../lib/rudy-feed';
+import { sendRudyOrder, type RudyMission, type RudyOrder } from '../../lib/rudy-feed';
 import { departmentLabel } from './floor-layout';
 import { askRudy, askSuggestions, type RudyAnswer } from './ask-rudy';
 import { statusColor } from './world-layout';
@@ -7,7 +7,10 @@ import { statusColor } from './world-layout';
 // The Ask RUDY widget (D-031): a small bot in the corner of the Command view. Answers come from the
 // live mission feed; every mission it names is a button that opens that mission.
 
-type Turn = { q: string; a: RudyAnswer };
+type Turn = { q: string; a: RudyAnswer; order?: RudyOrder; working?: boolean; error?: string };
+
+/** An order (not a question about missions) goes to RUDY's teams: no mission matched and it reads like a task. */
+const isOrder = (q: string, a: RudyAnswer) => !a.matches.length && !q.trim().endsWith('?') && q.trim().split(/\s+/).length >= 4;
 
 /** RUDY as a small character: round helmet, visor eyes, antenna light (user: "a widget guy that looks like an assistant"). */
 function BotIcon({ size = 22 }: { size?: number }) {
@@ -38,8 +41,14 @@ export function RudyAskWidget({ missions, onOpen, onOpenChange }: { missions: Ru
 
   function ask(q: string) {
     if (!q.trim()) return;
-    setTurns((t) => [...t.slice(-5), { q: q.trim(), a: askRudy(q, missions) }]);
+    const a = askRudy(q, missions);
+    const order = isOrder(q, a);
+    setTurns((t) => [...t.slice(-5), { q: q.trim(), a, working: order }]);
     setText('');
+    if (!order) return;
+    sendRudyOrder(q.trim())
+      .then((o) => setTurns((t) => t.map((x) => (x.q === q.trim() && x.working ? { ...x, working: false, order: o } : x))))
+      .catch((e: Error) => setTurns((t) => t.map((x) => (x.q === q.trim() && x.working ? { ...x, working: false, error: e.message } : x))));
   }
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -67,7 +76,12 @@ export function RudyAskWidget({ missions, onOpen, onOpenChange }: { missions: Ru
         {turns.map((turn, i) => (
           <div key={i} className="space-y-1.5">
             <p className="ml-10 rounded-2xl rounded-br-sm bg-[#0a84ff] px-3 py-2 text-right text-white">{turn.q}</p>
-            <div className="flex items-end gap-2"><BotIcon size={26} /><p className="mr-6 rounded-2xl rounded-bl-sm bg-white/90 px-3 py-2 text-[#0b1726]">{turn.a.answer}</p></div>
+            <div className="flex items-end gap-2"><BotIcon size={26} /><p className="mr-6 rounded-2xl rounded-bl-sm bg-white/90 px-3 py-2 text-[#0b1726]">
+              {turn.working ? 'On it — briefing my officers…'
+                : turn.error ? `I couldn't reach my teams: ${turn.error}`
+                : turn.order ? `Got it. ${turn.order.lead_rank ?? 'Lead'} ${turn.order.lead_name ?? turn.order.lead} owns this (${turn.order.id}). I split it into ${turn.order.aspects.length} parts: ${turn.order.aspects.map((x) => `${x.title} → ${x.owner}`).join('; ')}. Research starts with your TikTok saves, then peer review; nothing ships until it passes the review gate.`
+                : turn.a.answer}
+            </p></div>
             {turn.a.matches.length > 0 && <ul className="space-y-1">
               {turn.a.matches.map((m) => (
                 <li key={m.id}>

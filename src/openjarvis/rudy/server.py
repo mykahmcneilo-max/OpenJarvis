@@ -25,6 +25,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from .intelligence import build_intelligence
+from . import pipeline, rank
 from .org import seats
 from .playbooks import BLOCKED_DEMO_REASON, PLAYBOOKS, _due_answer
 from .playbooks_recruit import recruits_path
@@ -319,6 +320,26 @@ def _fallback_list(m: dict, steps: list[dict]) -> list[dict]:
         }
         for i, step in enumerate(steps)
     ]
+
+
+@app.post("/api/rudy/request")
+def rudy_request(body: dict) -> dict:
+    """RUDY as the hub (user, 2026-11-20): plan an order through the chain of command.
+
+    Scripts only, so the chat answers instantly; the plan waits at the review gate (pipeline.py).
+    """
+    text = body.get("text")
+    if not isinstance(text, str) or not text.strip() or len(text) > 2000:
+        raise HTTPException(400, "text must be 1-2000 characters")
+    team = body.get("team") if isinstance(body.get("team"), str) and body.get("team") else None
+    try:
+        m = pipeline.rudy_task(text, team, cfg=pipeline.Config(use_models=False))
+    except (PermissionError, KeyError, ValueError) as e:
+        raise HTTPException(400, str(e)) from None
+    lead = rank.by_id().get(m["lead"], {})
+    return {"id": m["id"], "kind": m["kind"], "lead": m["lead"], "lead_rank": lead.get("rank"), "lead_name": lead.get("name"),
+            "aspects": [{"id": a["id"], "title": a["title"], "owner": a["owner"]} for a in m["aspects"]],
+            "teams": m["teams"], "gate": m["review_gate"]["status"]}
 
 
 @app.get("/api/missions/{mid}/fallbacks")
