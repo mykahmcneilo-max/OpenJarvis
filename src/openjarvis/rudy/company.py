@@ -28,6 +28,20 @@ from . import llm, org, premium
 CHAT: Callable[..., dict] = llm.chat  # tests swap this out
 PREMIUM: Callable[..., dict] = premium.chat  # tier 3 (OpenRouter), falls back to CHAT
 NL = chr(10)
+
+
+def caveman_rules() -> str:
+    """Pinned Caveman skill text (JuliusBrussee/caveman @ fe6b12f, prompt only, no hooks).
+
+    Measured 2026-11-20 on RUDY handoffs: qwen3.5:9b -75% output tokens with 100% of facts kept;
+    qwen2.5:7b dropped facts, so tier-1 seats never get it (Agents/Tool Evidence - Caveman and RTK).
+    Missing file means plain prompts.
+    """
+    path = Path(os.environ.get("RUDY_CAVEMAN_SKILL", str(Path.home() / ".openjarvis/shared-tools/caveman-fe6b12f/SKILL.md")))
+    try:
+        return path.read_text(encoding="utf-8")
+    except OSError:
+        return ""
 SQUADS = ("frontend", "desktop", "platform", "widget", "mobile", "agents", "release")
 KINDS = ("code", "design", "art", "test", "doc")
 OPEN = ("backlog", "todo", "doing", "review", "build")
@@ -197,6 +211,10 @@ class Job:
             "brief. Use only facts from the context; say 'unknown' instead of guessing. Never include "
             "secrets, phone numbers or email addresses."
         )
+        if self.tier == 2 and not json_mode and not self.seat["engine"].startswith("premium:"):
+            rules = caveman_rules()
+            if rules:  # compact worker notes on the 9B tier only (internal notes, not product copy)
+                system += NL + NL + rules
         prompt = task + NL + NL + "CONTEXT:" + NL + context[-14000:]
         r = None
         if not loopback_only and self.seat["engine"].startswith("premium:"):

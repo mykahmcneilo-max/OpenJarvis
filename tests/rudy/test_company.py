@@ -382,3 +382,18 @@ def test_hand_written_tickets_are_normalized_not_fatal(env):
     )
     assert company.run_seat(seat("Frontend Engineer"), {})["ok"]
     assert company.run_seat(seat("COO"), {})["ok"]
+
+
+def test_caveman_rules_only_for_tier2_local_text_calls(env, monkeypatch, tmp_path):
+    skill = tmp_path / "SKILL.md"
+    skill.write_text("# caveman. Respond terse like smart caveman.", encoding="utf-8")
+    monkeypatch.setenv("RUDY_CAVEMAN_SKILL", str(skill))
+    base = dict(seat("CTO"))
+    for engine, json_mode, expect in (("local2", False, True), ("local2", True, False), ("local1", False, False)):
+        env["calls"].clear()
+        company.Job({**base, "engine": engine}, {}).ask("write a note", "ctx", json_mode=json_mode)
+        assert ("smart caveman" in env["calls"][-1]["system"]) is expect, (engine, json_mode)
+    monkeypatch.setenv("RUDY_CAVEMAN_SKILL", str(tmp_path / "missing.md"))
+    env["calls"].clear()
+    company.Job({**base, "engine": "local2"}, {}).ask("write a note", "ctx")
+    assert "caveman" not in env["calls"][-1]["system"]
