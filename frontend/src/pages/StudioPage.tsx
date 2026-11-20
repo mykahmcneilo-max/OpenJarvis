@@ -130,7 +130,7 @@ function ReleaseCountdown({ nextTrain }: { nextTrain: string | null }) {
         role="timer"
         dateTime={nextTrain ?? undefined}
         title={dateTime.format(target)}
-        className="font-mono font-semibold tabular-nums text-[var(--color-accent)]"
+        className="font-mono font-semibold tabular-nums text-[var(--color-accent-text)]"
       >
         {remaining === 0 ? 'Due now'
           : `${days ? `${days}d ` : ''}${hours}h ${String(minutes).padStart(2, '0')}m ${String(seconds).padStart(2, '0')}s`}
