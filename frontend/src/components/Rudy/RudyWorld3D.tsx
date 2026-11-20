@@ -286,6 +286,8 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
   const [perf, setPerf] = useState<PerfSample | null>(null);
   const [forces, setForces] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
+  // Keyboard focus shows the same glass inspector as hover (prompt v3: hover or keyboard focus).
+  const [keyInspect, setKeyInspect] = useState(false);
   const [full, setFull] = useState(false);
   const [visible, setVisible] = useState(() => document.visibilityState !== 'hidden');
   const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -317,12 +319,14 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === 'Escape' && keyInspect) { event.preventDefault(); setKeyInspect(false); return; }
     if (event.key === 'Escape' && full) { event.preventDefault(); setFull(false); return; }
     if (!missions.length || (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft')) return;
     event.preventDefault();
     const i = missions.findIndex((m) => m.id === selectedId);
     const step = event.key === 'ArrowRight' ? 1 : -1;
     onSelect(missions[(i + step + missions.length) % missions.length].id);
+    setKeyInspect(true);
   }
 
   if (!supported) return null;
@@ -345,7 +349,7 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
               hover={hover} setHover={setHover} reduced={reduced} focus={focus} onFocus={fly} sky={sky} />}
         <PerfProbe onSample={setPerf} />
       </Canvas>
-      <Inspector hover={hover} selected={hover ? selected : undefined} missions={missions} />
+      <Inspector hover={hover} selected={hover || keyInspect ? selected : undefined} missions={missions} />
       <RudyAlertCard missions={missions} selectedId={selectedId} onOpen={onSelect} reduced={reduced} />
       <RudyAskWidget missions={missions} onOpen={onSelect} onOpenChange={setAskOpen} />
       {!askOpen && <RudyMinimap mode={mode} missions={missions} now={now} onFocus={fly} />}

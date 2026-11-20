@@ -278,7 +278,7 @@ export function animateAgent(rig: AgentRig, t: number, moving: boolean, pose: Po
 }
 
 // ── the glass status window ───────────────────────────────────────────────────────────────
-const panel = 'pointer-events-none absolute right-3 top-11 w-72 rounded-xl border border-[#38e1ff]/60 bg-[#081426]/80 p-3 font-mono text-xs text-[#d8f3ff] shadow-[0_0_24px_rgba(56,225,255,0.25)] backdrop-blur-md';
+const panel = 'rudy-reveal pointer-events-none absolute right-3 top-11 w-72 rounded-xl border border-[#38e1ff]/60 bg-[#081426]/80 p-3 font-mono text-xs text-[#d8f3ff] shadow-[0_0_24px_rgba(56,225,255,0.25)] backdrop-blur-md';
 const tag = 'mb-1 block text-[11px] tracking-[0.2em] text-[#38e1ff]';
 
 export function Inspector({ hover, selected, missions }: { hover: Hover; selected: RudyMission | undefined; missions: RudyMission[] }) {
@@ -288,7 +288,7 @@ export function Inspector({ hover, selected, missions }: { hover: Hover; selecte
     if (!s) return null;
     const here = missions.filter((m) => (m.department || 'hq') === s.id);
     return (
-      <aside className={panel} aria-live="polite">
+      <aside key={`s-${s.id}`} className={panel} aria-live="polite">
         <span className={tag}>[ STRUCTURE ]</span>
         <p className="text-sm font-semibold">{s.label}</p>
         <p>Type {s.kind} · Officer {s.officer}</p>
@@ -303,7 +303,7 @@ export function Inspector({ hover, selected, missions }: { hover: Hover; selecte
   const total = m.total_steps;
   const done = Math.max(0, Math.min(m.step, total));
   return (
-    <aside className={panel} aria-live="polite">
+    <aside key={`m-${m.id}`} className={panel} aria-live="polite">
       <span className={tag}>[ STATUS ]</span>
       <p className="text-sm font-semibold">{m.worker ?? 'Unassigned worker'}</p>
       <p>Class {departmentLabel(m.department || 'hq')} · Status <span style={{ color: statusColor(m.status) }}>{m.status}</span></p>
@@ -312,7 +312,7 @@ export function Inspector({ hover, selected, missions }: { hover: Hover; selecte
       <p className="font-semibold">{m.playbook}</p>
       {total > 0 ? <>
         <p>Step {Math.min(done + 1, total)} of {total}</p>
-        <div className="mt-1 h-1.5 rounded bg-[#163050]"><div className="h-1.5 rounded bg-[#38e1ff]" style={{ width: `${(100 * done) / total}%` }} /></div>
+        <div className="mt-1 h-1.5 rounded bg-[#163050]"><div className="rudy-bar h-1.5 rounded bg-[#38e1ff]" style={{ width: `${(100 * done) / total}%` }} /></div>
       </> : <p>Step count unavailable</p>}
       {m.status === 'blocked' && <p className="mt-2 text-[#ff8a95]">Incident: blocked. Open Missions → Diagnose.</p>}
     </aside>
