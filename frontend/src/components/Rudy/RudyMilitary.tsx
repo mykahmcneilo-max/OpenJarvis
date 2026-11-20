@@ -9,7 +9,7 @@ import { KayModel, type Team } from './RudyKayKit';
 import type { StructureKind } from './world-layout';
 
 const MIL = '/rudy/military/';
-export type MilName = 'antenna' | 'barrier_large' | 'barrier_single' | 'business_man' | 'character_hazmat' | 'container_red' | 'guard_tower' | 'sack_trench' | 'sack_trench_small' | 'satellite_dish' | 'shipping_container' | 'silo' | 'storage_hut' | 'tank' | 'tent' | 'traffic_cone' | 'truck' | 'truck_armored' | 'water_tank_floor';
+export type MilName = 'antenna' | 'barrier_large' | 'barrier_single' | 'business_man' | 'character_hazmat' | 'container_red' | 'guard_tower' | 'sack_trench' | 'sack_trench_small' | 'satellite_dish' | 'shipping_container' | 'silo' | 'storage_hut' | 'tank' | 'tent' | 'traffic_cone' | 'truck' | 'truck_armored' | 'water_tank_floor' | 'small_ship' | 'pier';
 
 /** Scale a model so its largest side equals `size` and its base sits on y = 0. */
 function fit(obj: THREE.Object3D, size: number) {

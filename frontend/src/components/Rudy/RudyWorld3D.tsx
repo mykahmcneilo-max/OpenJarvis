@@ -6,6 +6,8 @@ import { useRudyFeed, type RudyMission } from '../../lib/rudy-feed';
 import { layoutEmbassies } from './embassy-layout';
 import { buildForces, type Force, type ForceTeam } from './forces';
 import { RudyEmbassies } from './RudyEmbassies';
+import { layoutHarbor } from './harbor-layout';
+import { RudyHarbor } from './RudyHarbor';
 import { FLOOR_ASSIGNMENT_LIMIT } from './floor-layout';
 import { CutawayScene, cutawayCamera } from './RudyCutaway';
 import { RudyAlertCard } from './RudyAlertCard';
@@ -205,8 +207,8 @@ function Roads({ structures }: { structures: Structure[] }) {
   })}</>;
 }
 
-function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, setHover, reduced, focus, onFocus, sky, forces }: {
-  missions: RudyMission[]; selectedId: string | null; onSelect: (id: string) => void; forces: Force[];
+function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, setHover, reduced, focus, onFocus, sky, forces, now }: {
+  missions: RudyMission[]; selectedId: string | null; onSelect: (id: string) => void; forces: Force[]; now: number;
   onStationSelect: (id: string) => void; hover: Hover; setHover: (h: Hover) => void; reduced: boolean;
   focus: Focus; onFocus: (at: [number, number, number]) => void; sky: Sky;
 }) {
@@ -228,6 +230,7 @@ function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, se
   }, [missions]);
   // Allied embassies (every model/tool) on the island edge; terrain stays clear under them.
   const allies = useMemo(() => layoutEmbassies(forces, missions, world.structures), [forces, missions, world.structures]);
+  const ships = useMemo(() => layoutHarbor(missions, now), [missions, now]);
   const terrainClear = useMemo(() => [...world.structures,
     ...allies.embassies.map((e) => ({ id: `ally-${e.id}`, label: e.label, kind: 'camp' as const, pos: e.pos, officer: '', active: 0 }))],
   [world.structures, allies.embassies]);
@@ -247,6 +250,7 @@ function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, se
       </Suspense>
       <RudyMarch structures={world.structures} reduced={reduced} />
       <RudyEmbassies embassies={allies.embassies} lines={allies.lines} reduced={reduced} onHover={() => undefined} />
+      <RudyHarbor ships={ships} reduced={reduced} onHover={setHover} onPick={onSelect} />
       <RudyPost />
       {world.structures.map((s) => (
         <StructureView key={s.id} s={s} hovered={hover?.kind === 'structure' && hover.id === s.id}
@@ -361,7 +365,7 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
           ? <CutawayScene missions={missions} selectedId={selectedId} onSelect={onSelect} onStationSelect={onStationSelect}
               hover={hover} setHover={setHover} reduced={reduced} now={now} focus={focus} onFocus={fly} sky={sky} />
           : <FieldScene missions={missions} selectedId={selectedId} onSelect={onSelect} onStationSelect={onStationSelect}
-              hover={hover} setHover={setHover} reduced={reduced} focus={focus} onFocus={fly} sky={sky} forces={allied} />}
+              hover={hover} setHover={setHover} reduced={reduced} focus={focus} onFocus={fly} sky={sky} forces={allied} now={now} />}
         <PerfProbe onSample={setPerf} />
       </Canvas>
       <Inspector hover={hover} selected={hover || keyInspect ? selected : undefined} missions={missions} />
