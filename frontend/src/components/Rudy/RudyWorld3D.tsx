@@ -370,7 +370,7 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
     <div className={`${full ? 'fixed inset-0 z-[9999] h-screen' : 'relative h-[min(72vh,52rem)] min-h-[30rem] rounded-lg'} w-full overflow-hidden bg-[#050b14] outline-none focus-visible:ring-2 focus-visible:ring-[#38e1ff]`}
       tabIndex={0} role="application" onKeyDown={onKeyDown} onPointerMove={() => keyInspect && setKeyInspect(false)}
       aria-label={`RUDY Command, ${mode === 'cutaway' ? 'cutaway spire' : 'field map'} 3D view. Use the left and right arrow keys to step through workers; the worker list button shows every worker as text.`}>
-      <Canvas key={mode} shadows={mode === 'field' ? 'soft' : false} dpr={[1, 2]} frameloop={visible ? 'always' : 'never'}
+      <Canvas key={mode} shadows={mode === 'field' ? 'soft' : false} dpr={[1, 1.5]} frameloop={visible ? 'always' : 'never'}
         camera={mode === 'cutaway'
           ? { position: cutCam.position, fov: cutCam.fov, near: 0.5, far: 300 }
           : { position: [0, 27, 27], fov: 40, near: 0.5, far: 250 }}

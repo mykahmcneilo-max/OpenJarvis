@@ -28,7 +28,7 @@ export function RudyPost({ enabled = true }: { enabled?: boolean }) {
   const composer = useMemo(() => {
     const c = new EffectComposer(gl);
     c.addPass(new RenderPass(scene, camera));
-    c.addPass(new UnrealBloomPass(new THREE.Vector2(size.width, size.height), 0.35, 0.6, 0.88));
+    c.addPass(new UnrealBloomPass(new THREE.Vector2(size.width / 2, size.height / 2), 0.35, 0.6, 0.88));
     c.addPass(new ShaderPass(GradeShader));
     c.addPass(new OutputPass());
     return c;
