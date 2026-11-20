@@ -19,15 +19,15 @@ describe('layoutEmbassies', () => {
 
   it('puts one embassy per force on the island edge', () => {
     expect(embassies.map((e) => e.kind)).toEqual(['claude', 'local']);
-    for (const e of embassies) expect(Math.hypot(...e.pos)).toBeCloseTo(EMBASSY_RADIUS);
+    for (const e of embassies) { expect(Math.hypot(...e.pos)).toBeCloseTo(EMBASSY_RADIUS); expect(e.pos[1]).toBeLessThan(0); }
   });
   it('draws one supply line per force and station actually used, none for unused stations', () => {
     expect(lines.map((l) => l.id).sort()).toEqual(['claude->hq', 'local:qwen2.5-coder:14b->intelligence']);
   });
   it('sizes lines by real usage and keeps unreported usage thin', () => {
     expect(lines.find((l) => l.from === 'claude')!.width).toBeGreaterThan(lines.find((l) => l.from !== 'claude')!.width);
-    expect(lineWidth(null)).toBe(0.06);
-    expect(lineWidth(1e12)).toBeLessThanOrEqual(0.32);
+    expect(lineWidth(null)).toBe(0.03);
+    expect(lineWidth(1e12)).toBeLessThanOrEqual(0.14);
   });
   it('classifies engines', () => {
     expect(embassyKind('premium:anthropic/claude')).toBe('premium');

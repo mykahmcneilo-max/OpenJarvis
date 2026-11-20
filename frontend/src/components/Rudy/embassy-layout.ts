@@ -18,15 +18,15 @@ export function embassyKind(id: string): EmbassyKind {
   return id.startsWith('premium:') ? 'premium' : 'local';
 }
 
-/** Line width: 0.06 when usage is unreported or zero, growing with log10(tokens), capped at 0.32. */
+/** Line width: 0.03 when usage is unreported or zero, growing with log10(tokens), capped at 0.14. */
 export const lineWidth = (tokens: number | null) =>
-  !tokens || tokens <= 0 ? 0.06 : Math.min(0.32, 0.06 + 0.045 * Math.log10(1 + tokens));
+  !tokens || tokens <= 0 ? 0.03 : Math.min(0.14, 0.03 + 0.016 * Math.log10(1 + tokens));
 
 export function layoutEmbassies(forces: Force[], missions: RudyMission[], structures: Structure[]) {
-  // Fan the embassies across the southern edge (+z faces the default camera), evenly spaced.
+  // Fan the embassies across the far (-z) edge so the default camera sees them behind HQ, evenly spaced.
   const n = forces.length;
   const embassies: Embassy[] = forces.map((f, i) => {
-    const a = Math.PI * (0.18 + (n === 1 ? 0.32 : (0.64 * i) / (n - 1)));
+    const a = Math.PI * (1.18 + (n === 1 ? 0.32 : (0.64 * i) / (n - 1)));
     return { id: f.id, label: f.label, engine: f.engine, kind: embassyKind(f.id), tokens: f.tokens,
       units: f.units.length, pos: [Math.cos(a) * EMBASSY_RADIUS, Math.sin(a) * EMBASSY_RADIUS] };
   });

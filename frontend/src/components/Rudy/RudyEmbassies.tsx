@@ -20,15 +20,15 @@ function SupplyTube({ line, kind, reduced }: { line: SupplyLine; kind: EmbassyKi
   const curve = useMemo(() => {
     const a = new THREE.Vector3(line.fromPos[0], 0.4, line.fromPos[1]);
     const b = new THREE.Vector3(line.toPos[0], 0.4, line.toPos[1]);
-    const mid = a.clone().lerp(b, 0.5); mid.y = 2.2 + a.distanceTo(b) * 0.12;
+    const mid = a.clone().lerp(b, 0.5); mid.y = 1.2 + a.distanceTo(b) * 0.05;
     return new THREE.QuadraticBezierCurve3(a, mid, b);
   }, [line.fromPos, line.toPos]);
   const geo = useMemo(() => new THREE.TubeGeometry(curve, 48, line.width, 8, false), [curve, line.width]);
   const pulse = useRef<THREE.Mesh>(null);
   useFrame(({ clock }) => { if (!pulse.current) return; const t = reduced ? 0.5 : (clock.elapsedTime * 0.25 + line.id.length * 0.07) % 1; pulse.current.position.copy(curve.getPoint(t)); });
   return (<group>
-    <mesh geometry={geo}><meshStandardMaterial color={LINE_COLOR[kind]} emissive={LINE_COLOR[kind]} emissiveIntensity={0.55} transparent opacity={0.8} /></mesh>
-    <mesh ref={pulse}><sphereGeometry args={[line.width * 2.2 + 0.08, 12, 10]} /><meshBasicMaterial color="#ffffff" /></mesh>
+    <mesh geometry={geo}><meshStandardMaterial color={LINE_COLOR[kind]} emissive={LINE_COLOR[kind]} emissiveIntensity={0.6} transparent opacity={0.65} /></mesh>
+    <mesh ref={pulse}><sphereGeometry args={[line.width * 1.8 + 0.06, 12, 10]} /><meshBasicMaterial color="#ffffff" /></mesh>
   </group>);
 }
 
