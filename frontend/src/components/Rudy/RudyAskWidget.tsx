@@ -87,7 +87,7 @@ export function RudyAskWidget({ missions, onOpen, onOpenChange }: { missions: Ru
                 : turn.order ? `Got it. ${turn.order.lead_rank ?? 'Lead'} ${turn.order.lead_name ?? turn.order.lead} owns this (${turn.order.id}). I split it into ${turn.order.aspects.length} parts: ${turn.order.aspects.map((x) => `${x.title} → ${x.owner}`).join('; ')}. Research starts with your TikTok saves, then peer review; nothing ships until it passes the review gate.`
                 : turn.a.answer}
             </p></div>
-            {turn.a.matches.length > 0 && <ul className="space-y-1">
+            {turn.a.matches.length > 0 && !turn.order && !turn.working && !turn.error && <ul className="space-y-1">
               {turn.a.matches.map((m) => (
                 <li key={m.id}>
                   <button type="button" onClick={() => onOpen(m.id)}
