@@ -78,7 +78,9 @@ export function RudyMissionBoard({ view, missions }: { view: View; missions: Rud
             ) : (
               <Suspense fallback={<p className={`${rudyMuted} p-4`}>Loading Field HQ…</p>}>
                 <RudyWorld3D missions={missions} selectedId={selectedId} onSelect={setSelectedId}
-                  onStationSelect={selectStation} onUnavailable={useFlatFloor} />
+                  onStationSelect={selectStation} onUnavailable={useFlatFloor} immersive
+                  detail={selected ? <RudyMissionInspector mission={selected} operator={false} /> : undefined}
+                  onCloseDetail={() => setSelectedId(null)} />
               </Suspense>
             )}
             <ul aria-label="Worker status legend" className={`${rudyMuted} flex flex-wrap gap-x-4 gap-y-1 px-2 py-1`}>

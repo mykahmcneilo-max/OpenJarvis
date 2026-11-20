@@ -1,5 +1,6 @@
-import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useNavigate } from 'react-router';
 import { Canvas, useFrame, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useRudyFeed, type RudyMission } from '../../lib/rudy-feed';
@@ -291,7 +292,11 @@ function readMode(): Mode {
 
 const toggle = 'pointer-events-auto rounded-md px-2.5 py-1 font-mono text-[11px] tracking-widest transition-colors';
 
-export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, onUnavailable }: {
+export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, onUnavailable, immersive = false, detail, onCloseDetail }: {
+  /** Full details for the selected bot, shown as a glass sheet inside the world (immersive mode). */
+  detail?: ReactNode; onCloseDetail?: () => void;
+  /** Command home screen: the world fills the window, no app sidebar; everything else lives in the glass menu. */
+  immersive?: boolean;
   missions: RudyMission[];
   selectedId: string | null;
   onSelect: (id: string) => void;
@@ -314,7 +319,9 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
     const t = window.setTimeout(() => setKeyInspect(false), 6000);
     return () => window.clearTimeout(t);
   }, [keyInspect, selectedId]);
-  const [full, setFull] = useState(false);
+  const [full, setFull] = useState(immersive);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const navigate = useNavigate();
   const [visible, setVisible] = useState(() => document.visibilityState !== 'hidden');
   const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const supported = useMemo(hasWebGL, []);
@@ -346,7 +353,9 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     // One Esc dismisses the keyboard inspector and leaves full window together.
-    if (event.key === 'Escape' && (keyInspect || full)) { event.preventDefault(); setKeyInspect(false); setFull(false); return; }
+    if (event.key === 'Escape' && (keyInspect || menuOpen || (full && !immersive))) {
+      event.preventDefault(); setKeyInspect(false); setMenuOpen(false); if (!immersive) setFull(false); return;
+    }
     if (!missions.length || (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft')) return;
     event.preventDefault();
     const i = missions.findIndex((m) => m.id === selectedId);
@@ -386,17 +395,37 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
       <div className="pointer-events-none absolute left-3 top-3 rounded-md border border-[#38e1ff]/40 bg-[#081426]/70 px-2 py-1 font-mono text-[11px] tracking-widest text-[#7fd8ff] backdrop-blur">
         {mode === 'cutaway' ? 'COMMAND SPIRE' : 'BATTLE MAP'} · {shown.length} of {missions.length} missions shown · {shown.filter((m) => m.status === 'blocked').length} incidents in view
       </div>
-      <div role="group" aria-label="3D view" className="pointer-events-none absolute bottom-3 left-3 flex gap-1 rounded-lg border border-[#38e1ff]/40 bg-[#081426]/75 p-1 backdrop-blur">
-        {(['field', 'cutaway'] as const).map((m) => (
-          <button key={m} type="button" aria-pressed={mode === m} onClick={() => choose(m)}
-            className={`${toggle} ${mode === m ? 'bg-[#38e1ff] text-[#06121f]' : 'text-[#7fd8ff] hover:bg-[#12304d]'}`}>
-            {m === 'cutaway' ? 'SPIRE' : 'MAP'}
-          </button>
-        ))}
-        <button type="button" aria-pressed={forces} onClick={() => setForces((v) => !v)}
-          className={`${toggle} ${forces ? 'bg-[#ffc94d] text-[#06121f]' : 'text-[#ffc94d] hover:bg-[#12304d]'}`}>FORCES</button>
-        <button type="button" aria-pressed={full} onClick={() => setFull((v) => !v)} aria-label={full ? 'Exit full window (Esc)' : 'Open full window'}
-          className={`${toggle} ${full ? 'bg-[#38e1ff] text-[#06121f]' : 'text-[#7fd8ff] hover:bg-[#12304d]'}`}>{full ? 'EXIT' : 'EXPAND'}</button>
+      {detail && <aside aria-label="Selected bot" className="rudy-reveal pointer-events-auto absolute bottom-20 right-3 top-24 w-[24rem] max-w-[calc(100%-1.5rem)] overflow-y-auto rounded-3xl border border-white/30 bg-[#0b1726]/60 p-2 text-white shadow-2xl backdrop-blur-2xl">
+        {onCloseDetail && <button type="button" onClick={onCloseDetail} aria-label="Close details" className="float-right m-1 rounded-full bg-white/15 px-2.5 py-1 text-sm hover:bg-white/25">✕</button>}
+        {detail}
+      </aside>}
+      {/* Glass drop-down (user: "no sidebars, just the world, a glass drop-down at the side with all the stuff"). */}
+      <div className="pointer-events-none absolute right-3 top-12 flex flex-col items-end gap-2">
+        <button type="button" aria-expanded={menuOpen} aria-controls="rudy-glass-menu" onClick={() => setMenuOpen((v) => !v)}
+          className="pointer-events-auto rounded-2xl border border-white/30 bg-white/15 px-3 py-1.5 text-sm font-semibold text-white shadow-lg backdrop-blur-xl hover:bg-white/25">
+          {menuOpen ? '✕ Close' : '☰ Menu'}
+        </button>
+        {menuOpen && <nav id="rudy-glass-menu" aria-label="Command menu"
+          className="rudy-reveal pointer-events-auto w-60 space-y-1 rounded-3xl border border-white/30 bg-[#0b1726]/55 p-3 text-sm text-white shadow-2xl backdrop-blur-2xl">
+          <p className="px-2 pb-1 text-[11px] uppercase tracking-[0.2em] text-white/70">View</p>
+          <div role="group" aria-label="3D view" className="flex gap-1">
+            {(['field', 'cutaway'] as const).map((m) => (
+              <button key={m} type="button" aria-pressed={mode === m} onClick={() => choose(m)}
+                className={`flex-1 rounded-xl px-2 py-1.5 ${mode === m ? 'bg-white text-[#0b1726]' : 'bg-white/10 hover:bg-white/20'}`}>
+                {m === 'cutaway' ? 'Spire' : 'World map'}
+              </button>
+            ))}
+          </div>
+          <button type="button" aria-pressed={forces} onClick={() => setForces((v) => !v)}
+            className={`w-full rounded-xl px-3 py-2 text-left ${forces ? 'bg-[#ffc94d] text-[#0b1726]' : 'bg-white/10 hover:bg-white/20'}`}>Forces · models and usage</button>
+          <p className="px-2 pb-1 pt-2 text-[11px] uppercase tracking-[0.2em] text-white/70">Go to</p>
+          {([['Missions', '/missions'], ['Intelligence', '/intelligence'], ['Settings', '/settings']] as const).map(([label, to]) => (
+            <button key={to} type="button" onClick={() => { setMenuOpen(false); setFull(false); navigate(to); }}
+              className="w-full rounded-xl bg-white/10 px-3 py-2 text-left hover:bg-white/20">{label}</button>
+          ))}
+          {!immersive && <button type="button" aria-pressed={full} onClick={() => setFull((v) => !v)} aria-label={full ? 'Exit full window (Esc)' : 'Open full window'}
+            className="w-full rounded-xl bg-white/10 px-3 py-2 text-left hover:bg-white/20">{full ? 'Exit full window' : 'Open full window'}</button>}
+        </nav>}
       </div>
     </div>
   );

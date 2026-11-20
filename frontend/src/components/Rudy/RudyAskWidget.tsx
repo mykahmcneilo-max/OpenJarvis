@@ -9,13 +9,19 @@ import { statusColor } from './world-layout';
 
 type Turn = { q: string; a: RudyAnswer };
 
+/** RUDY as a small character: round helmet, visor eyes, antenna light (user: "a widget guy that looks like an assistant"). */
 function BotIcon({ size = 22 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M12 2 20.5 7v10L12 22 3.5 17V7z" fill="#0b2238" stroke="#38e1ff" strokeWidth="1.5" />
-      <circle cx="9" cy="11" r="1.6" fill="#38e1ff" />
-      <circle cx="15" cy="11" r="1.6" fill="#38e1ff" />
-      <path d="M8.5 15.2q3.5 2 7 0" fill="none" stroke="#38e1ff" strokeWidth="1.3" strokeLinecap="round" />
+    <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true">
+      <line x1="24" y1="4" x2="24" y2="10" stroke="#cfe9ff" strokeWidth="2" strokeLinecap="round" />
+      <circle cx="24" cy="4" r="2.6" fill="#ffcc4d" />
+      <rect x="7" y="10" width="34" height="30" rx="14" fill="#eaf4ff" stroke="#9fc7ef" strokeWidth="1.5" />
+      <rect x="12" y="17" width="24" height="13" rx="6.5" fill="#12304d" />
+      <circle cx="19" cy="23.5" r="2.6" fill="#5ee7ff" />
+      <circle cx="29" cy="23.5" r="2.6" fill="#5ee7ff" />
+      <path d="M19 34q5 3 10 0" fill="none" stroke="#7aa6cf" strokeWidth="2" strokeLinecap="round" />
+      <rect x="3" y="21" width="5" height="9" rx="2.5" fill="#cfe2f7" />
+      <rect x="40" y="21" width="5" height="9" rx="2.5" fill="#cfe2f7" />
     </svg>
   );
 }
@@ -43,29 +49,30 @@ export function RudyAskWidget({ missions, onOpen, onOpenChange }: { missions: Ru
   if (!open) {
     return (
       <button type="button" onClick={() => setOpen(true)} aria-label="Ask RUDY"
-        className="pointer-events-auto absolute bottom-3 right-3 flex items-center gap-2 rounded-full border border-[#38e1ff]/60 bg-[#081426]/85 py-1.5 pl-1.5 pr-3 font-mono text-[11px] tracking-widest text-[#bfefff] shadow-[0_0_18px_rgba(56,225,255,0.35)] backdrop-blur-md hover:bg-[#0f2a45]">
-        <BotIcon /> ASK RUDY
+        className="rudy-bob pointer-events-auto absolute bottom-4 right-4 flex items-center gap-2 rounded-full border border-white/40 bg-white/20 py-1.5 pl-1.5 pr-4 text-sm font-semibold text-white shadow-[0_8px_30px_rgba(0,0,0,0.25)] backdrop-blur-xl hover:bg-white/30">
+        <span className="grid size-11 place-items-center rounded-full bg-white/80 shadow-inner"><BotIcon size={38} /></span>
+        <span className="rounded-2xl rounded-bl-sm bg-white/90 px-3 py-1 text-[#0b1726]">Ask RUDY</span>
       </button>
     );
   }
   return (
     <section aria-label="Ask RUDY" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } }}
-      className="pointer-events-auto absolute bottom-3 right-3 flex max-h-[24rem] w-80 flex-col rounded-xl border border-[#38e1ff]/60 bg-[#081426]/90 font-mono text-xs text-[#d8f3ff] shadow-[0_0_28px_rgba(56,225,255,0.3)] backdrop-blur-md">
-      <header className="flex items-center justify-between border-b border-[#38e1ff]/25 px-3 py-2">
-        <span className="flex items-center gap-2 tracking-[0.2em] text-[#38e1ff]"><BotIcon size={18} /> [ ASK RUDY ]</span>
-        <button type="button" onClick={() => setOpen(false)} aria-label="Close Ask RUDY" className="rounded px-1.5 text-[#7fd8ff] hover:bg-[#12304d]">✕</button>
+      className="rudy-reveal pointer-events-auto absolute bottom-4 right-4 flex max-h-[30rem] w-[22rem] flex-col rounded-[28px] border border-white/35 bg-white/15 text-sm text-white shadow-[0_20px_60px_rgba(0,0,0,0.35)] backdrop-blur-2xl">
+      <header className="flex items-center justify-between px-4 pb-2 pt-3">
+        <span className="flex items-center gap-2 font-semibold"><span className="grid size-9 place-items-center rounded-full bg-white/85"><BotIcon size={30} /></span> RUDY <span className="text-xs font-normal text-white/70">· your command assistant</span></span>
+        <button type="button" onClick={() => setOpen(false)} aria-label="Close Ask RUDY" className="rounded-full bg-white/15 px-2.5 py-1 hover:bg-white/30">✕</button>
       </header>
       <div ref={log} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-2" aria-live="polite">
-        {!turns.length && <p className="text-[#7fd8ff]">I read the live mission feed. Ask what is stuck, what finished, or about a department.</p>}
+        {!turns.length && <div className="flex items-end gap-2"><BotIcon size={26} /><p className="rounded-2xl rounded-bl-sm bg-white/90 px-3 py-2 text-[#0b1726]">Hi! I read the live mission feed. Ask me what is stuck, what finished, or about a division.</p></div>}
         {turns.map((turn, i) => (
           <div key={i} className="space-y-1.5">
-            <p className="ml-8 rounded-lg bg-[#12304d] px-2 py-1 text-right">{turn.q}</p>
-            <p className="mr-4 rounded-lg border border-[#38e1ff]/25 px-2 py-1">{turn.a.answer}</p>
+            <p className="ml-10 rounded-2xl rounded-br-sm bg-[#0a84ff] px-3 py-2 text-right text-white">{turn.q}</p>
+            <div className="flex items-end gap-2"><BotIcon size={26} /><p className="mr-6 rounded-2xl rounded-bl-sm bg-white/90 px-3 py-2 text-[#0b1726]">{turn.a.answer}</p></div>
             {turn.a.matches.length > 0 && <ul className="space-y-1">
               {turn.a.matches.map((m) => (
                 <li key={m.id}>
                   <button type="button" onClick={() => onOpen(m.id)}
-                    className="flex w-full items-center justify-between gap-2 rounded-md border border-[#38e1ff]/20 px-2 py-1 text-left hover:border-[#38e1ff]/70 hover:bg-[#0f2a45]">
+                    className="ml-8 flex w-[calc(100%-2rem)] items-center justify-between gap-2 rounded-xl bg-white/15 px-3 py-1.5 text-left text-xs hover:bg-white/25">
                     <span className="truncate">{m.playbook}{m.playbook.startsWith('fixture.') ? ' · demo' : ''}</span>
                     <span className="shrink-0 text-[10px]" style={{ color: statusColor(m.status) }}>{m.status} · {departmentLabel(m.department || 'hq')}</span>
                   </button>
@@ -77,13 +84,13 @@ export function RudyAskWidget({ missions, onOpen, onOpenChange }: { missions: Ru
       </div>
       <div className="flex flex-wrap gap-1 px-3 pb-2">
         {askSuggestions.map((s) => (
-          <button key={s} type="button" onClick={() => ask(s)} className="rounded-full border border-[#38e1ff]/30 px-2 py-0.5 text-[10px] text-[#7fd8ff] hover:bg-[#12304d]">{s}</button>
+          <button key={s} type="button" onClick={() => ask(s)} className="rounded-full bg-white/15 px-2.5 py-1 text-xs text-white hover:bg-white/30">{s}</button>
         ))}
       </div>
-      <form onSubmit={submit} className="flex gap-1 border-t border-[#38e1ff]/25 p-2">
-        <input ref={input} value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask about missions…" aria-label="Question for RUDY"
-          className="min-w-0 flex-1 rounded-md border border-[#38e1ff]/30 bg-[#06101c] px-2 py-1 text-[#d8f3ff] outline-none placeholder:text-[#4d6a85] focus:border-[#38e1ff]" />
-        <button type="submit" className="rounded-md bg-[#38e1ff] px-2 py-1 font-semibold text-[#06121f]">Ask</button>
+      <form onSubmit={submit} className="flex gap-2 p-3 pt-1">
+        <input ref={input} value={text} onChange={(e) => setText(e.target.value)} placeholder="Message RUDY…" aria-label="Question for RUDY"
+          className="min-w-0 flex-1 rounded-full border border-white/40 bg-white/85 px-4 py-2 text-[#0b1726] outline-none placeholder:text-[#4d6a85] focus:ring-2 focus:ring-[#0a84ff]" />
+        <button type="submit" className="rounded-full bg-[#0a84ff] px-4 py-2 font-semibold text-white">Ask</button>
       </form>
     </section>
   );

@@ -795,3 +795,8 @@
   .rudy-reveal > *, .rudy-reveal .rudy-bar { animation: none; }
 }
 @keyframes rudy-fade { from { opacity: 0; } }
+
+/* RUDY assistant idles with a gentle bob (iPhone-game feel); still under reduced motion. */
+.rudy-bob { animation: rudy-bob 2.6s ease-in-out infinite; }
+@keyframes rudy-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .rudy-bob { animation: none; } }
