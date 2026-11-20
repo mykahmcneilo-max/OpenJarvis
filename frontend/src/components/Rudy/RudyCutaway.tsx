@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { Suspense, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { RudyMission } from '../../lib/rudy-feed';
@@ -8,7 +8,22 @@ import {
 import {
   AgentBody, animateAgent, Controls, CYAN, GOLD, Label, Mat, SkyFx, useAgentRig, type Focus, type Hover, type Sky,
 } from './rudy-3d-kit';
+import { RudyGlbAgent, type AgentClip } from './RudyGlbAgent';
 import { statusColor } from './world-layout';
+
+const clipFor: Record<CutawayUnit['pose'], AgentClip> = {
+  work: 'work', idle: 'wait', review: 'idle', alarm: 'alarm', rest: 'done', queue: 'idle',
+};
+
+function Marker({ color, selected, glyph }: { color: string; selected: boolean; glyph: React.RefObject<THREE.Mesh | null> }) {
+  return <>
+    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]}>
+      <ringGeometry args={[0.38, selected ? 0.62 : 0.5, 28]} />
+      <meshBasicMaterial color={selected ? '#ffffff' : color} transparent opacity={0.9} />
+    </mesh>
+    <mesh ref={glyph} position={[0, 2.25, 0]}><octahedronGeometry args={[0.13, 0]} /><Mat color={color} intensity={2.2} /></mesh>
+  </>;
+}
 
 // The RUDY command spire in cross-section (D-033). Rooms are departments; agents walk, ride the lift
 // and work at consoles according to their mission's status.
@@ -134,6 +149,7 @@ function CutawayAgent({ unit, selected, onHover, onPick, reduced }: {
   const root = useRef<THREE.Group>(null);
   const rig = useAgentRig();
   const path = useRef<THREE.Vector3[]>([]);
+  const [walking, setWalking] = useState(false);
   const [px, py, pz] = unit.pos;
   useLayoutEffect(() => {
     const g = root.current;
@@ -145,6 +161,7 @@ function CutawayAgent({ unit, selected, onHover, onPick, reduced }: {
       return;
     }
     path.current = liftPath([g.position.x, g.position.y, g.position.z], [px, py, pz]).map((p) => new THREE.Vector3(...p));
+    setWalking(true);
   }, [px, py, pz, reduced]);
   useFrame(({ clock }, dt) => {
     const g = root.current;
@@ -163,7 +180,10 @@ function CutawayAgent({ unit, selected, onHover, onPick, reduced }: {
         g.rotation.y = riding ? 0 : Math.atan2(next.x - g.position.x, next.z - g.position.z);
         moving = !riding;
       }
-    } else g.rotation.y += (unit.facing - g.rotation.y) * Math.min(1, dt * 4);
+    } else {
+      g.rotation.y += (unit.facing - g.rotation.y) * Math.min(1, dt * 4);
+      if (walking) setWalking(false);
+    }
     animateAgent(rig, t, moving, unit.pose, reduced);
   });
   return (
@@ -171,7 +191,10 @@ function CutawayAgent({ unit, selected, onHover, onPick, reduced }: {
       onPointerOver={(e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); onHover({ kind: 'unit', id: unit.id }); }}
       onPointerOut={() => onHover(null)}
       onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onPick(); }}>
-      <AgentBody rig={rig} color={statusColor(unit.mission.status)} selected={selected} />
+      <Suspense fallback={<AgentBody rig={rig} color={statusColor(unit.mission.status)} selected={selected} />}>
+        <Marker color={statusColor(unit.mission.status)} selected={selected} glyph={rig.glyph} />
+        <RudyGlbAgent clip={walking && !reduced ? 'walk' : clipFor[unit.pose]} tint={statusColor(unit.mission.status)} scale={0.75} />
+      </Suspense>
     </group>
   );
 }
