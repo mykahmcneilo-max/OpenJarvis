@@ -1,86 +1,19 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { Canvas, useFrame, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { RudyMission } from '../../lib/rudy-feed';
-import { departmentLabel, FLOOR_ASSIGNMENT_LIMIT } from './floor-layout';
+import { FLOOR_ASSIGNMENT_LIMIT } from './floor-layout';
+import { CutawayScene, cutawayCamera } from './RudyCutaway';
+import {
+  AgentBody, animateAgent, Controls, CYAN, GOLD, hasWebGL, Inspector, Label, Mat, NAVY, useAgentRig, type Hover,
+} from './rudy-3d-kit';
 import { buildWorld, statusColor, type Incident, type Structure, type Unit } from './world-layout';
 
-// RUDY Command 3D, Field HQ district (D-031 WR2). Same props as RudyFloor so the page can swap them.
+// RUDY Command 3D (D-031 / D-033). Two views of the same live missions: the Cutaway command spire
+// (default) and the Field HQ map. Same props as RudyFloor so the page can swap them.
 
-const NAVY = '#0a1424';
-const CYAN = '#38e1ff';
-const GOLD = '#ffc94d';
-
-type Hover = { kind: 'unit' | 'structure' | 'incident'; id: string } | null;
-
-export function hasWebGL() {
-  try {
-    const canvas = document.createElement('canvas');
-    return Boolean(canvas.getContext('webgl2') || canvas.getContext('webgl'));
-  } catch {
-    return false;
-  }
-}
-
-function Controls() {
-  const { camera, gl } = useThree();
-  const controls = useMemo(() => {
-    const c = new OrbitControls(camera, gl.domElement);
-    c.enableDamping = true;
-    c.dampingFactor = 0.08;
-    c.maxPolarAngle = Math.PI * 0.42;
-    c.minDistance = 10;
-    c.maxDistance = 75;
-    return c;
-  }, [camera, gl]);
-  useEffect(() => () => controls.dispose(), [controls]);
-  useFrame(() => controls.update());
-  return null;
-}
-
-function labelTexture(text: string, sub: string) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    ctx.fillStyle = 'rgba(8,18,34,0.78)';
-    ctx.strokeStyle = 'rgba(56,225,255,0.85)';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.roundRect(8, 8, 496, 112, 18);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#e8f6ff';
-    ctx.font = '600 44px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(text, 256, 60);
-    ctx.fillStyle = '#7fd8ff';
-    ctx.font = '30px system-ui, sans-serif';
-    ctx.fillText(sub, 256, 100);
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
-
-function Label({ text, sub, y }: { text: string; sub: string; y: number }) {
-  const texture = useMemo(() => labelTexture(text, sub), [text, sub]);
-  useEffect(() => () => texture.dispose(), [texture]);
-  return (
-    <sprite position={[0, y, 0]} scale={[4, 1, 1]}>
-      <spriteMaterial map={texture} transparent depthWrite={false} />
-    </sprite>
-  );
-}
-
-function Mat({ color, emissive, intensity = 0, opacity = 1, metal = 0.1, rough = 0.6 }: {
-  color: string; emissive?: string; intensity?: number; opacity?: number; metal?: number; rough?: number;
-}) {
-  return <meshStandardMaterial color={color} emissive={emissive ?? color} emissiveIntensity={intensity}
-    transparent={opacity < 1} opacity={opacity} metalness={metal} roughness={rough} />;
-}
+type Mode = 'cutaway' | 'field';
+const MODE_KEY = 'rudy.command.view';
 
 function Building({ s }: { s: Structure }) {
   switch (s.kind) {
@@ -159,7 +92,7 @@ function StructureView({ s, hovered, onHover, onPick }: {
         <meshBasicMaterial color={CYAN} transparent opacity={hovered ? 0.95 : 0.35} />
       </mesh>
       <Building s={s} />
-      <Label text={s.label} sub={s.active ? `${s.active} active · ${s.officer}` : s.officer} y={tall} />
+      <Label text={s.label} sub={s.active ? `${s.active} active · ${s.officer}` : s.officer} position={[0, tall, 0]} />
     </group>
   );
 }
@@ -168,13 +101,19 @@ function UnitView({ unit, officer, selected, onHover, onPick, reduced }: {
   unit: Unit; officer?: boolean; selected: boolean; onHover: (h: Hover) => void; onPick: () => void; reduced: boolean;
 }) {
   const root = useRef<THREE.Group>(null);
-  const legL = useRef<THREE.Mesh>(null);
-  const legR = useRef<THREE.Mesh>(null);
-  const arm = useRef<THREE.Mesh>(null);
-  const glyph = useRef<THREE.Mesh>(null);
-  const target = useMemo(() => new THREE.Vector3(unit.pos[0], 0, unit.pos[1]), [unit.pos]);
+  const rig = useAgentRig();
+  const [tx, tz] = unit.pos;
+  const target = useMemo(() => new THREE.Vector3(tx, 0, tz), [tx, tz]);
+  // Place once on mount; later status changes walk the unit to its new spot instead of jumping.
+  useLayoutEffect(() => {
+    const g = root.current;
+    if (g && (g.userData.placed !== true || reduced)) {
+      g.position.copy(target);
+      g.userData.placed = true;
+    }
+  }, [target, reduced]);
   const color = officer ? GOLD : statusColor(unit.mission.status);
-  const working = unit.mission.status === 'working';
+  const pose = unit.mission.status === 'working' ? 'work' : unit.mission.status === 'blocked' ? 'alarm' : 'idle';
   useFrame(({ clock }, dt) => {
     const g = root.current;
     if (!g) return;
@@ -182,38 +121,18 @@ function UnitView({ unit, officer, selected, onHover, onPick, reduced }: {
     const delta = target.clone().sub(g.position);
     const dist = delta.length();
     const moving = dist > 0.05 && !reduced;
-    if (reduced) g.position.copy(target);
-    else if (moving) {
+    if (moving) {
       g.position.add(delta.multiplyScalar(Math.min(1, (3.2 * dt) / dist)));
       g.rotation.y = Math.atan2(target.x - g.position.x, target.z - g.position.z);
     } else g.rotation.y += (unit.facing - g.rotation.y) * Math.min(1, dt * 4);
-    const swing = moving ? Math.sin(t * 10) * 0.6 : 0;
-    if (legL.current) legL.current.rotation.x = swing;
-    if (legR.current) legR.current.rotation.x = -swing;
-    if (arm.current) arm.current.rotation.x = working && !moving && !reduced ? -0.9 + Math.sin(t * 9) * 0.5 : swing * 0.6;
-    if (glyph.current && !reduced) {
-      glyph.current.rotation.y = t * 1.6;
-      glyph.current.position.y = 2.25 + Math.sin(t * 2) * 0.08;
-    }
+    animateAgent(rig, t, moving, officer ? 'review' : pose, reduced);
   });
   return (
-    <group ref={root} position={[unit.pos[0], 0, unit.pos[1]]} scale={officer ? 1.35 : 1}
+    <group ref={root} scale={officer ? 1.35 : 1}
       onPointerOver={(e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); onHover({ kind: 'unit', id: unit.id }); }}
       onPointerOut={() => onHover(null)}
       onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onPick(); }}>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]}>
-        <ringGeometry args={[0.42, selected ? 0.66 : 0.55, 28]} />
-        <meshBasicMaterial color={selected ? '#ffffff' : color} transparent opacity={0.9} />
-      </mesh>
-      <mesh ref={legL} position={[-0.13, 0.42, 0]}><boxGeometry args={[0.16, 0.5, 0.18]} /><Mat color="#273244" /></mesh>
-      <mesh ref={legR} position={[0.13, 0.42, 0]}><boxGeometry args={[0.16, 0.5, 0.18]} /><Mat color="#273244" /></mesh>
-      <mesh position={[0, 0.95, 0]} castShadow><capsuleGeometry args={[0.26, 0.45, 4, 10]} /><Mat color={officer ? '#3d4d6b' : '#33465f'} metal={0.3} /></mesh>
-      <mesh position={[0, 1.05, 0.25]}><boxGeometry args={[0.34, 0.06, 0.04]} /><Mat color={color} intensity={1.6} /></mesh>
-      <mesh position={[0, 1.0, -0.27]}><boxGeometry args={[0.36, 0.42, 0.18]} /><Mat color="#1f2b3b" /></mesh>
-      <mesh ref={arm} position={[0.34, 1.15, 0.02]}><boxGeometry args={[0.12, 0.45, 0.14]} /><Mat color="#33465f" /></mesh>
-      <mesh position={[0, 1.55, 0]} castShadow><sphereGeometry args={[0.22, 16, 12]} /><Mat color="#c9d7ea" metal={0.4} rough={0.3} /></mesh>
-      <mesh position={[0, 1.57, 0.17]}><boxGeometry args={[0.3, 0.08, 0.06]} /><Mat color={CYAN} intensity={2} /></mesh>
-      <mesh ref={glyph} position={[0, 2.25, 0]}><octahedronGeometry args={[officer ? 0.2 : 0.14, 0]} /><Mat color={color} intensity={2.2} /></mesh>
+      <AgentBody rig={rig} color={color} officer={officer} selected={selected} />
     </group>
   );
 }
@@ -265,7 +184,7 @@ function Roads({ structures }: { structures: Structure[] }) {
   })}</>;
 }
 
-function Scene({ missions, selectedId, onSelect, onStationSelect, hover, setHover, reduced }: {
+function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, setHover, reduced }: {
   missions: RudyMission[]; selectedId: string | null; onSelect: (id: string) => void;
   onStationSelect: (id: string) => void; hover: Hover; setHover: (h: Hover) => void; reduced: boolean;
 }) {
@@ -308,46 +227,15 @@ function Scene({ missions, selectedId, onSelect, onStationSelect, hover, setHove
   );
 }
 
-const panel = 'pointer-events-none absolute right-3 top-3 w-72 rounded-xl border border-[#38e1ff]/60 bg-[#081426]/80 p-3 font-mono text-xs text-[#d8f3ff] shadow-[0_0_24px_rgba(56,225,255,0.25)] backdrop-blur-md';
-const tag = 'mb-1 block text-[11px] tracking-[0.2em] text-[#38e1ff]';
-
-function Inspector({ hover, selected, missions }: { hover: Hover; selected: RudyMission | undefined; missions: RudyMission[] }) {
-  const world = useMemo(() => buildWorld(missions), [missions]);
-  if (hover?.kind === 'structure') {
-    const s = world.structures.find((x) => x.id === hover.id);
-    if (!s) return null;
-    const here = missions.filter((m) => (m.department || 'hq') === s.id);
-    return (
-      <aside className={panel} aria-live="polite">
-        <span className={tag}>[ STRUCTURE ]</span>
-        <p className="text-sm font-semibold">{s.label}</p>
-        <p>Type {s.kind} · Officer {s.officer}</p>
-        <p>{s.active} active · {here.filter((m) => m.status === 'done').length} done · {here.filter((m) => m.status === 'blocked').length} blocked</p>
-        <p className="mt-1 text-[#7fd8ff]">Click to open its workers</p>
-      </aside>
-    );
+function readMode(): Mode {
+  try {
+    return window.localStorage.getItem(MODE_KEY) === 'field' ? 'field' : 'cutaway';
+  } catch {
+    return 'cutaway';
   }
-  const id = hover?.kind === 'unit' ? hover.id : hover?.kind === 'incident' ? hover.id.replace(/^incident-/, '') : selected?.id;
-  const m = missions.find((x) => x.id === id);
-  if (!m) return null;
-  const total = m.total_steps;
-  const done = Math.max(0, Math.min(m.step, total));
-  return (
-    <aside className={panel} aria-live="polite">
-      <span className={tag}>[ STATUS ]</span>
-      <p className="text-sm font-semibold">{m.worker ?? 'Unassigned worker'}</p>
-      <p>Class {departmentLabel(m.department || 'hq')} · Status <span style={{ color: statusColor(m.status) }}>{m.status}</span></p>
-      {typeof m.used_tokens === 'number' && <p>Tokens used {m.used_tokens.toLocaleString()}</p>}
-      <span className={`${tag} mt-2`}>[ QUEST ]</span>
-      <p className="font-semibold">{m.playbook}</p>
-      {total > 0 ? <>
-        <p>Step {Math.min(done + 1, total)} of {total}</p>
-        <div className="mt-1 h-1.5 rounded bg-[#163050]"><div className="h-1.5 rounded bg-[#38e1ff]" style={{ width: `${(100 * done) / total}%` }} /></div>
-      </> : <p>Step count unavailable</p>}
-      {m.status === 'blocked' && <p className="mt-2 text-[#ff8a95]">Incident: blocked. Open Missions → Diagnose.</p>}
-    </aside>
-  );
 }
+
+const toggle = 'pointer-events-auto rounded-md px-2.5 py-1 font-mono text-[11px] tracking-widest transition-colors';
 
 export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, onUnavailable }: {
   missions: RudyMission[];
@@ -357,9 +245,11 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
   onUnavailable: () => void;
 }) {
   const [hover, setHover] = useState<Hover>(null);
+  const [mode, setMode] = useState<Mode>(readMode);
   const [visible, setVisible] = useState(() => document.visibilityState !== 'hidden');
   const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const supported = useMemo(hasWebGL, []);
+  const now = useMemo(() => Date.now() / 1000, [missions]);
   useEffect(() => { if (!supported) onUnavailable(); }, [supported, onUnavailable]);
   useEffect(() => {
     const update = () => setVisible(document.visibilityState !== 'hidden');
@@ -367,6 +257,17 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
     return () => document.removeEventListener('visibilitychange', update);
   }, []);
   const selected = missions.find((m) => m.id === selectedId);
+  const shown = missions.slice(0, FLOOR_ASSIGNMENT_LIMIT);
+
+  function choose(next: Mode) {
+    setMode(next);
+    setHover(null);
+    try {
+      window.localStorage.setItem(MODE_KEY, next);
+    } catch {
+      /* per-viewer convenience only */
+    }
+  }
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (!missions.length || (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft')) return;
@@ -377,21 +278,35 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
   }
 
   if (!supported) return null;
+  const cutCam = cutawayCamera(missions, now);
   return (
     <div className="relative h-[34rem] w-full overflow-hidden rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-[#38e1ff]"
       tabIndex={0} role="application" onKeyDown={onKeyDown}
-      aria-label="RUDY Field HQ, 3D view. Use the left and right arrow keys to step through workers; the worker list button shows every worker as text.">
-      <Canvas shadows dpr={[1, 2]} frameloop={visible ? 'always' : 'never'}
-        camera={{ position: [27, 25, 27], fov: 42, near: 0.5, far: 200 }}
+      aria-label={`RUDY Command, ${mode === 'cutaway' ? 'cutaway spire' : 'field map'} 3D view. Use the left and right arrow keys to step through workers; the worker list button shows every worker as text.`}>
+      <Canvas key={mode} shadows={mode === 'field'} dpr={[1, 2]} frameloop={visible ? 'always' : 'never'}
+        camera={mode === 'cutaway'
+          ? { position: cutCam.position, fov: cutCam.fov, near: 0.5, far: 300 }
+          : { position: [27, 25, 27], fov: 42, near: 0.5, far: 200 }}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
         onCreated={({ gl }) => { gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05; }}
         onPointerMissed={() => setHover(null)}>
-        <Scene missions={missions} selectedId={selectedId} onSelect={onSelect} onStationSelect={onStationSelect}
-          hover={hover} setHover={setHover} reduced={reduced} />
+        {mode === 'cutaway'
+          ? <CutawayScene missions={missions} selectedId={selectedId} onSelect={onSelect} onStationSelect={onStationSelect}
+              hover={hover} setHover={setHover} reduced={reduced} now={now} />
+          : <FieldScene missions={missions} selectedId={selectedId} onSelect={onSelect} onStationSelect={onStationSelect}
+              hover={hover} setHover={setHover} reduced={reduced} />}
       </Canvas>
       <Inspector hover={hover} selected={selected} missions={missions} />
       <div className="pointer-events-none absolute left-3 top-3 rounded-md border border-[#38e1ff]/40 bg-[#081426]/70 px-2 py-1 font-mono text-[11px] tracking-widest text-[#7fd8ff] backdrop-blur">
-        FIELD HQ · {Math.min(missions.length, FLOOR_ASSIGNMENT_LIMIT)} of {missions.length} missions shown · {missions.slice(0, FLOOR_ASSIGNMENT_LIMIT).filter((m) => m.status === 'blocked').length} incidents
+        {mode === 'cutaway' ? 'COMMAND SPIRE' : 'FIELD HQ'} · {shown.length} of {missions.length} missions shown · {shown.filter((m) => m.status === 'blocked').length} incidents
+      </div>
+      <div role="group" aria-label="3D view" className="pointer-events-none absolute bottom-3 left-3 flex gap-1 rounded-lg border border-[#38e1ff]/40 bg-[#081426]/75 p-1 backdrop-blur">
+        {(['cutaway', 'field'] as const).map((m) => (
+          <button key={m} type="button" aria-pressed={mode === m} onClick={() => choose(m)}
+            className={`${toggle} ${mode === m ? 'bg-[#38e1ff] text-[#06121f]' : 'text-[#7fd8ff] hover:bg-[#12304d]'}`}>
+            {m === 'cutaway' ? 'CUTAWAY' : 'FIELD'}
+          </button>
+        ))}
       </div>
     </div>
   );
