@@ -1118,8 +1118,10 @@ def handoff_builds() -> list[str]:
     bl_path = ops / "backlog.json"
     try:
         backlog = json.loads(bl_path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except FileNotFoundError:
         backlog = []
+    except (OSError, ValueError):
+        return []  # unreadable backlog: never overwrite it (it holds the General's queue)
     queue = {}
     for p in (ops / "queue").glob("C-TK-*.json"):
         try:

@@ -146,6 +146,16 @@ def test_handoff_caps_waiting_builds(env):
     assert company.handoff_builds() == []
 
 
+def test_handoff_never_overwrites_unreadable_backlog(env):
+    t = company.new_ticket("build thing", "frontend", "code", 2, ["x"])
+    t["status"] = "build"
+    company.save_ticket(t)
+    bad = r'[{"id": "WR1", "prompt": "bad escape \$0"}'
+    (env["ops"] / "backlog.json").write_text(bad, encoding="utf-8")
+    assert company.handoff_builds() == []
+    assert (env["ops"] / "backlog.json").read_text(encoding="utf-8") == bad
+
+
 def test_review_rejections_send_ticket_back_then_to_backlog(env):
     env["chat"].verdict = "changes"
     t = company.new_ticket("design the thing", "frontend", "design", 2, ["a"])
