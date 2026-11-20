@@ -1,4 +1,4 @@
-import { useCallback, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useCallback, useState, useSyncExternalStore } from 'react';
 import { RudyFloor } from '../components/Rudy/RudyFloor';
 import { RudyIntelligence } from '../components/Rudy/RudyIntelligence';
 import { departmentId, departmentLabel, FLOOR_ASSIGNMENT_LIMIT, floorDepartments, statusTokens } from '../components/Rudy/floor-layout';
@@ -6,6 +6,8 @@ import { rudyControl, rudyMuted, rudyPanel, RudyMissionInspector, RudyWorkerList
 import { useRudyFeed, type RudyMission, type RudyOrg, type RudyReport } from '../lib/rudy-feed';
 import { RudyReportCards } from './RudyCommandPage';
 import { StudioPage } from './StudioPage';
+
+const RudyWorld3D = lazy(() => import('../components/Rudy/RudyWorld3D'));
 
 type View = 'command' | 'missions' | 'intelligence';
 const titles: Record<View, string> = { command: 'Command', missions: 'Missions', intelligence: 'Intelligence' };
@@ -28,6 +30,7 @@ export function RudyMissionBoard({ view, missions }: { view: View; missions: Rud
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [listMode, setListMode] = useState(false);
   const [canvasUnavailable, setCanvasUnavailable] = useState(false);
+  const [webglUnavailable, setWebglUnavailable] = useState(false);
   const [department, setDepartment] = useState('');
   const [status, setStatus] = useState('');
   const prefersReducedMotion = useSyncExternalStore(
@@ -37,6 +40,7 @@ export function RudyMissionBoard({ view, missions }: { view: View; missions: Rud
   const selected = missions.find(({ id }) => id === selectedId);
   const showList = useCallback(() => setListMode(true), []);
   const useFallbackList = useCallback(() => setCanvasUnavailable(true), []);
+  const useFlatFloor = useCallback(() => setWebglUnavailable(true), []);
 
   function selectStation(id: string) {
     setDepartment(id);
@@ -65,8 +69,15 @@ export function RudyMissionBoard({ view, missions }: { view: View; missions: Rud
         )}
         {showFloor ? (
           <div className={`${rudyPanel} space-y-2 p-2`}>
-            <RudyFloor missions={missions} selectedId={selectedId} onSelect={setSelectedId}
-              onStationSelect={selectStation} onUnavailable={useFallbackList} />
+            {webglUnavailable ? (
+              <RudyFloor missions={missions} selectedId={selectedId} onSelect={setSelectedId}
+                onStationSelect={selectStation} onUnavailable={useFallbackList} />
+            ) : (
+              <Suspense fallback={<p className={`${rudyMuted} p-4`}>Loading Field HQ…</p>}>
+                <RudyWorld3D missions={missions} selectedId={selectedId} onSelect={setSelectedId}
+                  onStationSelect={selectStation} onUnavailable={useFlatFloor} />
+              </Suspense>
+            )}
             <ul aria-label="Worker status legend" className={`${rudyMuted} flex flex-wrap gap-x-4 gap-y-1 px-2 py-1`}>
               {Object.entries(statusTokens).map(([label, token]) => (
                 <li key={label} className="flex items-center gap-1.5">
