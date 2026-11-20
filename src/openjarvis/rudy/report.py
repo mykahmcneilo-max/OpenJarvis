@@ -51,8 +51,10 @@ def _mission(row: dict, goal: str) -> dict:
     }
 
 
-def _limits(status_board: str, duty: dict) -> dict:
+def _limits(status_board: str, duty: dict, surge: dict | None = None) -> dict:
+    """Quota used per lead: duty.json, then the Status Board, then the watch officer's surge.json."""
     usage = {}
+    surge = surge if isinstance(surge, dict) else {}
     for name, label in (("cody", "Cody.1"), ("zack", "Zack.1")):
         entry = duty.get(name, {})
         limits = {
@@ -67,6 +69,10 @@ def _limits(status_board: str, duty: dict) -> dict:
             match = re.search(rf"{period} ([0-9.]+)%", line)
             if limits[key] is None and match:
                 limits[key] = float(match[1])
+            sample = surge.get("codex" if name == "cody" else "claude")
+            value = sample.get(key) if isinstance(sample, dict) else None
+            if limits[key] is None and isinstance(value, (int, float)) and not isinstance(value, bool):
+                limits[key] = float(value)
         usage[name] = limits
     return usage
 
@@ -110,7 +116,7 @@ def build_report(
     watch = read(state_dir / "watch.last", "")
     status_board_path = note_path.with_name("RUDY Status Board.md")
     status_board = read(status_board_path, "") if status_board_path.is_file() else ""
-    limits = _limits(status_board, duty)
+    limits = _limits(status_board, duty, read(state_dir / "surge.json", {}))
     try:
         rows = Store.read_missions(db_path)
     except sqlite3.Error:

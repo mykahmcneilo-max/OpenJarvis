@@ -6,6 +6,7 @@ import { FLOOR_ASSIGNMENT_LIMIT } from './floor-layout';
 import { CutawayScene, cutawayCamera } from './RudyCutaway';
 import { RudyAlertCard } from './RudyAlertCard';
 import { RudyAskWidget } from './RudyAskWidget';
+import { RudyForces } from './RudyForces';
 import { RudyMinimap } from './RudyMinimap';
 import {
   AgentBody, animateAgent, Controls, CYAN, GOLD, hasWebGL, Inspector, Label, Mat, PerfProbe, SkyFx, skyFor, useAgentRig,
@@ -255,6 +256,7 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
   const [mode, setMode] = useState<Mode>(readMode);
   const [focus, setFocus] = useState<Focus>(null);
   const [perf, setPerf] = useState<PerfSample | null>(null);
+  const [forces, setForces] = useState(false);
   const [visible, setVisible] = useState(() => document.visibilityState !== 'hidden');
   const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const supported = useMemo(hasWebGL, []);
@@ -316,6 +318,7 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
       <RudyAlertCard missions={missions} selectedId={selectedId} onOpen={onSelect} reduced={reduced} />
       <RudyAskWidget missions={missions} onOpen={onSelect} />
       <RudyMinimap mode={mode} missions={missions} now={now} onFocus={fly} />
+      {forces && <RudyForces onClose={() => setForces(false)} />}
       {perf && <div aria-label="Performance" className="pointer-events-none absolute bottom-[3.4rem] right-3 rounded-md border border-[#38e1ff]/30 bg-[#06101c]/70 px-2 py-0.5 font-mono text-[10px] text-[#7fd8ff]">
         {Math.round(perf.fps)} fps · {perf.ms.toFixed(1)} ms · {perf.calls} draws · {sky.phase} · {sky.weather}
       </div>}
@@ -329,6 +332,8 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
             {m === 'cutaway' ? 'CUTAWAY' : 'FIELD'}
           </button>
         ))}
+        <button type="button" aria-pressed={forces} onClick={() => setForces((v) => !v)}
+          className={`${toggle} ${forces ? 'bg-[#ffc94d] text-[#06121f]' : 'text-[#ffc94d] hover:bg-[#12304d]'}`}>FORCES</button>
       </div>
     </div>
   );
