@@ -33,3 +33,23 @@ def test_desktop_app_may_send_rudy_orders_cross_origin(tmp_path, monkeypatch):
     assert r.status_code == 200 and r.headers["access-control-allow-origin"] == origin
     assert client.post("/api/rudy/request", json={"text": "fix it now please"},
                        headers={"Origin": "https://foreign.test", "X-RUDY-Token": server.TOKEN}).status_code == 403
+
+
+def test_approving_a_plan_starts_one_mission_per_aspect(tmp_path, monkeypatch):
+    from openjarvis.rudy import server
+
+    monkeypatch.setenv("RUDY_HOME", str(tmp_path))
+    monkeypatch.setenv("RUDY_OPS", str(tmp_path / "ops"))
+    started = []
+    monkeypatch.setattr(server, "_enqueue", started.append)
+    client = TestClient(server.app, base_url=f"http://127.0.0.1:{server.PORT}")
+    hdr = {"X-RUDY-Token": server.TOKEN}
+    plan = client.post("/api/rudy/request", json={"text": "research my TikTok saves for map ideas"}, headers=hdr).json()
+    assert client.post(f"/api/rudy/request/{plan['id']}/approve").status_code == 403  # token required
+    r = client.post(f"/api/rudy/request/{plan['id']}/approve", headers=hdr)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert len(body["missions"]) == len(plan["aspects"]) == len(started)
+    again = client.post(f"/api/rudy/request/{plan['id']}/approve", headers=hdr).json()
+    assert again["missions"] == body["missions"]  # idempotent: same missions, nothing duplicated
+    assert client.post("/api/rudy/request/RM-00000000-999/approve", headers=hdr).status_code == 404

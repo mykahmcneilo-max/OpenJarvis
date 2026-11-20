@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { sendRudyOrder, type RudyMission, type RudyOrder } from '../../lib/rudy-feed';
+import { approveRudyOrder, sendRudyOrder, type RudyMission, type RudyOrder } from '../../lib/rudy-feed';
 import { departmentLabel } from './floor-layout';
 import { askRudy, askSuggestions, type RudyAnswer } from './ask-rudy';
 import { statusColor } from './world-layout';
@@ -7,7 +7,7 @@ import { statusColor } from './world-layout';
 // The Ask RUDY widget (D-031): a small bot in the corner of the Command view. Answers come from the
 // live mission feed; every mission it names is a button that opens that mission.
 
-type Turn = { q: string; a: RudyAnswer; order?: RudyOrder; working?: boolean; error?: string };
+type Turn = { q: string; a: RudyAnswer; order?: RudyOrder; working?: boolean; error?: string; started?: number; approving?: boolean };
 
 /** An order (not a question about missions) goes to RUDY's teams: no mission matched and it reads like a task. */
 const ORDER_VERBS = /^(please\s+)?(make|build|create|add|research|find|fix|review|send|expand|design|improve|update|change|remove|get|set|write|plan|prepare|draft|organize|organise|clean|test|ship|start|run|look into|figure out|give|put|move|turn)\b/i;
@@ -55,6 +55,12 @@ export function RudyAskWidget({ missions, onOpen, onOpenChange }: { missions: Ru
       .then((o) => setTurns((t) => t.map((x) => (x.q === q.trim() && x.working ? { ...x, working: false, order: o } : x))))
       .catch((e: Error) => setTurns((t) => t.map((x) => (x.q === q.trim() && x.working ? { ...x, working: false, error: e.message } : x))));
   }
+  function approve(id: string) {
+    setTurns((t) => t.map((x) => (x.order?.id === id ? { ...x, approving: true } : x)));
+    approveRudyOrder(id)
+      .then((r) => setTurns((t) => t.map((x) => (x.order?.id === id ? { ...x, approving: false, started: r.missions.length } : x))))
+      .catch((e: Error) => setTurns((t) => t.map((x) => (x.order?.id === id ? { ...x, approving: false, error: e.message } : x))));
+  }
   function submit(event: FormEvent) {
     event.preventDefault();
     ask(text);
@@ -87,6 +93,13 @@ export function RudyAskWidget({ missions, onOpen, onOpenChange }: { missions: Ru
                 : turn.order ? `Got it. ${turn.order.lead_rank ?? 'Lead'} ${turn.order.lead_name ?? turn.order.lead} owns this (${turn.order.id}). I split it into ${turn.order.aspects.length} parts: ${turn.order.aspects.map((x) => `${x.title} → ${x.owner}`).join('; ')}. Research starts with your TikTok saves, then peer review; nothing ships until it passes the review gate.`
                 : turn.a.answer}
             </p></div>
+            {turn.order && turn.order.gate === 'pending' && turn.started === undefined && (
+              <button type="button" disabled={turn.approving} onClick={() => approve(turn.order!.id)}
+                className="ml-8 rounded-full bg-[#34c759] px-4 py-1.5 text-sm font-semibold text-white hover:bg-[#2fb350] disabled:opacity-60">
+                {turn.approving ? 'Starting…' : 'Approve plan'}
+              </button>)}
+            {turn.started !== undefined && <div className="flex items-end gap-2"><BotIcon size={26} /><p className="mr-6 rounded-2xl rounded-bl-sm bg-white/90 px-3 py-2 text-[#0b1726]">
+              Approved. {turn.started} missions started — watch the soldiers head out on the map. Results land in Obsidian under Agents/Pipeline/{turn.order?.id}.</p></div>}
             {turn.a.matches.length > 0 && !turn.order && !turn.working && !turn.error && <ul className="space-y-1">
               {turn.a.matches.map((m) => (
                 <li key={m.id}>

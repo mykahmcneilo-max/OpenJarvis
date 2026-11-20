@@ -80,6 +80,19 @@ export async function sendRudyOrder(text: string, fetcher: typeof fetch = fetch)
   return response.json();
 }
 
+/** The user approves a RUDY plan at its review gate; its parts start as real missions. */
+export async function approveRudyOrder(id: string, fetcher: typeof fetch = fetch): Promise<{ missions: string[] }> {
+  const session = await fetcher(`${apiRoot}/command/operator-token`, { ...requestOptions, signal: AbortSignal.timeout(8000) });
+  if (!session.ok) throw new Error(`Could not get the RUDY operator token (HTTP ${session.status}).`);
+  const { token } = await session.json();
+  const response = await fetcher(`${apiRoot}/rudy/request/${encodeURIComponent(id)}/approve`, {
+    ...requestOptions, signal: AbortSignal.timeout(15000), method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-RUDY-Token': token }, body: '{}',
+  });
+  if (!response.ok) throw new Error(`RUDY could not start the plan (HTTP ${response.status}).`);
+  return response.json();
+}
+
 export function useRudyFeed<T>(endpoint: Endpoint | null, interval: number | null = 10000): RudyFeed<T> {
   const [snapshot, setSnapshot] = useState<{ endpoint: Endpoint; feed: RudyFeed<T> }>();
   useEffect(() => {

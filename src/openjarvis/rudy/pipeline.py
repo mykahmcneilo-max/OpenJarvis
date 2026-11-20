@@ -590,3 +590,41 @@ def approve_gate(m: dict, by: str, approve: bool = True, note: str = "", seats: 
     if m["id"] and (pipeline_dir() / f"{m['id']}.json").exists():
         _save(m)
     return m
+
+
+EXEC_PLAYBOOK = "local.task"
+
+
+def execution_specs(m: dict, seats: list[dict] | None = None) -> list[dict]:
+    """After the gate is approved, each aspect becomes a real `local.task` mission.
+
+    The local model drafts the aspect's result note into the vault (Agents/Pipeline/<RM id>/), reading
+    the saved plan (research evidence, leads, peer review) as its source. Outbound plans never execute.
+    """
+    if m["review_gate"]["status"] != "approved":
+        raise PermissionError("plan is not approved")
+    if m.get("outbound"):
+        raise PermissionError("outbound plans stay drafts; the user sends them")
+    plan_file = pipeline_dir() / f"{m['id']}.json"
+    who = rank.by_id(seats)
+    specs = []
+    for a in m["aspects"]:
+        seat = who.get(a["owner"], {})
+        title = re.sub(r"[^A-Za-z0-9 -]+", "", a["title"]).strip()[:60] or a["id"]
+        specs.append({
+            "playbook": EXEC_PLAYBOOK,
+            "idem": f"{m['id']}:{a['id']}",
+            "department": seat.get("department", ""),
+            "worker": a["owner"],
+            "input": {
+                "title": f"{m['id']} {a['id']}: {a['title']}",
+                "instructions": (
+                    f"Request: {m['request']}" + chr(10) + f"Your part ({a['owner']}): {a['title']}. {a.get('deliverable', '')}" + chr(10) +
+                    "Use the research evidence and leads in the source (TikTok saves first, then web and the tool catalog). "
+                    "Write a short, concrete result note: findings, what to integrate and how, open risks, next action."
+                ),
+                "read_paths": [str(plan_file)],
+                "out_path": f"Agents/Pipeline/{m['id']}/{a['id']} {title}.md",
+            },
+        })
+    return specs

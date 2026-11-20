@@ -41,7 +41,7 @@ ORIGINS = {f"http://{h}" for h in HOSTS}
 COMMAND_ORIGINS = {"http://tauri.localhost", "tauri://localhost", "http://localhost:5173"}
 COMMAND_READS = {"/api/missions", "/api/report", "/api/org", "/api/studio", "/api/intelligence"}
 COMMAND_INSPECTION = re.compile(r"/api/(?:missions|diagnose)/[0-9a-f]{12}")
-COMMAND_MUTATION = re.compile(r"/api/missions/[0-9a-f]{12}/(?:cancel|retry)|/api/rudy/request")  # + RUDY orders from the desktop chat
+COMMAND_MUTATION = re.compile(r"/api/missions/[0-9a-f]{12}/(?:cancel|retry)|/api/rudy/request(?:/RM-[0-9]{8}-[0-9]{3}/approve)?")  # + RUDY orders from the desktop chat
 COMMAND_TOKEN_PATH = "/api/command/operator-token"
 COMMAND_EVIDENCE_FIELDS = ("step", "evidence", "reason", "route", "model", "next")
 TOKEN = secrets.token_urlsafe(24)
@@ -340,6 +340,30 @@ def rudy_request(body: dict) -> dict:
     return {"id": m["id"], "kind": m["kind"], "lead": m["lead"], "lead_rank": lead.get("rank"), "lead_name": lead.get("name"),
             "aspects": [{"id": a["id"], "title": a["title"], "owner": a["owner"]} for a in m["aspects"]],
             "teams": m["teams"], "gate": m["review_gate"]["status"]}
+
+
+@app.post("/api/rudy/request/{rid}/approve")
+def rudy_request_approve(rid: str) -> dict:
+    """The user approves a RUDY plan at its review gate; each aspect then runs as a real local.task mission."""
+    if not re.fullmatch(r"RM-[0-9]{8}-[0-9]{3}", rid):
+        raise HTTPException(400, "bad plan id")
+    try:
+        m = pipeline.load(rid)
+    except FileNotFoundError:
+        raise HTTPException(404, "no such plan") from None
+    try:
+        if m["review_gate"]["status"] == "pending":
+            m = pipeline.approve_gate(m, "user")
+        specs = pipeline.execution_specs(m)
+    except (PermissionError, ValueError) as e:
+        raise HTTPException(400, str(e)) from None
+    st = _store()
+    ids = []
+    for spec in specs:
+        mid = st.create(spec["playbook"], spec["input"], idem_key=spec["idem"], department=spec["department"], worker=spec["worker"])
+        _enqueue(mid)
+        ids.append(mid)
+    return {"id": rid, "status": "executing", "missions": ids}
 
 
 @app.get("/api/missions/{mid}/fallbacks")
