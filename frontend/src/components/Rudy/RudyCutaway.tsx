@@ -9,6 +9,7 @@ import {
   AgentBody, animateAgent, Controls, CYAN, GOLD, Label, Mat, SkyFx, useAgentRig, type Focus, type Hover, type Sky,
 } from './rudy-3d-kit';
 import { RudyGlbAgent, type AgentClip } from './RudyGlbAgent';
+import { RudyProp } from './RudyProp';
 import { statusColor } from './world-layout';
 
 const clipFor: Record<CutawayUnit['pose'], AgentClip> = {
@@ -47,10 +48,16 @@ function Props({ room, width }: { room: Room; width: number }) {
         <group key={d} position={[x, 0, back + 0.55]}>
           <mesh position={[0, 0.42, 0]}><boxGeometry args={[0.95, 0.08, 0.5]} /><Mat color="#2b3a52" metal={0.4} /></mesh>
           <mesh position={[0, 0.2, 0]}><boxGeometry args={[0.08, 0.4, 0.08]} /><Mat color="#1b2433" /></mesh>
-          <mesh position={[0, 0.82, -0.18]}><boxGeometry args={[0.62, 0.36, 0.04]} /><Mat color="#0d2236" emissive={CYAN} intensity={room.open ? 0.9 : 0.15} /></mesh>
+          <Suspense fallback={<mesh position={[0, 0.82, -0.18]}><boxGeometry args={[0.62, 0.36, 0.04]} /><Mat color="#0d2236" emissive={CYAN} intensity={room.open ? 0.9 : 0.15} /></mesh>}>
+            <RudyProp kind="screen" position={[0.31, 0.46, -0.2]} scale={1.6} glow={room.open ? CYAN : undefined} />
+          </Suspense>
         </group>
       );
     })}
+    {room.kind !== 'command' && <Suspense fallback={null}>
+      <RudyProp kind="crate" position={[-width / 2 + 0.45, 0, ROOM_DEPTH / 2 - 0.55]} rotation={0.3} scale={3.8} />
+      <RudyProp kind="pickupCrate" position={[-width / 2 + 1.05, 0.24, ROOM_DEPTH / 2 - 0.5]} rotation={-0.2} scale={0.55} />
+    </Suspense>}
     {room.kind === 'command' && <>
       <mesh position={[0, 2.1, back + 0.07]}><planeGeometry args={[width * 0.55, 1.3]} /><Mat color="#0c2a44" emissive={CYAN} intensity={0.7} /></mesh>
       <mesh position={[0, 2.1, back + 0.08]}><ringGeometry args={[0.35, 0.42, 6]} /><meshBasicMaterial color={GOLD} /></mesh>

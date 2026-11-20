@@ -1,4 +1,5 @@
 import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { Canvas, useFrame, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { RudyMission } from '../../lib/rudy-feed';
@@ -263,6 +264,7 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
   const [perf, setPerf] = useState<PerfSample | null>(null);
   const [forces, setForces] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
+  const [full, setFull] = useState(false);
   const [visible, setVisible] = useState(() => document.visibilityState !== 'hidden');
   const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const supported = useMemo(hasWebGL, []);
@@ -293,6 +295,7 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === 'Escape' && full) { event.preventDefault(); setFull(false); return; }
     if (!missions.length || (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft')) return;
     event.preventDefault();
     const i = missions.findIndex((m) => m.id === selectedId);
@@ -302,8 +305,8 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
 
   if (!supported) return null;
   const cutCam = cutawayCamera(missions, now);
-  return (
-    <div className="relative h-[34rem] w-full overflow-hidden rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-[#38e1ff]"
+  const view = (
+    <div className={`${full ? 'fixed inset-0 z-[9999] h-screen' : 'relative h-[34rem] rounded-lg'} w-full overflow-hidden bg-[#050b14] outline-none focus-visible:ring-2 focus-visible:ring-[#38e1ff]`}
       tabIndex={0} role="application" onKeyDown={onKeyDown}
       aria-label={`RUDY Command, ${mode === 'cutaway' ? 'cutaway spire' : 'field map'} 3D view. Use the left and right arrow keys to step through workers; the worker list button shows every worker as text.`}>
       <Canvas key={mode} shadows={mode === 'field'} dpr={[1, 2]} frameloop={visible ? 'always' : 'never'}
@@ -340,9 +343,12 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
         ))}
         <button type="button" aria-pressed={forces} onClick={() => setForces((v) => !v)}
           className={`${toggle} ${forces ? 'bg-[#ffc94d] text-[#06121f]' : 'text-[#ffc94d] hover:bg-[#12304d]'}`}>FORCES</button>
+        <button type="button" aria-pressed={full} onClick={() => setFull((v) => !v)} aria-label={full ? 'Exit full window (Esc)' : 'Open full window'}
+          className={`${toggle} ${full ? 'bg-[#38e1ff] text-[#06121f]' : 'text-[#7fd8ff] hover:bg-[#12304d]'}`}>{full ? 'EXIT' : 'EXPAND'}</button>
       </div>
     </div>
   );
+  return full ? createPortal(view, document.body) : view;
 }
 
 export default RudyWorld3D;
