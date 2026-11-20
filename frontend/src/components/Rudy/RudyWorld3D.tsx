@@ -444,10 +444,10 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
       <RudyAskWidget missions={missions} onOpen={onSelect} onOpenChange={setAskOpen} />
       {!askOpen && <RudyMinimap mode={mode} missions={missions} now={now} onFocus={fly} />}
       {forces && <RudyForces onClose={() => setForces(false)} />}
-      {perf && <div aria-label="Performance" className="pointer-events-none absolute right-3 top-3 rounded-md border border-[#38e1ff]/30 bg-[#06101c]/70 px-2 py-0.5 font-mono text-[10px] text-[#7fd8ff]">
+      {perf && <div aria-label="Performance" className="pointer-events-none absolute right-3 top-3 rounded-full border border-white/30 bg-[#0b1726]/40 px-3 py-0.5 text-[11px] text-white shadow-lg backdrop-blur-xl">
         {Math.round(perf.fps)} fps · {perf.ms.toFixed(1)} ms · {perf.calls} draws · {sky.phase} · {sky.weather}
       </div>}
-      <div className="pointer-events-none absolute left-3 top-3 rounded-md border border-[#38e1ff]/40 bg-[#081426]/70 px-2 py-1 font-mono text-[11px] tracking-widest text-[#7fd8ff] backdrop-blur">
+      <div className="pointer-events-none absolute left-3 top-3 rounded-full border border-white/35 bg-[#0b1726]/40 px-4 py-1.5 text-sm font-semibold text-white shadow-lg backdrop-blur-xl">
         {mode === 'cutaway' ? 'COMMAND SPIRE' : 'BATTLE MAP'} · {shown.length} of {missions.length} missions shown · {shown.filter((m) => m.status === 'blocked').length} incidents in view
       </div>
       {detail && <aside aria-label="Selected bot" className="rudy-reveal pointer-events-auto absolute bottom-4 left-3 top-24 z-10 w-[24rem] max-w-[calc(100%-1.5rem)] overflow-y-auto rounded-3xl shadow-2xl">

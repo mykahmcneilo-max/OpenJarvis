@@ -81,9 +81,9 @@ export function RudyAlertCard({ missions, selectedId, onOpen, reduced }: {
     return (
       <button type="button" onClick={() => setExpanded(true)} aria-expanded={false}
         aria-label={`${blocked.length} incidents. Newest: ${m.playbook}. Show incident details`}
-        className="pointer-events-auto absolute left-3 top-11 flex max-w-[22rem] items-center gap-2 rounded-full border border-[#ff4d5e]/70 bg-[#1a0a12]/80 px-3 py-1 font-mono text-[11px] text-[#ffe3e6] backdrop-blur hover:bg-[#3a1520]">
+        className="pointer-events-auto absolute left-3 top-14 flex max-w-[24rem] items-center gap-2 rounded-full border border-[#ff4d5e]/80 bg-[#3a0d14]/45 px-4 py-1.5 text-sm text-white shadow-lg backdrop-blur-xl hover:bg-[#3a0d14]/65">
         <span className="size-2 shrink-0 rounded-full bg-[#ff4d5e]" aria-hidden="true" />
-        <span className="tracking-widest text-[#ff8a95]">{blocked.length} INCIDENTS</span>
+        <span className="font-semibold text-[#ffd0d5]">{blocked.length} incidents</span>
         <span className="truncate">{m.playbook}</span>
         <span aria-hidden="true">▾</span>
       </button>
