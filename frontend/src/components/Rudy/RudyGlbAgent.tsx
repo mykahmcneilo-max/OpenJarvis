@@ -40,6 +40,13 @@ export function RudyGlbAgent({ clip, tint, scale = 0.5, officer = false }: { cli
       const m = (mesh.material as THREE.MeshStandardMaterial).clone();
       if (officer && /main/i.test(m.name) && m.color) {
         m.color = m.color.clone().lerp(new THREE.Color('#d4a843'), 0.6);
+      } else if (!officer && /^swat_black$/i.test(m.name) && m.color) {
+        // field uniform: olive drab instead of near-black so figures read under coloured room light
+        m.color = new THREE.Color('#4a5a3c');
+        m.roughness = 0.85;
+      } else if (!officer && /^swat$/i.test(m.name) && m.color) {
+        m.color = new THREE.Color('#7d8a63').lerp(new THREE.Color(tint), 0.3);
+        m.roughness = 0.8;
       } else if (/main|cloth|body|suit/i.test(m.name) && m.color) {
         m.color = m.color.clone().lerp(new THREE.Color(tint), 0.35);
       }
