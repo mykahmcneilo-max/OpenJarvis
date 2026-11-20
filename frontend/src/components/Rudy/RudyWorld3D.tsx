@@ -9,6 +9,8 @@ import { RudyAlertCard } from './RudyAlertCard';
 import { RudyAskWidget } from './RudyAskWidget';
 import { RudyForces } from './RudyForces';
 import { RudyHexTerrain } from './RudyHexTerrain';
+import { RudyBaseDressing } from './RudyBaseDressing';
+import { RudyMarch } from './RudyMarch';
 import { KayBuilding, KayTrooper, teamColor, teamFor } from './RudyKayKit';
 import { RudyMinimap } from './RudyMinimap';
 import {
@@ -228,6 +230,10 @@ function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, se
       <Suspense fallback={<mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow><circleGeometry args={[30, 6]} /><meshStandardMaterial color="#6f9a4c" /></mesh>}>
         <RudyHexTerrain structures={world.structures} />
       </Suspense>
+      <Suspense fallback={null}>
+        <RudyBaseDressing structures={world.structures} />
+      </Suspense>
+      <RudyMarch structures={world.structures} reduced={reduced} />
       {world.structures.map((s) => (
         <StructureView key={s.id} s={s} hovered={hover?.kind === 'structure' && hover.id === s.id}
           onHover={setHover} onPick={() => onStationSelect(s.id)} onFly={() => onFocus([s.pos[0], 0, s.pos[1]])} />
