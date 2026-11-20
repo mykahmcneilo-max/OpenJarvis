@@ -2,7 +2,10 @@ import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type K
 import { createPortal } from 'react-dom';
 import { Canvas, useFrame, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
-import type { RudyMission } from '../../lib/rudy-feed';
+import { useRudyFeed, type RudyMission } from '../../lib/rudy-feed';
+import { layoutEmbassies } from './embassy-layout';
+import { buildForces, type Force, type ForceTeam } from './forces';
+import { RudyEmbassies } from './RudyEmbassies';
 import { FLOOR_ASSIGNMENT_LIMIT } from './floor-layout';
 import { CutawayScene, cutawayCamera } from './RudyCutaway';
 import { RudyAlertCard } from './RudyAlertCard';
@@ -202,8 +205,8 @@ function Roads({ structures }: { structures: Structure[] }) {
   })}</>;
 }
 
-function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, setHover, reduced, focus, onFocus, sky }: {
-  missions: RudyMission[]; selectedId: string | null; onSelect: (id: string) => void;
+function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, setHover, reduced, focus, onFocus, sky, forces }: {
+  missions: RudyMission[]; selectedId: string | null; onSelect: (id: string) => void; forces: Force[];
   onStationSelect: (id: string) => void; hover: Hover; setHover: (h: Hover) => void; reduced: boolean;
   focus: Focus; onFocus: (at: [number, number, number]) => void; sky: Sky;
 }) {
@@ -223,6 +226,11 @@ function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, se
       return p ? { ...i, pos: [p[0] - 0.9, p[1] - 0.9] as [number, number] } : i;
     }) };
   }, [missions]);
+  // Allied embassies (every model/tool) on the island edge; terrain stays clear under them.
+  const allies = useMemo(() => layoutEmbassies(forces, missions, world.structures), [forces, missions, world.structures]);
+  const terrainClear = useMemo(() => [...world.structures,
+    ...allies.embassies.map((e) => ({ id: `ally-${e.id}`, label: e.label, kind: 'camp' as const, pos: e.pos, officer: '', active: 0 }))],
+  [world.structures, allies.embassies]);
   return (
     <>
       <color attach="background" args={['#86bfe0']} />
@@ -232,12 +240,13 @@ function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, se
       <directionalLight position={[-20, 32, 14]} intensity={1.2 + sky.light * 1.2} color="#fff6e8" castShadow shadow-mapSize={[2048, 2048]}
         shadow-bias={-0.0004} shadow-camera-left={-34} shadow-camera-right={34} shadow-camera-top={34} shadow-camera-bottom={-34} />
       <Suspense fallback={<mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow><circleGeometry args={[30, 6]} /><meshStandardMaterial color="#6f9a4c" /></mesh>}>
-        <RudyHexTerrain structures={world.structures} />
+        <RudyHexTerrain structures={terrainClear} />
       </Suspense>
       <Suspense fallback={null}>
         <RudyBaseDressing structures={world.structures} />
       </Suspense>
       <RudyMarch structures={world.structures} reduced={reduced} />
+      <RudyEmbassies embassies={allies.embassies} lines={allies.lines} reduced={reduced} onHover={() => undefined} />
       <RudyPost />
       {world.structures.map((s) => (
         <StructureView key={s.id} s={s} hovered={hover?.kind === 'structure' && hover.id === s.id}
@@ -290,6 +299,8 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
   const [perf, setPerf] = useState<PerfSample | null>(null);
   const [forces, setForces] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
+  const report = useRudyFeed<{ teams: ForceTeam[] }>('report', 15000);
+  const allied = useMemo(() => buildForces(report.data?.teams ?? []), [report.data]);
   // Keyboard focus shows the same glass inspector as hover (prompt v3: hover or keyboard focus).
   const [keyInspect, setKeyInspect] = useState(false);
   const [full, setFull] = useState(false);
@@ -350,7 +361,7 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
           ? <CutawayScene missions={missions} selectedId={selectedId} onSelect={onSelect} onStationSelect={onStationSelect}
               hover={hover} setHover={setHover} reduced={reduced} now={now} focus={focus} onFocus={fly} sky={sky} />
           : <FieldScene missions={missions} selectedId={selectedId} onSelect={onSelect} onStationSelect={onStationSelect}
-              hover={hover} setHover={setHover} reduced={reduced} focus={focus} onFocus={fly} sky={sky} />}
+              hover={hover} setHover={setHover} reduced={reduced} focus={focus} onFocus={fly} sky={sky} forces={allied} />}
         <PerfProbe onSample={setPerf} />
       </Canvas>
       <Inspector hover={hover} selected={hover || keyInspect ? selected : undefined} missions={missions} />
