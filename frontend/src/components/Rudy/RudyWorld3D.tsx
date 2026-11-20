@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import type { RudyMission } from '../../lib/rudy-feed';
 import { FLOOR_ASSIGNMENT_LIMIT } from './floor-layout';
 import { CutawayScene, cutawayCamera } from './RudyCutaway';
+import { RudyAlertCard } from './RudyAlertCard';
+import { RudyAskWidget } from './RudyAskWidget';
 import {
   AgentBody, animateAgent, Controls, CYAN, GOLD, hasWebGL, Inspector, Label, Mat, NAVY, useAgentRig, type Hover,
 } from './rudy-3d-kit';
@@ -297,6 +299,8 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
               hover={hover} setHover={setHover} reduced={reduced} />}
       </Canvas>
       <Inspector hover={hover} selected={selected} missions={missions} />
+      <RudyAlertCard missions={missions} selectedId={selectedId} onOpen={onSelect} reduced={reduced} />
+      <RudyAskWidget missions={missions} onOpen={onSelect} />
       <div className="pointer-events-none absolute left-3 top-3 rounded-md border border-[#38e1ff]/40 bg-[#081426]/70 px-2 py-1 font-mono text-[11px] tracking-widest text-[#7fd8ff] backdrop-blur">
         {mode === 'cutaway' ? 'COMMAND SPIRE' : 'FIELD HQ'} · {shown.length} of {missions.length} missions shown · {shown.filter((m) => m.status === 'blocked').length} incidents
       </div>
