@@ -71,12 +71,17 @@ export function Label({ text, sub, position, scale = [4, 1] }: {
   );
 }
 
-/** Pan/zoom camera; rotation only where the view allows it (the Cutaway is a flat cross-section). */
-export function Controls({ rotate = true, target = [0, 0, 0], minDistance = 10, maxDistance = 75 }: {
+export type Focus = { at: [number, number, number]; n: number } | null;
+
+/** Pan/zoom camera; rotation only where the view allows it (the Cutaway is a flat cross-section).
+ *  `focus` flies the camera to a spot (minimap click or double-click); any drag cancels the flight. */
+export function Controls({ rotate = true, target = [0, 0, 0], minDistance = 10, maxDistance = 75, focus = null, focusDistance = 16, reduced = false }: {
   rotate?: boolean; target?: [number, number, number]; minDistance?: number; maxDistance?: number;
+  focus?: Focus; focusDistance?: number; reduced?: boolean;
 }) {
   const { camera, gl } = useThree();
   const [tx, ty, tz] = target;
+  const goal = useRef<{ t: THREE.Vector3; c: THREE.Vector3 } | null>(null);
   const controls = useMemo(() => {
     const c = new OrbitControls(camera, gl.domElement);
     c.enableDamping = true;
@@ -92,10 +97,119 @@ export function Controls({ rotate = true, target = [0, 0, 0], minDistance = 10, 
     c.minDistance = minDistance;
     c.maxDistance = maxDistance;
     c.target.set(tx, ty, tz);
+    c.addEventListener('start', () => { goal.current = null; });
     return c;
   }, [camera, gl, rotate, tx, ty, tz, minDistance, maxDistance]);
   useEffect(() => () => controls.dispose(), [controls]);
-  useFrame(() => controls.update());
+  const n = focus?.n;
+  useEffect(() => {
+    if (!focus) return;
+    const t = new THREE.Vector3(...focus.at);
+    const dir = camera.position.clone().sub(controls.target).normalize();
+    const c = t.clone().add(dir.multiplyScalar(focusDistance));
+    if (reduced) {
+      controls.target.copy(t);
+      camera.position.copy(c);
+      goal.current = null;
+    } else goal.current = { t, c };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [n]);
+  useFrame(() => {
+    const g = goal.current;
+    if (g) {
+      controls.target.lerp(g.t, 0.1);
+      camera.position.lerp(g.c, 0.1);
+      if (camera.position.distanceTo(g.c) < 0.05) goal.current = null;
+    }
+    controls.update();
+  });
+  return null;
+}
+
+// ── sky: day/night from local time, weather from mission health ─────────────────────────────
+export type Weather = 'calm' | 'rain' | 'storm';
+export type Sky = { phase: 'day' | 'dusk' | 'night'; weather: Weather; bg: string; light: number };
+
+export function skyFor(hour: number, blocked: number, open: number): Sky {
+  const phase = hour >= 7 && hour < 18 ? 'day' : (hour >= 18 && hour < 20) || (hour >= 5 && hour < 7) ? 'dusk' : 'night';
+  const share = blocked / Math.max(1, open);
+  const weather: Weather = blocked >= 5 && share >= 0.25 ? 'storm' : blocked > 0 ? 'rain' : 'calm';
+  const bg = weather === 'storm' ? '#0a1119' : phase === 'day' ? '#14324f' : phase === 'dusk' ? '#24193a' : '#070f1d';
+  return { phase, weather, bg, light: phase === 'day' ? 0.85 : phase === 'dusk' ? 0.55 : 0.32 };
+}
+
+export function SkyFx({ sky, box, reduced }: { sky: Sky; box: { x: number; y0: number; y1: number; z0: number; z1: number }; reduced: boolean }) {
+  const count = sky.weather === 'storm' ? 900 : sky.weather === 'rain' ? 350 : 0;
+  const drops = useMemo(() => {
+    const a = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      const r = (k: number) => ((Math.sin(i * 12.9898 + k * 78.233) * 43758.5453) % 1 + 1) % 1;
+      a[i * 3] = (r(1) - 0.5) * box.x * 2;
+      a[i * 3 + 1] = box.y0 + r(2) * (box.y1 - box.y0);
+      a[i * 3 + 2] = box.z0 + r(3) * (box.z1 - box.z0);
+    }
+    return a;
+  }, [count, box.x, box.y0, box.y1, box.z0, box.z1]);
+  const stars = useMemo(() => {
+    const a = new Float32Array(160 * 3);
+    for (let i = 0; i < 160; i++) {
+      const r = (k: number) => ((Math.sin(i * 45.164 + k * 94.673) * 23421.631) % 1 + 1) % 1;
+      a[i * 3] = (r(1) - 0.5) * box.x * 3;
+      a[i * 3 + 1] = box.y1 * 0.4 + r(2) * box.y1 * 1.2;
+      a[i * 3 + 2] = box.z0 - 20;
+    }
+    return a;
+  }, [box.x, box.y1, box.z0]);
+  const rain = useRef<THREE.BufferAttribute>(null);
+  const flash = useRef<THREE.AmbientLight>(null);
+  useFrame(({ clock }, dt) => {
+    if (reduced) return;
+    const attr = rain.current;
+    if (attr) {
+      const arr = attr.array as Float32Array;
+      for (let i = 0; i < count; i++) {
+        arr[i * 3 + 1] -= dt * (sky.weather === 'storm' ? 26 : 18);
+        if (arr[i * 3 + 1] < box.y0) arr[i * 3 + 1] = box.y1;
+      }
+      attr.needsUpdate = true;
+    }
+    if (flash.current) {
+      const t = clock.elapsedTime % 9;
+      flash.current.intensity = sky.weather === 'storm' && (t < 0.08 || (t > 0.18 && t < 0.24)) ? 2.4 : 0;
+    }
+  });
+  return (
+    <group>
+      {sky.phase !== 'day' && sky.weather !== 'storm' && <points>
+        <bufferGeometry><bufferAttribute attach="attributes-position" args={[stars, 3]} /></bufferGeometry>
+        <pointsMaterial color="#cfe8ff" size={0.12} sizeAttenuation transparent opacity={0.8} />
+      </points>}
+      {count > 0 && <points>
+        <bufferGeometry><bufferAttribute ref={rain} attach="attributes-position" args={[drops, 3]} /></bufferGeometry>
+        <pointsMaterial color="#8fc8ff" size={0.07} sizeAttenuation transparent opacity={0.55} />
+      </points>}
+      <ambientLight ref={flash} color="#cfe6ff" intensity={0} />
+    </group>
+  );
+}
+
+// ── performance probe (WR4): fps, frame time and draw calls, sampled twice a second ─────────
+export type PerfSample = { fps: number; ms: number; calls: number };
+
+export function PerfProbe({ onSample }: { onSample: (s: PerfSample) => void }) {
+  const acc = useRef({ frames: 0, time: 0 });
+  useFrame(({ gl }, dt) => {
+    const a = acc.current;
+    a.frames += 1;
+    a.time += dt;
+    if (a.time >= 0.5) {
+      const sample = { fps: a.frames / a.time, ms: (1000 * a.time) / a.frames, calls: gl.info.render.calls };
+      (window as unknown as { __rudyPerf?: PerfSample }).__rudyPerf = sample;
+      onSample(sample);
+      a.frames = 0;
+      a.time = 0;
+    }
+  });
   return null;
 }
 

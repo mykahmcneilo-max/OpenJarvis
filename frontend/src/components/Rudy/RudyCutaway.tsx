@@ -5,7 +5,9 @@ import type { RudyMission } from '../../lib/rudy-feed';
 import {
   BAY_W, buildCutaway, FLOOR_H, liftPath, ROOM_DEPTH, SHAFT_W, type CutawayUnit, type Room,
 } from './cutaway-layout';
-import { AgentBody, animateAgent, Controls, CYAN, GOLD, Label, Mat, useAgentRig, type Hover } from './rudy-3d-kit';
+import {
+  AgentBody, animateAgent, Controls, CYAN, GOLD, Label, Mat, SkyFx, useAgentRig, type Focus, type Hover, type Sky,
+} from './rudy-3d-kit';
 import { statusColor } from './world-layout';
 
 // The RUDY command spire in cross-section (D-033). Rooms are departments; agents walk, ride the lift
@@ -63,8 +65,8 @@ function Props({ room, width }: { room: Room; width: number }) {
   </>;
 }
 
-function RoomView({ room, hovered, onHover, onPick, reduced }: {
-  room: Room; hovered: boolean; onHover: (h: Hover) => void; onPick: () => void; reduced: boolean;
+function RoomView({ room, hovered, onHover, onPick, onFly, reduced }: {
+  room: Room; hovered: boolean; onHover: (h: Hover) => void; onPick: () => void; onFly: () => void; reduced: boolean;
 }) {
   const width = room.x1 - room.x0;
   const cx = (room.x0 + room.x1) / 2;
@@ -86,7 +88,8 @@ function RoomView({ room, hovered, onHover, onPick, reduced }: {
     <group position={[cx, room.y, 0]}
       onPointerOver={(e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); onHover({ kind: 'structure', id: room.id }); }}
       onPointerOut={() => onHover(null)}
-      onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onPick(); }}>
+      onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onPick(); }}
+      onDoubleClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onFly(); }}>
       <mesh position={[0, -0.12, 0]} receiveShadow><boxGeometry args={[width, 0.24, ROOM_DEPTH]} /><Mat color="#1a2a40" /></mesh>
       <mesh position={[0, FLOOR_H / 2 - 0.12, -ROOM_DEPTH / 2]}><boxGeometry args={[width, FLOOR_H - 0.24, 0.12]} />
         <Mat color={wallTint[room.kind]} emissive={hovered ? CYAN : wallTint[room.kind]} intensity={hovered ? 0.12 : lit ? 0.06 : 0} /></mesh>
@@ -233,9 +236,10 @@ function Strata({ floors, width }: { floors: number; width: number }) {
   );
 }
 
-export function CutawayScene({ missions, selectedId, onSelect, onStationSelect, hover, setHover, reduced, now }: {
+export function CutawayScene({ missions, selectedId, onSelect, onStationSelect, hover, setHover, reduced, now, focus, onFocus, sky }: {
   missions: RudyMission[]; selectedId: string | null; onSelect: (id: string) => void; onStationSelect: (id: string) => void;
   hover: Hover; setHover: (h: Hover) => void; reduced: boolean; now: number;
+  focus: Focus; onFocus: (at: [number, number, number]) => void; sky: Sky;
 }) {
   const world = useMemo(() => buildCutaway(missions, now), [missions, now]);
   const span = world.rooms.reduce((m, r) => Math.max(m, Math.abs(r.x0), Math.abs(r.x1)), BAY_W * 3);
@@ -243,22 +247,23 @@ export function CutawayScene({ missions, selectedId, onSelect, onStationSelect, 
   const midY = -(world.floors * FLOOR_H) / 2 + 2.5;
   return (
     <>
-      <color attach="background" args={['#070f1d']} />
-      <fog attach="fog" args={['#070f1d', 70, 140]} />
-      <hemisphereLight args={['#9fd4ff', '#0b1220', 0.35]} />
+      <color attach="background" args={[sky.bg]} />
+      <fog attach="fog" args={[sky.bg, 70, 140]} />
+      <hemisphereLight args={['#9fd4ff', '#0b1220', 0.2 + sky.light * 0.3]} />
+      <SkyFx sky={sky} reduced={reduced} box={{ x: width / 2, y0: 0.3, y1: 24, z0: -2, z1: 5 }} />
       <directionalLight position={[10, 20, 30]} intensity={0.5} />
       <Strata floors={world.floors} width={width} />
       <Surface width={width} />
       <Shaft floors={world.floors} reduced={reduced} />
       {world.rooms.map((room) => (
         <RoomView key={room.id} room={room} reduced={reduced} hovered={hover?.kind === 'structure' && hover.id === room.id}
-          onHover={setHover} onPick={() => onStationSelect(room.id)} />
+          onHover={setHover} onPick={() => onStationSelect(room.id)} onFly={() => onFocus([(room.x0 + room.x1) / 2, room.y + 1.6, 0])} />
       ))}
       {world.units.map((unit) => (
         <CutawayAgent key={unit.id} unit={unit} reduced={reduced} selected={unit.id === selectedId}
           onHover={setHover} onPick={() => onSelect(unit.id)} />
       ))}
-      <Controls rotate={false} target={[0, midY - 0.5, 0]} minDistance={10} maxDistance={110} />
+      <Controls rotate={false} target={[0, midY - 0.5, 0]} minDistance={10} maxDistance={110} focus={focus} focusDistance={14} reduced={reduced} />
     </>
   );
 }

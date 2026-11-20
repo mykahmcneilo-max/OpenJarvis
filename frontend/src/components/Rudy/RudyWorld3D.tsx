@@ -6,8 +6,10 @@ import { FLOOR_ASSIGNMENT_LIMIT } from './floor-layout';
 import { CutawayScene, cutawayCamera } from './RudyCutaway';
 import { RudyAlertCard } from './RudyAlertCard';
 import { RudyAskWidget } from './RudyAskWidget';
+import { RudyMinimap } from './RudyMinimap';
 import {
-  AgentBody, animateAgent, Controls, CYAN, GOLD, hasWebGL, Inspector, Label, Mat, NAVY, useAgentRig, type Hover,
+  AgentBody, animateAgent, Controls, CYAN, GOLD, hasWebGL, Inspector, Label, Mat, PerfProbe, SkyFx, skyFor, useAgentRig,
+  type Focus, type Hover, type PerfSample, type Sky,
 } from './rudy-3d-kit';
 import { buildWorld, statusColor, type Incident, type Structure, type Unit } from './world-layout';
 
@@ -76,15 +78,16 @@ function Building({ s }: { s: Structure }) {
   }
 }
 
-function StructureView({ s, hovered, onHover, onPick }: {
-  s: Structure; hovered: boolean; onHover: (h: Hover) => void; onPick: () => void;
+function StructureView({ s, hovered, onHover, onPick, onFly }: {
+  s: Structure; hovered: boolean; onHover: (h: Hover) => void; onPick: () => void; onFly: () => void;
 }) {
   const tall = s.kind === 'command' ? 11.4 : s.kind === 'tower' ? 6.2 : 3.6;
   return (
     <group position={[s.pos[0], 0, s.pos[1]]}
       onPointerOver={(e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); onHover({ kind: 'structure', id: s.id }); }}
       onPointerOut={() => onHover(null)}
-      onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onPick(); }}>
+      onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onPick(); }}
+      onDoubleClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onFly(); }}>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]} receiveShadow>
         <circleGeometry args={[s.kind === 'command' ? 5 : 3.6, 40]} />
         <meshStandardMaterial color={hovered ? '#14304d' : '#0b1829'} emissive={CYAN} emissiveIntensity={hovered ? 0.12 : 0.015} />
@@ -186,17 +189,19 @@ function Roads({ structures }: { structures: Structure[] }) {
   })}</>;
 }
 
-function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, setHover, reduced }: {
+function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, setHover, reduced, focus, onFocus, sky }: {
   missions: RudyMission[]; selectedId: string | null; onSelect: (id: string) => void;
   onStationSelect: (id: string) => void; hover: Hover; setHover: (h: Hover) => void; reduced: boolean;
+  focus: Focus; onFocus: (at: [number, number, number]) => void; sky: Sky;
 }) {
   const world = useMemo(() => buildWorld(missions), [missions]);
   return (
     <>
-      <color attach="background" args={[NAVY]} />
-      <fog attach="fog" args={[NAVY, 38, 80]} />
-      <hemisphereLight args={['#9fd4ff', '#0b1220', 0.55]} />
-      <directionalLight position={[18, 26, 10]} intensity={1.1} castShadow shadow-mapSize={[1024, 1024]}
+      <color attach="background" args={[sky.bg]} />
+      <fog attach="fog" args={[sky.bg, 38, 80]} />
+      <hemisphereLight args={['#9fd4ff', '#0b1220', 0.25 + sky.light * 0.4]} />
+      <SkyFx sky={sky} reduced={reduced} box={{ x: 32, y0: 0, y1: 26, z0: -32, z1: 32 }} />
+      <directionalLight position={[18, 26, 10]} intensity={0.4 + sky.light * 0.9} castShadow shadow-mapSize={[1024, 1024]}
         shadow-camera-left={-24} shadow-camera-right={24} shadow-camera-top={24} shadow-camera-bottom={-24} />
       <spotLight position={[0, 22, 0]} angle={0.32} penumbra={0.6} intensity={140} distance={40} color="#bfeaff" />
       <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[90, 90]} /><meshStandardMaterial color="#0c1a2c" /></mesh>
@@ -204,7 +209,7 @@ function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, se
       <Roads structures={world.structures} />
       {world.structures.map((s) => (
         <StructureView key={s.id} s={s} hovered={hover?.kind === 'structure' && hover.id === s.id}
-          onHover={setHover} onPick={() => onStationSelect(s.id)} />
+          onHover={setHover} onPick={() => onStationSelect(s.id)} onFly={() => onFocus([s.pos[0], 0, s.pos[1]])} />
       ))}
       {world.structures.map((s) => {
         const a = Math.atan2(-s.pos[1], -s.pos[0]) || -Math.PI / 2;
@@ -224,7 +229,7 @@ function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, se
       {world.incidents.map((inc) => (
         <IncidentView key={inc.id} inc={inc} reduced={reduced} onHover={setHover} onPick={() => onSelect(inc.missionId)} />
       ))}
-      <Controls />
+      <Controls focus={focus} focusDistance={18} reduced={reduced} />
     </>
   );
 }
@@ -248,6 +253,8 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
 }) {
   const [hover, setHover] = useState<Hover>(null);
   const [mode, setMode] = useState<Mode>(readMode);
+  const [focus, setFocus] = useState<Focus>(null);
+  const [perf, setPerf] = useState<PerfSample | null>(null);
   const [visible, setVisible] = useState(() => document.visibilityState !== 'hidden');
   const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const supported = useMemo(hasWebGL, []);
@@ -260,10 +267,16 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
   }, []);
   const selected = missions.find((m) => m.id === selectedId);
   const shown = missions.slice(0, FLOOR_ASSIGNMENT_LIMIT);
+  const sky = useMemo(() => {
+    const open = missions.slice(0, FLOOR_ASSIGNMENT_LIMIT).filter((m) => m.status !== 'done' && m.status !== 'cancelled');
+    return skyFor(new Date().getHours(), open.filter((m) => m.status === 'blocked').length, open.length);
+  }, [missions]);
+  const fly = (at: [number, number, number]) => setFocus((f) => ({ at, n: (f?.n ?? 0) + 1 }));
 
   function choose(next: Mode) {
     setMode(next);
     setHover(null);
+    setFocus(null);
     try {
       window.localStorage.setItem(MODE_KEY, next);
     } catch {
@@ -294,13 +307,18 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
         onPointerMissed={() => setHover(null)}>
         {mode === 'cutaway'
           ? <CutawayScene missions={missions} selectedId={selectedId} onSelect={onSelect} onStationSelect={onStationSelect}
-              hover={hover} setHover={setHover} reduced={reduced} now={now} />
+              hover={hover} setHover={setHover} reduced={reduced} now={now} focus={focus} onFocus={fly} sky={sky} />
           : <FieldScene missions={missions} selectedId={selectedId} onSelect={onSelect} onStationSelect={onStationSelect}
-              hover={hover} setHover={setHover} reduced={reduced} />}
+              hover={hover} setHover={setHover} reduced={reduced} focus={focus} onFocus={fly} sky={sky} />}
+        <PerfProbe onSample={setPerf} />
       </Canvas>
       <Inspector hover={hover} selected={selected} missions={missions} />
       <RudyAlertCard missions={missions} selectedId={selectedId} onOpen={onSelect} reduced={reduced} />
       <RudyAskWidget missions={missions} onOpen={onSelect} />
+      <RudyMinimap mode={mode} missions={missions} now={now} onFocus={fly} />
+      {perf && <div aria-label="Performance" className="pointer-events-none absolute bottom-[3.4rem] right-3 rounded-md border border-[#38e1ff]/30 bg-[#06101c]/70 px-2 py-0.5 font-mono text-[10px] text-[#7fd8ff]">
+        {Math.round(perf.fps)} fps · {perf.ms.toFixed(1)} ms · {perf.calls} draws · {sky.phase} · {sky.weather}
+      </div>}
       <div className="pointer-events-none absolute left-3 top-3 rounded-md border border-[#38e1ff]/40 bg-[#081426]/70 px-2 py-1 font-mono text-[11px] tracking-widest text-[#7fd8ff] backdrop-blur">
         {mode === 'cutaway' ? 'COMMAND SPIRE' : 'FIELD HQ'} · {shown.length} of {missions.length} missions shown · {shown.filter((m) => m.status === 'blocked').length} incidents
       </div>
