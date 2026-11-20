@@ -115,6 +115,11 @@ function RoomView({ room, hovered, onHover, onPick, onFly, reduced }: {
       <Props room={room} width={width} />
       <pointLight position={[0, FLOOR_H - 0.9, 0.6]} color={lampTint[room.kind]} intensity={lit ? 9 : 4} distance={width + 1.5} decay={1.6} />
       <pointLight position={[0, 1.4, ROOM_DEPTH / 2 + 1.2]} color="#e8f1ff" intensity={lit ? 5 : 2.5} distance={width + 3} decay={1.4} />
+      <Suspense fallback={null}>
+        <group position={[width / 2 - 0.9, 0, -ROOM_DEPTH / 2 + 1]} rotation={[0, -0.5, 0]}>
+          <RudyGlbAgent officer clip={room.open ? 'work' : 'idle'} tint={GOLD} scale={0.6} />
+        </group>
+      </Suspense>
       <Label text={room.label} sub={`${room.open} open · ${room.officer}`} position={[-width / 2 + 1.95, FLOOR_H - 0.9, ROOM_DEPTH / 2 - 0.1]} scale={[3.6, 0.9]} />
       {room.progress !== null && <group position={[width / 2 - barW / 2 - 0.4, FLOOR_H - 0.62, ROOM_DEPTH / 2 - 0.05]}>
         <mesh><boxGeometry args={[barW, 0.12, 0.04]} /><meshBasicMaterial color="#0f2238" /></mesh>

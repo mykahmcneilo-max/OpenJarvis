@@ -142,7 +142,7 @@ function UnitView({ unit, officer, selected, onHover, onPick, reduced }: {
       onPointerOut={() => onHover(null)}
       onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onPick(); }}>
       <Suspense fallback={<AgentBody rig={rig} color={color} officer={officer} selected={selected} />}>
-        <RudyGlbAgent clip={walking ? 'walk' : officer ? 'idle' : pose === 'work' ? 'work' : pose === 'alarm' ? 'alarm' : 'wait'} tint={color} scale={0.85} />
+        <RudyGlbAgent clip={walking ? 'walk' : officer ? 'idle' : pose === 'work' ? 'work' : pose === 'alarm' ? 'alarm' : 'wait'} tint={color} scale={0.85} officer={officer} />
       </Suspense>
     </group>
   );

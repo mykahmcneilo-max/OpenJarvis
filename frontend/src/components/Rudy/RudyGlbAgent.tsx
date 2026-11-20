@@ -9,8 +9,9 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 
 export type AgentClip = 'idle' | 'walk' | 'work' | 'wait' | 'done' | 'alarm';
 export const AGENT_MODEL_URL = '/rudy/models/swat.glb';
+export const OFFICER_MODEL_URL = '/rudy/models/character-soldier.glb';
 
-const clipNames: Record<AgentClip, string> = {
+const swatClips: Record<AgentClip, string> = {
   idle: 'CharacterArmature|Idle',
   walk: 'CharacterArmature|Walk',
   work: 'CharacterArmature|Interact',
@@ -19,8 +20,17 @@ const clipNames: Record<AgentClip, string> = {
   alarm: 'CharacterArmature|Interact',
 };
 
-export function RudyGlbAgent({ clip, tint, scale = 0.5 }: { clip: AgentClip; tint: string; scale?: number }) {
-  const gltf = useLoader(GLTFLoader, AGENT_MODEL_URL);
+const officerClips: Record<AgentClip, string> = {
+  idle: 'CharacterArmature|Idle',
+  walk: 'CharacterArmature|Run',
+  work: 'CharacterArmature|Yes',
+  wait: 'CharacterArmature|Idle',
+  done: 'CharacterArmature|Wave',
+  alarm: 'CharacterArmature|No',
+};
+
+export function RudyGlbAgent({ clip, tint, scale = 0.5, officer = false }: { clip: AgentClip; tint: string; scale?: number; officer?: boolean }) {
+  const gltf = useLoader(GLTFLoader, officer ? OFFICER_MODEL_URL : AGENT_MODEL_URL);
   const model = useMemo(() => {
     const c = cloneSkinned(gltf.scene);
     c.traverse((o) => {
@@ -28,23 +38,28 @@ export function RudyGlbAgent({ clip, tint, scale = 0.5 }: { clip: AgentClip; tin
       if (!mesh.isMesh) return;
       mesh.castShadow = true;
       const m = (mesh.material as THREE.MeshStandardMaterial).clone();
-      if (/main|cloth|body|suit/i.test(m.name) && m.color) m.color = m.color.clone().lerp(new THREE.Color(tint), 0.35);
+      if (officer && /main/i.test(m.name) && m.color) {
+        m.color = m.color.clone().lerp(new THREE.Color('#d4a843'), 0.6);
+      } else if (/main|cloth|body|suit/i.test(m.name) && m.color) {
+        m.color = m.color.clone().lerp(new THREE.Color(tint), 0.35);
+      }
       mesh.material = m;
     });
     return c;
-  }, [gltf.scene, tint]);
+  }, [gltf.scene, tint, officer]);
   const mixer = useMemo(() => new THREE.AnimationMixer(model), [model]);
   const current = useRef<THREE.AnimationAction | null>(null);
 
   useEffect(() => {
-    const found = THREE.AnimationClip.findByName(gltf.animations, clipNames[clip]);
+    const clipMap = officer ? officerClips : swatClips;
+    const found = THREE.AnimationClip.findByName(gltf.animations, clipMap[clip]);
     if (!found) return;
     const next = mixer.clipAction(found);
     if (current.current === next) return;
     next.reset().fadeIn(0.25).play();
     current.current?.fadeOut(0.25);
     current.current = next;
-  }, [clip, gltf.animations, mixer]);
+  }, [clip, gltf.animations, mixer, officer]);
 
   useEffect(() => () => {
     mixer.stopAllAction();
