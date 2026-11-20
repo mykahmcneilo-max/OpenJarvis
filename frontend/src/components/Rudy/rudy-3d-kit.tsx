@@ -278,7 +278,7 @@ export function animateAgent(rig: AgentRig, t: number, moving: boolean, pose: Po
 }
 
 // ── the glass status window ───────────────────────────────────────────────────────────────
-const panel = 'pointer-events-none absolute right-3 top-3 w-72 rounded-xl border border-[#38e1ff]/60 bg-[#081426]/80 p-3 font-mono text-xs text-[#d8f3ff] shadow-[0_0_24px_rgba(56,225,255,0.25)] backdrop-blur-md';
+const panel = 'pointer-events-none absolute right-3 top-11 w-72 rounded-xl border border-[#38e1ff]/60 bg-[#081426]/80 p-3 font-mono text-xs text-[#d8f3ff] shadow-[0_0_24px_rgba(56,225,255,0.25)] backdrop-blur-md';
 const tag = 'mb-1 block text-[11px] tracking-[0.2em] text-[#38e1ff]';
 
 export function Inspector({ hover, selected, missions }: { hover: Hover; selected: RudyMission | undefined; missions: RudyMission[] }) {
