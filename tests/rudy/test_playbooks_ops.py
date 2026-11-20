@@ -116,3 +116,27 @@ def test_health(run, monkeypatch, status, evidence):
     else:
         assert mission["status"] == "done"
         assert mission["result"]["output"] == 200
+
+
+def test_stale_check_reuses_one_incident_and_recovers_it(run, tmp_path, monkeypatch):
+    from openjarvis.rudy import army
+
+    path = tmp_path / "report.md"
+    monkeypatch.setattr(ops, "REPORT", path)
+    monkeypatch.setattr(army, "_army_log", lambda *a, **k: None)
+    path.write_text("> Checked 2026-11-17T10:29-05:00", encoding="utf-8")
+    job = SimpleNamespace(
+        seat={"id": "ops-runner-01", "params": {"cycle": ["school.report_freshness"]}},
+        rec={}, note="",
+    )
+    for hour in range(3):
+        monkeypatch.setattr(army, "_now", lambda h=hour: 1_000_000 + h * 3600)
+        army.duty_run_playbook(job)
+    db = store.Store()
+    rows = db.missions()
+    assert len(rows) == 1 and rows[0]["status"] == "blocked"
+    path.write_text("> Checked 2026-11-19T10:29-05:00", encoding="utf-8")
+    monkeypatch.setattr(army, "_now", lambda: 1_000_000 + 4 * 3600)
+    army.duty_run_playbook(job)
+    rows = db.missions()
+    assert len(rows) == 1 and rows[0]["status"] == "done"

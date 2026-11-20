@@ -197,7 +197,14 @@ def duty_run_playbook(job: Job) -> None:
     from .store import Store
 
     st = Store()
-    mid = st.create(
+    # Retry the open incident for this check instead of opening a new one every hour,
+    # so a stale source shows as one incident that recovers in place.
+    open_row = st.db.execute(
+        "select id from missions where playbook=? and worker=? and status='blocked'"
+        " and not paused order by updated desc limit 1",
+        (name, job.seat["id"]),
+    ).fetchone()
+    mid = open_row["id"] if open_row else st.create(
         name,
         {},
         idem_key=f"org-{job.seat['id']}-{int(_now() // 3600)}",
