@@ -450,7 +450,7 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
       <div className="pointer-events-none absolute left-3 top-3 rounded-full border border-white/35 bg-[#0b1726]/40 px-4 py-1.5 text-sm font-semibold text-white shadow-lg backdrop-blur-xl">
         {mode === 'cutaway' ? 'COMMAND SPIRE' : 'BATTLE MAP'} · {shown.length} of {missions.length} missions shown · {shown.filter((m) => m.status === 'blocked').length} incidents in view
       </div>
-      {detail && <aside aria-label="Selected bot" className="rudy-reveal pointer-events-auto absolute bottom-4 left-3 top-24 z-10 w-[24rem] max-w-[calc(100%-1.5rem)] overflow-y-auto rounded-3xl shadow-2xl">
+      {detail && <aside aria-label="Selected bot" tabIndex={0} className="rudy-reveal pointer-events-auto absolute bottom-4 left-3 top-24 z-10 w-[24rem] max-w-[calc(100%-1.5rem)] overflow-y-auto rounded-3xl shadow-2xl">
         {onCloseDetail && <button type="button" onClick={onCloseDetail} aria-label="Close details" className="sticky top-2 z-10 float-right m-2 rounded-full bg-[#0b1726]/80 px-2.5 py-1 text-sm text-white hover:bg-[#0b1726]">✕</button>}
         {detail}
       </aside>}
