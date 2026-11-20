@@ -10,8 +10,8 @@ import { statusColor } from './world-layout';
 type Turn = { q: string; a: RudyAnswer; order?: RudyOrder; working?: boolean; error?: string };
 
 /** An order (not a question about missions) goes to RUDY's teams: no mission matched and it reads like a task. */
-const ORDER_VERBS = /^(please\s+)?(make|build|create|add|research|find|fix|review|send|expand|design|improve|update|change|remove|get|set|write|plan|prepare|draft|organize|organise|clean|test|ship|start|run|look into|figure out|give|put|move|turn)/i;
-const isOrder = (q: string, a: RudyAnswer) => {
+const ORDER_VERBS = /^(please\s+)?(make|build|create|add|research|find|fix|review|send|expand|design|improve|update|change|remove|get|set|write|plan|prepare|draft|organize|organise|clean|test|ship|start|run|look into|figure out|give|put|move|turn)\b/i;
+export const isOrder = (q: string, a: RudyAnswer) => {
   const t = q.trim();
   if (t.endsWith('?') || t.split(/\s+/).length < 3) return false;
   return ORDER_VERBS.test(t) || !a.matches.length;
