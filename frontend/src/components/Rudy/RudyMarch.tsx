@@ -3,10 +3,10 @@
 import { Suspense, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type * as THREE from 'three';
-import { KayTrooper, teamFor } from './RudyKayKit';
+import { MilAnimated, MilModel } from './RudyMilitary';
 import type { Structure } from './world-layout';
 
-function Runner({ s, phase, reduced }: { s: Structure; phase: number; reduced: boolean }) {
+function Runner({ s, phase, reduced, tank }: { s: Structure; phase: number; reduced: boolean; tank: boolean }) {
   const g = useRef<THREE.Group>(null);
   const a = Math.atan2(s.pos[1], s.pos[0]);
   const near = 7.5; const far = Math.hypot(s.pos[0], s.pos[1]) - 4.6;
@@ -18,11 +18,12 @@ function Runner({ s, phase, reduced }: { s: Structure; phase: number; reduced: b
     o.position.set(Math.cos(a) * d - Math.sin(a) * side, 0, Math.sin(a) * d + Math.cos(a) * side);
     o.rotation.y = Math.atan2(Math.cos(a), Math.sin(a)) + (outbound ? 0 : Math.PI);
   });
-  return (<group ref={g}><Suspense fallback={null}><KayTrooper clip={reduced ? 'idle' : 'walk'} team={teamFor(s.officer)} scale={0.8} /></Suspense></group>);
+  return (<group ref={g}><Suspense fallback={null}>{tank ? <MilAnimated name="tank" clip={reduced ? 'Idle' : 'Tank_Forward'} size={2.4} /> : <MilModel name="truck" size={2.1} />}</Suspense></group>);
 }
 
-/** One runner per station with active work, two when it has three or more; HQ has none. */
+/** One supply truck per station with active work; the busiest station's route (long-running work) gets a tank. HQ has none. */
 export function RudyMarch({ structures, reduced }: { structures: Structure[]; reduced: boolean }) {
-  return (<>{structures.filter((s) => s.kind !== 'command' && s.active > 0).flatMap((s) =>
-    Array.from({ length: s.active >= 3 ? 2 : 1 }, (_, i) => <Runner key={`${s.id}-${i}`} s={s} phase={i * 0.9 + (s.id.length % 5) * 0.31} reduced={reduced} />))}</>);
+  const busy = structures.filter((s) => s.kind !== 'command' && s.active > 0);
+  const top = busy.reduce<Structure | null>((m, s) => (!m || s.active > m.active ? s : m), null);
+  return (<>{busy.map((s) => <Runner key={s.id} s={s} tank={s === top && s.active >= 3} phase={(s.id.length % 5) * 0.31} reduced={reduced} />)}</>);
 }

@@ -12,7 +12,10 @@ import { RudyHexTerrain } from './RudyHexTerrain';
 import { RudyBaseDressing } from './RudyBaseDressing';
 import { RudyMarch } from './RudyMarch';
 import { RudyPost } from './RudyPost';
-import { KayBuilding, KayTrooper, teamColor, teamFor } from './RudyKayKit';
+import { RudyGlbAgent } from './RudyGlbAgent';
+import { RudyIncidentScene } from './RudyIncidentScene';
+import { teamColor, teamFor } from './RudyKayKit';
+import { MilitaryBase } from './RudyMilitary';
 import { RudyMinimap } from './RudyMinimap';
 import {
   AgentBody, animateAgent, Controls, CYAN, GOLD, hasWebGL, Inspector, Label, Mat, PerfProbe, SkyFx, skyFor, useAgentRig,
@@ -100,7 +103,7 @@ function StructureView({ s, hovered, onHover, onPick, onFly }: {
         <meshBasicMaterial color={teamColor[teamFor(s.officer)]} transparent opacity={hovered ? 0.95 : 0.4} />
       </mesh>
       <Suspense fallback={<Building s={s} />}>
-        <KayBuilding kind={s.kind} team={teamFor(s.officer)} scale={s.kind === 'command' ? 2.6 : 2} />
+        <MilitaryBase kind={s.kind} team={teamFor(s.officer)} />
       </Suspense>
       {(hovered || s.kind === 'command') && <Label text={s.label} sub={s.active ? `${s.active} active · ${s.officer}` : s.officer} position={[0, tall, 0]} />}
     </group>
@@ -145,8 +148,8 @@ function UnitView({ unit, officer, selected, onHover, onPick, reduced }: {
       onPointerOut={() => onHover(null)}
       onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onPick(); }}>
       <Suspense fallback={<AgentBody rig={rig} color={color} officer={officer} selected={selected} />}>
-        <KayTrooper clip={walking ? 'walk' : officer ? 'idle' : pose === 'work' ? 'work' : pose === 'alarm' ? 'alarm' : 'wait'}
-          team={teamFor(officerFor(unit.station))} variant={officer ? 'Barbarian' : 'Knight'} scale={officer ? 0.62 : 0.95} />
+        <RudyGlbAgent clip={walking ? 'walk' : officer ? 'idle' : pose === 'work' ? 'work' : pose === 'alarm' ? 'alarm' : 'wait'}
+          tint={teamColor[teamFor(officerFor(unit.station))]} scale={officer ? 0.62 : 0.55} officer={officer} />
       </Suspense>
     </group>
   );
@@ -255,8 +258,9 @@ function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, se
         <UnitView key={u.id} unit={u} selected={u.id === selectedId} reduced={reduced}
           onHover={setHover} onPick={() => onSelect(u.id)} />
       ))}
-      {world.incidents.map((inc) => (
-        <IncidentView key={inc.id} inc={inc} reduced={reduced} onHover={setHover} onPick={() => onSelect(inc.missionId)} />
+      {/* One incident scene per station: several blocked missions at one base share the scene (and its light). */}
+      {world.incidents.filter((inc, i, all) => all.findIndex((o) => o.station === inc.station) === i).map((inc) => (
+        <RudyIncidentScene key={inc.id} inc={inc} reduced={reduced} onHover={setHover} onPick={() => onSelect(inc.missionId)} />
       ))}
       <Controls focus={focus} focusDistance={18} reduced={reduced} />
     </>
