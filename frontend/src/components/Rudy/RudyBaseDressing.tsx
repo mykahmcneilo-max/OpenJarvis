@@ -2,9 +2,10 @@
 
 import { useMemo } from 'react';
 import { KayModel } from './RudyKayKit';
+import { MilModel, type MilName } from './RudyMilitary';
 import type { Structure } from './world-layout';
 
-type Piece = { key: string; url: string; x: number; z: number; rot: number; scale: number };
+type Piece = { key: string; url: string; x: number; z: number; rot: number; scale: number; mil?: MilName };
 
 const PROPS = ['props/crate_A_big.gltf', 'props/barrel.gltf', 'props/weaponrack.gltf', 'props/bucket_arrows.gltf', 'props/crate_long_A.gltf', 'props/pallet.gltf', 'props/sack.gltf', 'props/resource_lumber.gltf', 'props/wheelbarrow.gltf', 'props/resource_stone.gltf'];
 
@@ -14,7 +15,7 @@ function seed(text: string) {
   return h;
 }
 
-/** Pure: a fence ring of 6 wooden fence segments around each non-HQ station, a stone wall ring of 6 wall segments around HQ (the segment facing HQ's south, index 1, uses walls/wall_straight_gate.gltf), and 4 props per station placed just inside the fence. */
+/** Pure: HQ ringed by 5 concrete barriers with a gate gap at index 1; each station gets 3 sandbag trenches on alternate sides; 4 props per station inside the line. */
 export function basePieces(structures: Structure[]): Piece[] {
   const out: Piece[] = [];
   for (const s of structures) {
@@ -22,9 +23,11 @@ export function basePieces(structures: Structure[]): Piece[] {
     const ring = hq ? 6.4 : 4.4;
     const h = seed(s.id);
     for (let i = 0; i < 6; i++) {
+      if (hq ? i === 1 : i % 2 === 1) continue;
       const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
-      const url = hq ? (i === 1 ? 'walls/wall_straight_gate.gltf' : 'walls/wall_straight.gltf') : 'walls/fence_wood_straight.gltf';
-      out.push({ key: `${s.id}-w${i}`, url, x: s.pos[0] + Math.cos(a) * ring, z: s.pos[1] + Math.sin(a) * ring, rot: -a + Math.PI / 2, scale: hq ? 2.4 : 2 });
+      const mil: MilName = hq ? 'barrier_large' : 'sack_trench_small';
+      const url = `military/${mil}`;
+      out.push({ key: `${s.id}-w${i}`, url, x: s.pos[0] + Math.cos(a) * ring, z: s.pos[1] + Math.sin(a) * ring, rot: -a + Math.PI / 2, scale: hq ? 3.2 : 2.6, mil });
     }
     if (!hq) {
       for (let i = 0; i < 4; i++) {
@@ -62,7 +65,9 @@ export function RudyBaseDressing({ structures }: { structures: Structure[] }) {
     <group>
       <MarchPaths structures={structures} />
       {pieces.map((p) => (
-        <KayModel key={p.key} url={p.url} position={[p.x, 0, p.z]} rotation={p.rot} scale={p.scale} />
+        p.mil
+          ? <MilModel key={p.key} name={p.mil} size={p.scale} position={[p.x, 0, p.z]} rotation={p.rot} />
+          : <KayModel key={p.key} url={p.url} position={[p.x, 0, p.z]} rotation={p.rot} scale={p.scale} />
       ))}
     </group>
   );

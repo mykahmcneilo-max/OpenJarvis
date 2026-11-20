@@ -149,7 +149,7 @@ function UnitView({ unit, officer, selected, onHover, onPick, reduced }: {
       onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onPick(); }}>
       <Suspense fallback={<AgentBody rig={rig} color={color} officer={officer} selected={selected} />}>
         <RudyGlbAgent clip={walking ? 'walk' : officer ? 'idle' : pose === 'work' ? 'work' : pose === 'alarm' ? 'alarm' : 'wait'}
-          tint={teamColor[teamFor(officerFor(unit.station))]} scale={officer ? 0.62 : 0.55} officer={officer} />
+          tint={teamColor[teamFor(officerFor(unit.station))]} scale={officer ? 0.8 : 0.72} officer={officer} />
       </Suspense>
     </group>
   );

@@ -20,7 +20,11 @@ function fit(obj: THREE.Object3D, size: number) {
 
 export function MilModel({ name, size, position = [0, 0, 0], rotation = 0 }: { name: MilName; size: number; position?: [number, number, number]; rotation?: number }) {
   const g = useLoader(GLTFLoader, `${MIL}${name}.glb`);
-  const obj = useMemo(() => { const c = g.scene.clone(true); c.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } }); const holder = new THREE.Group(); holder.add(c); fit(c, size); return holder; }, [g.scene, size]);
+  const obj = useMemo(() => { const c = g.scene.clone(true); c.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; m.castShadow = true; m.receiveShadow = true;
+      // Some CC0 exports carry near-black base colours that read as holes on the map; lift them to olive drab.
+      const mat = m.material as THREE.MeshStandardMaterial;
+      if (mat?.color && !mat.map && mat.color.getHSL({ h: 0, s: 0, l: 0 }).l < 0.06) { m.material = mat.clone(); (m.material as THREE.MeshStandardMaterial).color.set('#5d6b40'); }
+    }); const holder = new THREE.Group(); holder.add(c); fit(c, size); return holder; }, [g.scene, size]);
   return <primitive object={obj} position={position} rotation={[0, rotation, 0]} />;
 }
 
