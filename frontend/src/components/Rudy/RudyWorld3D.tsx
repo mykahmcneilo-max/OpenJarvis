@@ -323,8 +323,8 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === 'Escape' && keyInspect) { event.preventDefault(); setKeyInspect(false); return; }
-    if (event.key === 'Escape' && full) { event.preventDefault(); setFull(false); return; }
+    // One Esc dismisses the keyboard inspector and leaves full window together.
+    if (event.key === 'Escape' && (keyInspect || full)) { event.preventDefault(); setKeyInspect(false); setFull(false); return; }
     if (!missions.length || (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft')) return;
     event.preventDefault();
     const i = missions.findIndex((m) => m.id === selectedId);
