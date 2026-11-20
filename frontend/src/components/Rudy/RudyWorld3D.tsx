@@ -208,7 +208,28 @@ function Roads({ structures }: { structures: Structure[] }) {
   })}</>;
 }
 
-const WORLD_SPREAD = 1.75;
+const DISTRICT_RADIUS = 31;
+
+/** Pure: HQ at the centre; each division (by commanding officer's team) gets its own sector, its stations in a ring round the district centre. */
+export function districtLayout(structures: Structure[]): Map<string, [number, number]> {
+  const out = new Map<string, [number, number]>();
+  const teams = new Map<string, Structure[]>();
+  for (const st of structures) {
+    if (st.kind === 'command') { out.set(st.id, [0, 0]); continue; }
+    const t = teamFor(st.officer); teams.set(t, [...(teams.get(t) ?? []), st]);
+  }
+  const order = ['blue', 'red', 'green', 'yellow'].filter((t) => teams.has(t));
+  order.forEach((t, k) => {
+    const a = -Math.PI / 2 + (k / order.length) * Math.PI * 2 + Math.PI / order.length;
+    const cx = Math.cos(a) * DISTRICT_RADIUS; const cz = Math.sin(a) * DISTRICT_RADIUS;
+    const list = teams.get(t)!; const r = list.length === 1 ? 0 : Math.max(7, list.length * 2.1);
+    list.forEach((st, i) => {
+      const b = a + Math.PI + (i / list.length) * Math.PI * 2;
+      out.set(st.id, [cx + Math.cos(b) * r, cz + Math.sin(b) * r]);
+    });
+  });
+  return out;
+}
 const DIVISION_NAME: Record<string, string> = { blue: 'HQ & Intelligence Division', red: 'Reliability Division', green: 'Build Division', yellow: 'Company Branch' };
 
 /** Divisions as districts: a coloured district ground under each division's stations and a banner readable from far out. */
@@ -239,10 +260,12 @@ function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, se
 }) {
   const world = useMemo(() => {
     const base = buildWorld(missions);
-    // WorldBox-scale: districts sit WORLD_SPREAD times further from HQ; soldiers move with their station.
-    const shift = new Map(base.structures.map((st) => [st.id, [st.pos[0] * (WORLD_SPREAD - 1), st.pos[1] * (WORLD_SPREAD - 1)] as [number, number]]));
+    // Districts (user: "divisions look like actual districting"): each division's stations cluster in
+    // their own sector around HQ; soldiers move with their station.
+    const placed = districtLayout(base.structures);
+    const shift = new Map(base.structures.map((st) => { const p = placed.get(st.id) ?? st.pos; return [st.id, [p[0] - st.pos[0], p[1] - st.pos[1]] as [number, number]]; }));
     const w = {
-      structures: base.structures.map((st) => ({ ...st, pos: [st.pos[0] * WORLD_SPREAD, st.pos[1] * WORLD_SPREAD] as [number, number] })),
+      structures: base.structures.map((st) => ({ ...st, pos: placed.get(st.id) ?? st.pos })),
       units: base.units.map((u) => { const d = shift.get(u.station) ?? [0, 0]; return { ...u, pos: [u.pos[0] + d[0], u.pos[1] + d[1]] as [number, number] }; }),
       incidents: base.incidents.map((i) => { const d = shift.get(i.station) ?? [0, 0]; return { ...i, pos: [i.pos[0] + d[0], i.pos[1] + d[1]] as [number, number] }; }),
     };
