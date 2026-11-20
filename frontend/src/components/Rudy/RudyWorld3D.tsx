@@ -329,7 +329,7 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
         {Math.round(perf.fps)} fps · {perf.ms.toFixed(1)} ms · {perf.calls} draws · {sky.phase} · {sky.weather}
       </div>}
       <div className="pointer-events-none absolute left-3 top-3 rounded-md border border-[#38e1ff]/40 bg-[#081426]/70 px-2 py-1 font-mono text-[11px] tracking-widest text-[#7fd8ff] backdrop-blur">
-        {mode === 'cutaway' ? 'COMMAND SPIRE' : 'FIELD HQ'} · {shown.length} of {missions.length} missions shown · {shown.filter((m) => m.status === 'blocked').length} incidents
+        {mode === 'cutaway' ? 'COMMAND SPIRE' : 'FIELD HQ'} · {shown.length} of {missions.length} missions shown · {shown.filter((m) => m.status === 'blocked').length} incidents in view
       </div>
       <div role="group" aria-label="3D view" className="pointer-events-none absolute bottom-3 left-3 flex gap-1 rounded-lg border border-[#38e1ff]/40 bg-[#081426]/75 p-1 backdrop-blur">
         {(['cutaway', 'field'] as const).map((m) => (
