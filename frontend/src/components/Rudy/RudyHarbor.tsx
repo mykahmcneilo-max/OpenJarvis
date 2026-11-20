@@ -29,7 +29,7 @@ function ShipView({ ship, reduced, onHover, onPick }: { ship: Ship; reduced: boo
 
 export function RudyHarbor({ ships, reduced, onHover, onPick }: { ships: Ship[]; reduced: boolean; onHover: (h: Hover) => void; onPick: (id: string) => void }) {
   return (<>
-    {ships.length > 0 && <Suspense fallback={null}><MilModel name="pier" size={5} position={[0, 0, 23.2]} /></Suspense>}
+    {ships.length > 0 && <Suspense fallback={null}><MilModel name="pier" size={5} position={[23.2, 0, 0]} rotation={Math.PI / 2} /></Suspense>}
     {ships.map((s) => <ShipView key={s.id} ship={s} reduced={reduced} onHover={onHover} onPick={() => onPick(s.id)} />)}
   </>);
 }

@@ -232,7 +232,8 @@ function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, se
   const allies = useMemo(() => layoutEmbassies(forces, missions, world.structures), [forces, missions, world.structures]);
   const ships = useMemo(() => layoutHarbor(missions, now), [missions, now]);
   const terrainClear = useMemo(() => [...world.structures,
-    ...allies.embassies.map((e) => ({ id: `ally-${e.id}`, label: e.label, kind: 'camp' as const, pos: e.pos, officer: '', active: 0 }))],
+    ...allies.embassies.map((e) => ({ id: `ally-${e.id}`, label: e.label, kind: 'camp' as const, pos: e.pos, officer: '', active: 0 })),
+    { id: 'harbor', label: 'Harbor', kind: 'camp' as const, pos: [23.2, 0] as [number, number], officer: '', active: 0 }],
   [world.structures, allies.embassies]);
   return (
     <>
