@@ -20,13 +20,14 @@ function BotIcon({ size = 22 }: { size?: number }) {
   );
 }
 
-export function RudyAskWidget({ missions, onOpen }: { missions: RudyMission[]; onOpen: (id: string) => void }) {
+export function RudyAskWidget({ missions, onOpen, onOpenChange }: { missions: RudyMission[]; onOpen: (id: string) => void; onOpenChange?: (open: boolean) => void; }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
   const [turns, setTurns] = useState<Turn[]>([]);
   const input = useRef<HTMLInputElement>(null);
   const log = useRef<HTMLDivElement>(null);
   useEffect(() => { if (open) input.current?.focus(); }, [open]);
+  useEffect(() => { onOpenChange?.(open); }, [open, onOpenChange]);
   useEffect(() => { log.current?.scrollTo({ top: log.current.scrollHeight }); }, [turns]);
 
   function ask(q: string) {

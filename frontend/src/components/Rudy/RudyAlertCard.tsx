@@ -67,6 +67,7 @@ export function RudyAlertCard({ missions, selectedId, onOpen, reduced }: {
   const blocked = useMemo(() => missions.filter((m) => m.status === 'blocked').sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0)), [missions]);
   const [index, setIndex] = useState(0);
   const [panel, setPanel] = useState<'none' | 'replay' | 'why'>('none');
+  const [expanded, setExpanded] = useState(false);
   const now = useMemo(() => Date.now() / 1000, [missions]);
   const bars = useMemo(() => stuckHistogram(blocked, now), [blocked, now]);
   if (!blocked.length) {
@@ -76,6 +77,18 @@ export function RudyAlertCard({ missions, selectedId, onOpen, reduced }: {
   const m = chosen ?? blocked[Math.min(index, blocked.length - 1)];
   const peak = Math.max(1, ...bars);
   const step = (d: number) => { setIndex((i) => (i + d + blocked.length) % blocked.length); setPanel('none'); };
+  if (!expanded && !chosen) {
+    return (
+      <button type="button" onClick={() => setExpanded(true)} aria-expanded={false}
+        aria-label={`${blocked.length} incidents. Newest: ${m.playbook}. Show incident details`}
+        className="pointer-events-auto absolute left-3 top-11 flex max-w-[22rem] items-center gap-2 rounded-full border border-[#ff4d5e]/70 bg-[#1a0a12]/80 px-3 py-1 font-mono text-[11px] text-[#ffe3e6] backdrop-blur hover:bg-[#3a1520]">
+        <span className="size-2 shrink-0 rounded-full bg-[#ff4d5e]" aria-hidden="true" />
+        <span className="tracking-widest text-[#ff8a95]">{blocked.length} INCIDENTS</span>
+        <span className="truncate">{m.playbook}</span>
+        <span aria-hidden="true">▾</span>
+      </button>
+    );
+  }
   return (
     <section aria-label="Incident alert" className="pointer-events-auto absolute left-3 top-11 w-[22rem] rounded-xl border border-[#ff4d5e]/70 bg-[#1a0a12]/80 p-3 font-mono text-xs text-[#ffe3e6] shadow-[0_0_26px_rgba(255,77,94,0.35)] backdrop-blur-md">
       <header className="mb-1 flex items-center justify-between gap-2">
@@ -84,6 +97,7 @@ export function RudyAlertCard({ missions, selectedId, onOpen, reduced }: {
           {isFixture(m) && <span className="rounded bg-[#ffb347] px-1.5 text-[10px] font-bold text-[#1a0a12]">DEMO</span>}
           <button type="button" aria-label="Previous incident" onClick={() => step(-1)} className="rounded px-1 hover:bg-[#3a1520]">‹</button>
           <button type="button" aria-label="Next incident" onClick={() => step(1)} className="rounded px-1 hover:bg-[#3a1520]">›</button>
+          <button type="button" aria-label="Collapse incident card" onClick={() => setExpanded(false)} className="rounded px-1 hover:bg-[#3a1520]">▴</button>
         </span>
       </header>
       <p className="truncate text-sm font-semibold">{m.playbook}</p>

@@ -262,6 +262,7 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
   const [focus, setFocus] = useState<Focus>(null);
   const [perf, setPerf] = useState<PerfSample | null>(null);
   const [forces, setForces] = useState(false);
+  const [askOpen, setAskOpen] = useState(false);
   const [visible, setVisible] = useState(() => document.visibilityState !== 'hidden');
   const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const supported = useMemo(hasWebGL, []);
@@ -319,10 +320,10 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
               hover={hover} setHover={setHover} reduced={reduced} focus={focus} onFocus={fly} sky={sky} />}
         <PerfProbe onSample={setPerf} />
       </Canvas>
-      <Inspector hover={hover} selected={selected} missions={missions} />
+      <Inspector hover={hover} selected={hover ? selected : undefined} missions={missions} />
       <RudyAlertCard missions={missions} selectedId={selectedId} onOpen={onSelect} reduced={reduced} />
-      <RudyAskWidget missions={missions} onOpen={onSelect} />
-      <RudyMinimap mode={mode} missions={missions} now={now} onFocus={fly} />
+      <RudyAskWidget missions={missions} onOpen={onSelect} onOpenChange={setAskOpen} />
+      {!askOpen && <RudyMinimap mode={mode} missions={missions} now={now} onFocus={fly} />}
       {forces && <RudyForces onClose={() => setForces(false)} />}
       {perf && <div aria-label="Performance" className="pointer-events-none absolute right-3 top-3 rounded-md border border-[#38e1ff]/30 bg-[#06101c]/70 px-2 py-0.5 font-mono text-[10px] text-[#7fd8ff]">
         {Math.round(perf.fps)} fps · {perf.ms.toFixed(1)} ms · {perf.calls} draws · {sky.phase} · {sky.weather}
