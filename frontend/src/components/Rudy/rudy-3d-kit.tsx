@@ -39,19 +39,26 @@ function labelTexture(text: string, sub: string) {
   canvas.height = 128;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.fillStyle = 'rgba(8,18,34,0.8)';
-    ctx.strokeStyle = 'rgba(56,225,255,0.85)';
-    ctx.lineWidth = 4;
+    // Glass pill to match the HUD (user: "that glassy look looks great"): frosted fill, top sheen, soft white rim.
     ctx.beginPath();
-    ctx.roundRect(8, 8, 496, 112, 18);
+    ctx.roundRect(8, 8, 496, 112, 56);
+    const fill = ctx.createLinearGradient(0, 8, 0, 120);
+    fill.addColorStop(0, 'rgba(255,255,255,0.42)');
+    fill.addColorStop(0.5, 'rgba(120,150,180,0.38)');
+    fill.addColorStop(1, 'rgba(11,23,38,0.55)');
+    ctx.fillStyle = fill;
     ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+    ctx.lineWidth = 3;
     ctx.stroke();
-    ctx.fillStyle = '#e8f6ff';
-    ctx.font = '600 44px system-ui, sans-serif';
+    ctx.shadowColor = 'rgba(0,0,0,0.45)';
+    ctx.shadowBlur = 6;
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 44px system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(text, 256, 60, 470);
-    ctx.fillStyle = '#7fd8ff';
-    ctx.font = '30px system-ui, sans-serif';
+    ctx.fillText(text, 256, 60, 460);
+    ctx.fillStyle = 'rgba(255,255,255,0.88)';
+    ctx.font = '500 30px system-ui, sans-serif';
     ctx.fillText(sub, 256, 100, 470);
   }
   const texture = new THREE.CanvasTexture(canvas);
