@@ -208,13 +208,44 @@ function Roads({ structures }: { structures: Structure[] }) {
   })}</>;
 }
 
+const WORLD_SPREAD = 1.75;
+const DIVISION_NAME: Record<string, string> = { blue: 'HQ & Intelligence Division', red: 'Reliability Division', green: 'Build Division', yellow: 'Company Branch' };
+
+/** Divisions as districts: a coloured district ground under each division's stations and a banner readable from far out. */
+function Districts({ structures }: { structures: Structure[] }) {
+  const districts = useMemo(() => {
+    const groups = new Map<string, Structure[]>();
+    for (const st of structures) { if (st.kind === 'command') continue; const t = teamFor(st.officer); groups.set(t, [...(groups.get(t) ?? []), st]); }
+    return [...groups.entries()].map(([team, list]) => {
+      const cx = list.reduce((a, st) => a + st.pos[0], 0) / list.length;
+      const cz = list.reduce((a, st) => a + st.pos[1], 0) / list.length;
+      const r = Math.max(...list.map((st) => Math.hypot(st.pos[0] - cx, st.pos[1] - cz))) + 7;
+      return { team: team as keyof typeof teamColor, cx, cz, r, officer: list[0].officer, n: list.length };
+    });
+  }, [structures]);
+  return <>{districts.map((d) => (
+    <group key={d.team} position={[d.cx, 0, d.cz]}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.025, 0]}><circleGeometry args={[d.r, 6]} /><meshBasicMaterial color={teamColor[d.team]} transparent opacity={0.14} depthWrite={false} /></mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]}><ringGeometry args={[d.r - 0.35, d.r, 6]} /><meshBasicMaterial color={teamColor[d.team]} transparent opacity={0.55} depthWrite={false} /></mesh>
+      <Label text={DIVISION_NAME[d.team] ?? d.team} sub={`${d.officer} · ${d.n} stations`} position={[0, 11, 0]} scale={[7, 1.75]} />
+    </group>
+  ))}</>;
+}
+
 function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, setHover, reduced, focus, onFocus, sky, forces, now }: {
   missions: RudyMission[]; selectedId: string | null; onSelect: (id: string) => void; forces: Force[]; now: number;
   onStationSelect: (id: string) => void; hover: Hover; setHover: (h: Hover) => void; reduced: boolean;
   focus: Focus; onFocus: (at: [number, number, number]) => void; sky: Sky;
 }) {
   const world = useMemo(() => {
-    const w = buildWorld(missions);
+    const base = buildWorld(missions);
+    // WorldBox-scale: districts sit WORLD_SPREAD times further from HQ; soldiers move with their station.
+    const shift = new Map(base.structures.map((st) => [st.id, [st.pos[0] * (WORLD_SPREAD - 1), st.pos[1] * (WORLD_SPREAD - 1)] as [number, number]]));
+    const w = {
+      structures: base.structures.map((st) => ({ ...st, pos: [st.pos[0] * WORLD_SPREAD, st.pos[1] * WORLD_SPREAD] as [number, number] })),
+      units: base.units.map((u) => { const d = shift.get(u.station) ?? [0, 0]; return { ...u, pos: [u.pos[0] + d[0], u.pos[1] + d[1]] as [number, number] }; }),
+      incidents: base.incidents.map((i) => { const d = shift.get(i.station) ?? [0, 0]; return { ...i, pos: [i.pos[0] + d[0], i.pos[1] + d[1]] as [number, number] }; }),
+    };
     // KayKit buildings fill a whole hex, so troops muster further out from their station than the old markers.
     const at = new Map(w.structures.map((s) => [s.id, s.pos]));
     const spread = (u: Unit): Unit => {
@@ -234,22 +265,23 @@ function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, se
   const ships = useMemo(() => layoutHarbor(missions, now), [missions, now]);
   const terrainClear = useMemo(() => [...world.structures,
     ...allies.embassies.map((e) => ({ id: `ally-${e.id}`, label: e.label, kind: 'camp' as const, pos: e.pos, officer: '', active: 0 })),
-    { id: 'harbor', label: 'Harbor', kind: 'camp' as const, pos: [23.2, 0] as [number, number], officer: '', active: 0 }],
+    { id: 'harbor', label: 'Harbor', kind: 'camp' as const, pos: [41, 0] as [number, number], officer: '', active: 0 }],
   [world.structures, allies.embassies]);
   return (
     <>
       <color attach="background" args={['#86bfe0']} />
-      <fog attach="fog" args={['#86bfe0', 55, 110]} />
+      <fog attach="fog" args={['#86bfe0', 95, 210]} />
       <hemisphereLight args={['#e4f3ff', '#4a3a28', 0.7 + sky.light * 0.5]} />
       <SkyFx sky={sky} reduced={reduced} box={{ x: 32, y0: 0, y1: 26, z0: -32, z1: 32 }} />
       <directionalLight position={[-20, 32, 14]} intensity={1.2 + sky.light * 1.2} color="#fff6e8" castShadow shadow-mapSize={[2048, 2048]}
-        shadow-bias={-0.0004} shadow-camera-left={-34} shadow-camera-right={34} shadow-camera-top={34} shadow-camera-bottom={-34} />
+        shadow-bias={-0.0004} shadow-camera-left={-64} shadow-camera-right={64} shadow-camera-top={64} shadow-camera-bottom={-64} />
       <Suspense fallback={<mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow><circleGeometry args={[30, 6]} /><meshStandardMaterial color="#6f9a4c" /></mesh>}>
         <RudyHexTerrain structures={terrainClear} />
       </Suspense>
       <Suspense fallback={null}>
         <RudyBaseDressing structures={world.structures} />
       </Suspense>
+      <Districts structures={world.structures} />
       <RudyMarch structures={world.structures} reduced={reduced} />
       <RudyEmbassies embassies={allies.embassies} lines={allies.lines} reduced={reduced} onHover={() => undefined} />
       <RudyHarbor ships={ships} reduced={reduced} onHover={setHover} onPick={onSelect} />
@@ -277,7 +309,7 @@ function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, se
       {world.incidents.filter((inc, i, all) => all.findIndex((o) => o.station === inc.station) === i).map((inc) => (
         <RudyIncidentScene key={inc.id} inc={inc} reduced={reduced} onHover={setHover} onPick={() => onSelect(inc.missionId)} />
       ))}
-      <Controls focus={focus} focusDistance={18} reduced={reduced} />
+      <Controls focus={focus} focusDistance={14} minDistance={4} maxDistance={160} reduced={reduced} />
     </>
   );
 }
@@ -373,7 +405,7 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
       <Canvas key={mode} shadows={mode === 'field' ? 'soft' : false} dpr={[1, 1.5]} frameloop={visible ? 'always' : 'never'}
         camera={mode === 'cutaway'
           ? { position: cutCam.position, fov: cutCam.fov, near: 0.5, far: 300 }
-          : { position: [0, 27, 27], fov: 40, near: 0.5, far: 250 }}
+          : { position: [0, 44, 50], fov: 40, near: 0.3, far: 420 }}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
         onCreated={({ gl }) => { gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05; }}
         onPointerMissed={() => setHover(null)}>

@@ -11,7 +11,7 @@ export type EmbassyKind = 'claude' | 'codex' | 'local' | 'premium' | 'script';
 export type Embassy = { id: string; label: string; engine: string; kind: EmbassyKind; pos: Vec2; tokens: number | null; units: number };
 export type SupplyLine = { id: string; from: string; to: string; fromPos: Vec2; toPos: Vec2; width: number };
 
-export const EMBASSY_RADIUS = 25.5;
+export const EMBASSY_RADIUS = 45; // island edge at WorldBox scale
 
 export function embassyKind(id: string): EmbassyKind {
   if (id === 'claude' || id === 'codex' || id === 'script') return id;

@@ -7,7 +7,7 @@ import type { Vec2 } from './world-layout';
 
 export const LONG_RUNNING_SECONDS = 600;
 export const MAX_SHIPS = 5;
-export const SEA_RADIUS = 26;
+export const SEA_RADIUS = 46; // just off the coast at WorldBox scale
 export type Ship = { id: string; mission: RudyMission; pos: Vec2; heading: number; ageMin: number };
 
 const ACTIVE = new Set(['working', 'waiting', 'reviewing']);

@@ -1,11 +1,14 @@
 // Hex island built from CC0 KayKit Medieval Hexagon tiles. Drafted by the free local agent.
 
-import { useMemo } from 'react';
-import { KayModel } from './RudyKayKit';
+import { Suspense, useLayoutEffect, useMemo, useRef } from 'react';
+import { useLoader } from '@react-three/fiber';
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { KAYKIT, KayModel } from './RudyKayKit';
 import type { Structure } from './world-layout';
 
 export const HEX_S = 2;
-export const HEX_R = 8;
+export const HEX_R = 14; // WorldBox-scale island (was 8); terrain is instanced so size stays cheap
 
 export function hexCenter(q: number, r: number): [number, number] {
   return [(q + r / 2) * Math.sqrt(3) * HEX_S, r * 1.5 * HEX_S];
@@ -68,22 +71,50 @@ export function islandPieces(structures: Structure[]): Piece[] {
   return out;
 }
 
+/** One instanced draw per sub-mesh of a model: hundreds of identical tiles cost a handful of draw calls. */
+function InstancedSet({ url, pieces }: { url: string; pieces: Piece[] }) {
+  const gltf = useLoader(GLTFLoader, KAYKIT + url);
+  const parts = useMemo(() => {
+    gltf.scene.updateMatrixWorld(true);
+    const out: { geometry: THREE.BufferGeometry; material: THREE.Material | THREE.Material[]; local: THREE.Matrix4 }[] = [];
+    gltf.scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh) out.push({ geometry: m.geometry, material: m.material, local: m.matrixWorld.clone() });
+    });
+    return out;
+  }, [gltf.scene]);
+  return <>{parts.map((part, i) => <InstancedPart key={i} part={part} pieces={pieces} />)}</>;
+}
+
+function InstancedPart({ part, pieces }: { part: { geometry: THREE.BufferGeometry; material: THREE.Material | THREE.Material[]; local: THREE.Matrix4 }; pieces: Piece[] }) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  useLayoutEffect(() => {
+    const mesh = ref.current;
+    if (!mesh) return;
+    const m = new THREE.Matrix4(); const q = new THREE.Quaternion(); const up = new THREE.Vector3(0, 1, 0);
+    pieces.forEach((p, i) => {
+      m.compose(new THREE.Vector3(p.x, p.y, p.z), q.setFromAxisAngle(up, p.rot), new THREE.Vector3(p.scale, p.scale, p.scale));
+      mesh.setMatrixAt(i, m.clone().multiply(part.local));
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  }, [pieces, part]);
+  return <instancedMesh ref={ref} args={[part.geometry, part.material, pieces.length]} castShadow receiveShadow frustumCulled={false} />;
+}
+
 export function RudyHexTerrain({ structures }: { structures: Structure[] }) {
   const pieces = useMemo(() => islandPieces(structures), [structures]);
+  const byUrl = useMemo(() => {
+    const g = new Map<string, Piece[]>();
+    for (const p of pieces) g.set(p.url, [...(g.get(p.url) ?? []), p]);
+    return [...g.entries()];
+  }, [pieces]);
   return (
     <group>
-      {pieces.map((p) => (
-        <KayModel
-          key={p.key + p.url}
-          url={p.url}
-          position={[p.x, p.y, p.z]}
-          rotation={p.rot}
-          scale={p.scale}
-        />
-      ))}
-      <KayModel url="nature/cloud_big.gltf" position={[-16, 14, -12]} scale={2.4} />
-      <KayModel url="nature/cloud_small.gltf" position={[18, 16, -20]} scale={2.4} />
-      <KayModel url="nature/cloud_big.gltf" position={[22, 13, 10]} scale={2} />
+      {byUrl.map(([url, list]) => <Suspense key={url} fallback={null}><InstancedSet url={url} pieces={list} /></Suspense>)}
+      <KayModel url="nature/cloud_big.gltf" position={[-30, 22, -24]} scale={3.4} />
+      <KayModel url="nature/cloud_small.gltf" position={[34, 26, -38]} scale={3.4} />
+      <KayModel url="nature/cloud_big.gltf" position={[40, 20, 18]} scale={3} />
     </group>
   );
 }
