@@ -49,7 +49,19 @@ export const BASE_LAYOUT: Record<StructureKind, Part[]> = {
   vault: [['container_red', 3.0, 0, 0, 0.3], ['barrier_single', 1.6, 1.7, 1.0, 0]],
 };
 
+// HQ: a modern command complex from CC0 KayKit Space Base modules (public/rudy/kaykit/LICENSE-spacebase.txt).
+const HQ_PARTS: [string, number, number, number][] = [
+  ['basemodule_A', 0, -0.6, 0], ['basemodule_B', 3.6, -0.6, 0], ['basemodule_garage', -3.6, -0.6, 0],
+  ['landingpad_small', 0, 3.6, 0], ['cargo_A_stacked', 4.4, 3.2, 0.4], ['containers_B', -4.4, 3.4, 0],
+];
+
 export function MilitaryBase({ kind, team }: { kind: StructureKind; team: Team }) {
+  if (kind === 'command') return (<>
+    {HQ_PARTS.map(([n, x, z, r]) => <KayModel key={n} url={`spacebase/${n}.gltf`} position={[x, 0, z]} rotation={r} scale={1.65} />)}
+    <MilModel name="satellite_dish" size={2.4} position={[-1.7, 2.4, -0.6]} rotation={0.6} />
+    <MilModel name="antenna" size={3.4} position={[1.8, 2.4, -1.2]} />
+    <KayModel url={`props/flag_${team}.gltf`} position={[-2.2, 0, 3.2]} scale={2} />
+  </>);
   return (<>
     {BASE_LAYOUT[kind].map(([name, size, x, z, rot], i) => <MilModel key={i} name={name} size={size} position={[x, 0, z]} rotation={rot} />)}
     <KayModel url={`props/flag_${team}.gltf`} position={[-1.9, 0, -1.9]} scale={2} />
