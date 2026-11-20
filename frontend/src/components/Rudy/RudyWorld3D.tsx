@@ -11,6 +11,7 @@ import { RudyForces } from './RudyForces';
 import { RudyHexTerrain } from './RudyHexTerrain';
 import { RudyBaseDressing } from './RudyBaseDressing';
 import { RudyMarch } from './RudyMarch';
+import { RudyPost } from './RudyPost';
 import { KayBuilding, KayTrooper, teamColor, teamFor } from './RudyKayKit';
 import { RudyMinimap } from './RudyMinimap';
 import {
@@ -234,6 +235,7 @@ function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, se
         <RudyBaseDressing structures={world.structures} />
       </Suspense>
       <RudyMarch structures={world.structures} reduced={reduced} />
+      <RudyPost />
       {world.structures.map((s) => (
         <StructureView key={s.id} s={s} hovered={hover?.kind === 'structure' && hover.id === s.id}
           onHover={setHover} onPick={() => onStationSelect(s.id)} onFly={() => onFocus([s.pos[0], 0, s.pos[1]])} />
@@ -329,7 +331,7 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
     <div className={`${full ? 'fixed inset-0 z-[9999] h-screen' : 'relative h-[34rem] rounded-lg'} w-full overflow-hidden bg-[#050b14] outline-none focus-visible:ring-2 focus-visible:ring-[#38e1ff]`}
       tabIndex={0} role="application" onKeyDown={onKeyDown}
       aria-label={`RUDY Command, ${mode === 'cutaway' ? 'cutaway spire' : 'field map'} 3D view. Use the left and right arrow keys to step through workers; the worker list button shows every worker as text.`}>
-      <Canvas key={mode} shadows={mode === 'field'} dpr={[1, 2]} frameloop={visible ? 'always' : 'never'}
+      <Canvas key={mode} shadows={mode === 'field' ? 'soft' : false} dpr={[1, 2]} frameloop={visible ? 'always' : 'never'}
         camera={mode === 'cutaway'
           ? { position: cutCam.position, fov: cutCam.fov, near: 0.5, far: 300 }
           : { position: [0, 34, 34], fov: 38, near: 0.5, far: 250 }}
