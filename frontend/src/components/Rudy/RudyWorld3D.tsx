@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Canvas, useFrame, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { RudyMission } from '../../lib/rudy-feed';
@@ -7,6 +7,7 @@ import { CutawayScene, cutawayCamera } from './RudyCutaway';
 import { RudyAlertCard } from './RudyAlertCard';
 import { RudyAskWidget } from './RudyAskWidget';
 import { RudyForces } from './RudyForces';
+import { RudyGlbAgent } from './RudyGlbAgent';
 import { RudyMinimap } from './RudyMinimap';
 import {
   AgentBody, animateAgent, Controls, CYAN, GOLD, hasWebGL, Inspector, Label, Mat, PerfProbe, SkyFx, skyFor, useAgentRig,
@@ -108,6 +109,7 @@ function UnitView({ unit, officer, selected, onHover, onPick, reduced }: {
 }) {
   const root = useRef<THREE.Group>(null);
   const rig = useAgentRig();
+  const [walking, setWalking] = useState(false);
   const [tx, tz] = unit.pos;
   const target = useMemo(() => new THREE.Vector3(tx, 0, tz), [tx, tz]);
   // Place once on mount; later status changes walk the unit to its new spot instead of jumping.
@@ -127,6 +129,7 @@ function UnitView({ unit, officer, selected, onHover, onPick, reduced }: {
     const delta = target.clone().sub(g.position);
     const dist = delta.length();
     const moving = dist > 0.05 && !reduced;
+    if (moving !== walking) setWalking(moving);
     if (moving) {
       g.position.add(delta.multiplyScalar(Math.min(1, (3.2 * dt) / dist)));
       g.rotation.y = Math.atan2(target.x - g.position.x, target.z - g.position.z);
@@ -138,7 +141,9 @@ function UnitView({ unit, officer, selected, onHover, onPick, reduced }: {
       onPointerOver={(e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); onHover({ kind: 'unit', id: unit.id }); }}
       onPointerOut={() => onHover(null)}
       onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onPick(); }}>
-      <AgentBody rig={rig} color={color} officer={officer} selected={selected} />
+      <Suspense fallback={<AgentBody rig={rig} color={color} officer={officer} selected={selected} />}>
+        <RudyGlbAgent clip={walking ? 'walk' : officer ? 'idle' : pose === 'work' ? 'work' : pose === 'alarm' ? 'alarm' : 'wait'} tint={color} scale={0.85} />
+      </Suspense>
     </group>
   );
 }
