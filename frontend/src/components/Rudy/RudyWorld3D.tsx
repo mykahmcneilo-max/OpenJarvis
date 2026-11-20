@@ -395,8 +395,8 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
       <div className="pointer-events-none absolute left-3 top-3 rounded-md border border-[#38e1ff]/40 bg-[#081426]/70 px-2 py-1 font-mono text-[11px] tracking-widest text-[#7fd8ff] backdrop-blur">
         {mode === 'cutaway' ? 'COMMAND SPIRE' : 'BATTLE MAP'} · {shown.length} of {missions.length} missions shown · {shown.filter((m) => m.status === 'blocked').length} incidents in view
       </div>
-      {detail && <aside aria-label="Selected bot" className="rudy-reveal pointer-events-auto absolute bottom-20 right-3 top-24 w-[24rem] max-w-[calc(100%-1.5rem)] overflow-y-auto rounded-3xl border border-white/30 bg-[#0b1726]/60 p-2 text-white shadow-2xl backdrop-blur-2xl">
-        {onCloseDetail && <button type="button" onClick={onCloseDetail} aria-label="Close details" className="float-right m-1 rounded-full bg-white/15 px-2.5 py-1 text-sm hover:bg-white/25">✕</button>}
+      {detail && <aside aria-label="Selected bot" className="rudy-reveal pointer-events-auto absolute bottom-4 left-3 top-24 z-10 w-[24rem] max-w-[calc(100%-1.5rem)] overflow-y-auto rounded-3xl shadow-2xl">
+        {onCloseDetail && <button type="button" onClick={onCloseDetail} aria-label="Close details" className="sticky top-2 z-10 float-right m-2 rounded-full bg-[#0b1726]/80 px-2.5 py-1 text-sm text-white hover:bg-[#0b1726]">✕</button>}
         {detail}
       </aside>}
       {/* Glass drop-down (user: "no sidebars, just the world, a glass drop-down at the side with all the stuff"). */}
