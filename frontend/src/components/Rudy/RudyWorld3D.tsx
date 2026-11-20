@@ -8,13 +8,14 @@ import { CutawayScene, cutawayCamera } from './RudyCutaway';
 import { RudyAlertCard } from './RudyAlertCard';
 import { RudyAskWidget } from './RudyAskWidget';
 import { RudyForces } from './RudyForces';
-import { RudyGlbAgent } from './RudyGlbAgent';
+import { RudyHexTerrain } from './RudyHexTerrain';
+import { KayBuilding, KayTrooper, teamColor, teamFor } from './RudyKayKit';
 import { RudyMinimap } from './RudyMinimap';
 import {
   AgentBody, animateAgent, Controls, CYAN, GOLD, hasWebGL, Inspector, Label, Mat, PerfProbe, SkyFx, skyFor, useAgentRig,
   type Focus, type Hover, type PerfSample, type Sky,
 } from './rudy-3d-kit';
-import { buildWorld, statusColor, type Incident, type Structure, type Unit } from './world-layout';
+import { buildWorld, officerFor, statusColor, type Incident, type Structure, type Unit } from './world-layout';
 
 // RUDY Command 3D (D-031 / D-033). Two views of the same live missions: the Cutaway command spire
 // (default) and the Field HQ map. Same props as RudyFloor so the page can swap them.
@@ -84,23 +85,21 @@ function Building({ s }: { s: Structure }) {
 function StructureView({ s, hovered, onHover, onPick, onFly }: {
   s: Structure; hovered: boolean; onHover: (h: Hover) => void; onPick: () => void; onFly: () => void;
 }) {
-  const tall = s.kind === 'command' ? 11.4 : s.kind === 'tower' ? 6.2 : 3.6;
+  const tall = s.kind === 'command' ? 7.5 : 5;
   return (
     <group position={[s.pos[0], 0, s.pos[1]]}
       onPointerOver={(e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); onHover({ kind: 'structure', id: s.id }); }}
       onPointerOut={() => onHover(null)}
       onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onPick(); }}
       onDoubleClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onFly(); }}>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]} receiveShadow>
-        <circleGeometry args={[s.kind === 'command' ? 5 : 3.6, 40]} />
-        <meshStandardMaterial color={hovered ? '#14304d' : '#0b1829'} emissive={CYAN} emissiveIntensity={hovered ? 0.12 : 0.015} />
-      </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, 0]}>
-        <ringGeometry args={[s.kind === 'command' ? 4.85 : 3.45, s.kind === 'command' ? 5 : 3.6, 48]} />
-        <meshBasicMaterial color={CYAN} transparent opacity={hovered ? 0.95 : 0.35} />
+        <ringGeometry args={[s.kind === 'command' ? 3.9 : 2.7, s.kind === 'command' ? 4.1 : 2.9, 6]} />
+        <meshBasicMaterial color={teamColor[teamFor(s.officer)]} transparent opacity={hovered ? 0.95 : 0.4} />
       </mesh>
-      <Building s={s} />
-      <Label text={s.label} sub={s.active ? `${s.active} active · ${s.officer}` : s.officer} position={[0, tall, 0]} />
+      <Suspense fallback={<Building s={s} />}>
+        <KayBuilding kind={s.kind} team={teamFor(s.officer)} scale={s.kind === 'command' ? 2.6 : 2} />
+      </Suspense>
+      {(hovered || s.kind === 'command') && <Label text={s.label} sub={s.active ? `${s.active} active · ${s.officer}` : s.officer} position={[0, tall, 0]} />}
     </group>
   );
 }
@@ -138,12 +137,13 @@ function UnitView({ unit, officer, selected, onHover, onPick, reduced }: {
     animateAgent(rig, t, moving, officer ? 'review' : pose, reduced);
   });
   return (
-    <group ref={root} scale={officer ? 1.35 : 1}
+    <group ref={root}
       onPointerOver={(e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); onHover({ kind: 'unit', id: unit.id }); }}
       onPointerOut={() => onHover(null)}
       onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onPick(); }}>
       <Suspense fallback={<AgentBody rig={rig} color={color} officer={officer} selected={selected} />}>
-        <RudyGlbAgent clip={walking ? 'walk' : officer ? 'idle' : pose === 'work' ? 'work' : pose === 'alarm' ? 'alarm' : 'wait'} tint={color} scale={0.85} officer={officer} />
+        <KayTrooper clip={walking ? 'walk' : officer ? 'idle' : pose === 'work' ? 'work' : pose === 'alarm' ? 'alarm' : 'wait'}
+          team={teamFor(officerFor(unit.station))} variant={officer ? 'Barbarian' : 'Knight'} scale={officer ? 0.62 : 0.95} />
       </Suspense>
     </group>
   );
@@ -201,19 +201,33 @@ function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, se
   onStationSelect: (id: string) => void; hover: Hover; setHover: (h: Hover) => void; reduced: boolean;
   focus: Focus; onFocus: (at: [number, number, number]) => void; sky: Sky;
 }) {
-  const world = useMemo(() => buildWorld(missions), [missions]);
+  const world = useMemo(() => {
+    const w = buildWorld(missions);
+    // KayKit buildings fill a whole hex, so troops muster further out from their station than the old markers.
+    const at = new Map(w.structures.map((s) => [s.id, s.pos]));
+    const spread = (u: Unit): Unit => {
+      const [sx, sz] = at.get(u.station) ?? [0, 0];
+      const k = u.station === 'hq' ? 2.1 : 1.8;
+      return { ...u, pos: [sx + (u.pos[0] - sx) * k, sz + (u.pos[1] - sz) * k] };
+    };
+    const units = w.units.map(spread);
+    const moved = new Map(units.map((u) => [u.id, u.pos]));
+    return { ...w, units, incidents: w.incidents.map((i) => {
+      const p = moved.get(i.missionId);
+      return p ? { ...i, pos: [p[0] - 0.9, p[1] - 0.9] as [number, number] } : i;
+    }) };
+  }, [missions]);
   return (
     <>
-      <color attach="background" args={[sky.bg]} />
-      <fog attach="fog" args={[sky.bg, 38, 80]} />
-      <hemisphereLight args={['#9fd4ff', '#0b1220', 0.25 + sky.light * 0.4]} />
+      <color attach="background" args={['#86bfe0']} />
+      <fog attach="fog" args={['#86bfe0', 55, 110]} />
+      <hemisphereLight args={['#e4f3ff', '#4a3a28', 0.7 + sky.light * 0.5]} />
       <SkyFx sky={sky} reduced={reduced} box={{ x: 32, y0: 0, y1: 26, z0: -32, z1: 32 }} />
-      <directionalLight position={[18, 26, 10]} intensity={0.4 + sky.light * 0.9} castShadow shadow-mapSize={[1024, 1024]}
-        shadow-camera-left={-24} shadow-camera-right={24} shadow-camera-top={24} shadow-camera-bottom={-24} />
-      <spotLight position={[0, 22, 0]} angle={0.32} penumbra={0.6} intensity={140} distance={40} color="#bfeaff" />
-      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[90, 90]} /><meshStandardMaterial color="#0c1a2c" /></mesh>
-      <gridHelper args={[90, 45, '#16314f', '#10243b']} position={[0, 0.01, 0]} />
-      <Roads structures={world.structures} />
+      <directionalLight position={[-20, 32, 14]} intensity={1.2 + sky.light * 1.2} color="#fff6e8" castShadow shadow-mapSize={[2048, 2048]}
+        shadow-bias={-0.0004} shadow-camera-left={-34} shadow-camera-right={34} shadow-camera-top={34} shadow-camera-bottom={-34} />
+      <Suspense fallback={<mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow><circleGeometry args={[30, 6]} /><meshStandardMaterial color="#6f9a4c" /></mesh>}>
+        <RudyHexTerrain structures={world.structures} />
+      </Suspense>
       {world.structures.map((s) => (
         <StructureView key={s.id} s={s} hovered={hover?.kind === 'structure' && hover.id === s.id}
           onHover={setHover} onPick={() => onStationSelect(s.id)} onFly={() => onFocus([s.pos[0], 0, s.pos[1]])} />
@@ -243,9 +257,9 @@ function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, se
 
 function readMode(): Mode {
   try {
-    return window.localStorage.getItem(MODE_KEY) === 'field' ? 'field' : 'cutaway';
+    return window.localStorage.getItem(MODE_KEY) === 'cutaway' ? 'cutaway' : 'field';
   } catch {
-    return 'cutaway';
+    return 'field';
   }
 }
 
@@ -312,7 +326,7 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
       <Canvas key={mode} shadows={mode === 'field'} dpr={[1, 2]} frameloop={visible ? 'always' : 'never'}
         camera={mode === 'cutaway'
           ? { position: cutCam.position, fov: cutCam.fov, near: 0.5, far: 300 }
-          : { position: [27, 25, 27], fov: 42, near: 0.5, far: 200 }}
+          : { position: [0, 34, 34], fov: 38, near: 0.5, far: 250 }}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
         onCreated={({ gl }) => { gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05; }}
         onPointerMissed={() => setHover(null)}>
@@ -332,13 +346,13 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
         {Math.round(perf.fps)} fps · {perf.ms.toFixed(1)} ms · {perf.calls} draws · {sky.phase} · {sky.weather}
       </div>}
       <div className="pointer-events-none absolute left-3 top-3 rounded-md border border-[#38e1ff]/40 bg-[#081426]/70 px-2 py-1 font-mono text-[11px] tracking-widest text-[#7fd8ff] backdrop-blur">
-        {mode === 'cutaway' ? 'COMMAND SPIRE' : 'FIELD HQ'} · {shown.length} of {missions.length} missions shown · {shown.filter((m) => m.status === 'blocked').length} incidents in view
+        {mode === 'cutaway' ? 'COMMAND SPIRE' : 'BATTLE MAP'} · {shown.length} of {missions.length} missions shown · {shown.filter((m) => m.status === 'blocked').length} incidents in view
       </div>
       <div role="group" aria-label="3D view" className="pointer-events-none absolute bottom-3 left-3 flex gap-1 rounded-lg border border-[#38e1ff]/40 bg-[#081426]/75 p-1 backdrop-blur">
-        {(['cutaway', 'field'] as const).map((m) => (
+        {(['field', 'cutaway'] as const).map((m) => (
           <button key={m} type="button" aria-pressed={mode === m} onClick={() => choose(m)}
             className={`${toggle} ${mode === m ? 'bg-[#38e1ff] text-[#06121f]' : 'text-[#7fd8ff] hover:bg-[#12304d]'}`}>
-            {m === 'cutaway' ? 'CUTAWAY' : 'FIELD'}
+            {m === 'cutaway' ? 'SPIRE' : 'MAP'}
           </button>
         ))}
         <button type="button" aria-pressed={forces} onClick={() => setForces((v) => !v)}

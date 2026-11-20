@@ -10,6 +10,7 @@ import {
 } from './rudy-3d-kit';
 import { RudyGlbAgent, type AgentClip } from './RudyGlbAgent';
 import { RudyProp } from './RudyProp';
+import { PlateMaterial, RockMaterial } from './RudySurfaces';
 import { statusColor } from './world-layout';
 
 const clipFor: Record<CutawayUnit['pose'], AgentClip> = {
@@ -20,9 +21,9 @@ function Marker({ color, selected, glyph }: { color: string; selected: boolean; 
   return <>
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]}>
       <ringGeometry args={[0.38, selected ? 0.62 : 0.5, 28]} />
-      <meshBasicMaterial color={selected ? '#ffffff' : color} transparent opacity={0.9} />
+      <meshBasicMaterial color={selected ? '#ffffff' : color} transparent opacity={selected ? 0.9 : 0.45} />
     </mesh>
-    <mesh ref={glyph} position={[0, 2.25, 0]}><octahedronGeometry args={[0.13, 0]} /><Mat color={color} intensity={2.2} /></mesh>
+    {selected && <mesh ref={glyph} position={[0, 2.25, 0]}><octahedronGeometry args={[0.13, 0]} /><Mat color={color} intensity={2.2} /></mesh>}
   </>;
 }
 
@@ -36,6 +37,10 @@ const wallTint: Record<Room['kind'], string> = {
 const lampTint: Record<Room['kind'], string> = {
   command: '#9fe6ff', camp: '#b8ffcf', barracks: '#ffe2b0', workshop: '#ffd59a',
   depot: '#a8f0ff', tower: '#d3c2ff', vault: '#ffe7a3',
+};
+const plateTint: Record<Room['kind'], string> = {
+  command: '#7f9bbd', camp: '#86a08c', barracks: '#9097a8', workshop: '#a39a86',
+  depot: '#86a0ad', tower: '#978db0', vault: '#a89a74',
 };
 
 function Props({ room, width }: { room: Room; width: number }) {
@@ -112,9 +117,11 @@ function RoomView({ room, hovered, onHover, onPick, onFly, reduced }: {
       onPointerOut={() => onHover(null)}
       onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onPick(); }}
       onDoubleClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onFly(); }}>
-      <mesh position={[0, -0.12, 0]} receiveShadow><boxGeometry args={[width, 0.24, ROOM_DEPTH]} /><Mat color="#1a2a40" /></mesh>
-      <mesh position={[0, FLOOR_H / 2 - 0.12, -ROOM_DEPTH / 2]}><boxGeometry args={[width, FLOOR_H - 0.24, 0.12]} />
-        <Mat color={wallTint[room.kind]} emissive={hovered ? CYAN : wallTint[room.kind]} intensity={hovered ? 0.12 : lit ? 0.06 : 0} /></mesh>
+      <Suspense fallback={<mesh position={[0, -0.12, 0]}><boxGeometry args={[width, 0.24, ROOM_DEPTH]} /><Mat color="#1a2a40" /></mesh>}>
+        <mesh position={[0, -0.12, 0]} receiveShadow><boxGeometry args={[width, 0.24, ROOM_DEPTH]} /><PlateMaterial rx={width / 2} ry={1} tint="#5d6470" /></mesh>
+        <mesh position={[0, FLOOR_H / 2 - 0.12, -ROOM_DEPTH / 2]}><boxGeometry args={[width, FLOOR_H - 0.24, 0.12]} />
+          <PlateMaterial rx={width / 2.2} ry={1.3} tint={plateTint[room.kind]} emissive={hovered ? CYAN : '#000000'} intensity={hovered ? 0.12 : 0} /></mesh>
+      </Suspense>
       <mesh position={[0, FLOOR_H - 0.3, 0]}><boxGeometry args={[width, 0.12, ROOM_DEPTH]} /><Mat color="#141f30" /></mesh>
       <mesh position={[0, FLOOR_H - 0.4, ROOM_DEPTH / 2 - 0.3]}><boxGeometry args={[width - 0.4, 0.05, 0.08]} />
         <Mat color={lampTint[room.kind]} intensity={lit ? 2.2 : 0.3} /></mesh>
@@ -127,7 +134,7 @@ function RoomView({ room, hovered, onHover, onPick, onFly, reduced }: {
           <RudyGlbAgent officer clip={room.open ? 'work' : 'idle'} tint={GOLD} scale={0.6} />
         </group>
       </Suspense>
-      <Label text={room.label} sub={`${room.open} open · ${room.officer}`} position={[-width / 2 + 1.95, FLOOR_H - 0.9, ROOM_DEPTH / 2 - 0.1]} scale={[3.6, 0.9]} />
+      <Label text={room.label} sub={`${room.open} open · ${room.officer}`} position={[-width / 2 + 1.5, FLOOR_H - 0.75, ROOM_DEPTH / 2 - 0.1]} scale={[2.7, 0.68]} />
       {room.progress !== null && <group position={[width / 2 - barW / 2 - 0.4, FLOOR_H - 0.62, ROOM_DEPTH / 2 - 0.05]}>
         <mesh><boxGeometry args={[barW, 0.12, 0.04]} /><meshBasicMaterial color="#0f2238" /></mesh>
         <mesh position={[-barW / 2 + (barW * room.progress) / 2, 0, 0.01]} scale={[Math.max(room.progress, 0.001), 1, 1]}>
@@ -139,18 +146,9 @@ function RoomView({ room, hovered, onHover, onPick, onFly, reduced }: {
       </mesh>}
       {room.blocked > 0 && <>
         <pointLight ref={alarm} position={[0, FLOOR_H - 1, 0.4]} color="#ff2a40" intensity={14} distance={width + 2} decay={1.4} />
-        {[[0, FLOOR_H - 0.22, width, 0.08], [0, 0.04, width, 0.08]].map(([x, y, w, h], i) => (
+        {[[0, 0.04, width, 0.06]].map(([x, y, w, h], i) => (
           <mesh key={i} position={[x, y, ROOM_DEPTH / 2]}><boxGeometry args={[w, h, 0.05]} /><Mat color="#ff4d5e" intensity={2} /></mesh>
         ))}
-        {[-1, 1].map((s) => <mesh key={s} position={[s * (width / 2 - 0.02), FLOOR_H / 2 - 0.1, ROOM_DEPTH / 2]}><boxGeometry args={[0.08, FLOOR_H - 0.3, 0.05]} /><Mat color="#ff4d5e" intensity={2} /></mesh>)}
-        <group ref={swarm} position={[0, 1.4, 0]}>
-          {Array.from({ length: 6 }, (_, i) => {
-            const a = (i / 6) * Math.PI * 2;
-            return <mesh key={i} position={[Math.cos(a) * 0.7, Math.sin(i * 1.7) * 0.25, Math.sin(a) * 0.5]}>
-              <octahedronGeometry args={[0.11, 0]} /><Mat color="#3a0d14" emissive="#ff4d5e" intensity={2.2} />
-            </mesh>;
-          })}
-        </group>
       </>}
     </group>
   );
@@ -258,17 +256,10 @@ function Surface({ width }: { width: number }) {
 
 function Strata({ floors, width }: { floors: number; width: number }) {
   const depth = floors * FLOOR_H + 3;
-  const veins = useMemo(() => Array.from({ length: 26 }, (_, i) => {
-    const r = (n: number) => ((Math.sin(i * 127.1 + n * 311.7) * 43758.5453) % 1 + 1) % 1;
-    return { x: (r(1) - 0.5) * width, y: -0.8 - r(2) * (depth - 1), w: 1 + r(3) * 4, a: (r(4) - 0.5) * 0.8 };
-  }), [width, depth]);
   return (
-    <group>
-      <mesh position={[0, -depth / 2, -1.75]}><planeGeometry args={[width, depth]} /><Mat color="#0b1626" /></mesh>
-      {veins.map((v, i) => <mesh key={i} position={[v.x, v.y, -1.7]} rotation={[0, 0, v.a]}>
-        <planeGeometry args={[v.w, 0.04]} /><meshBasicMaterial color={CYAN} transparent opacity={0.16} />
-      </mesh>)}
-    </group>
+    <Suspense fallback={<mesh position={[0, -depth / 2, -1.75]}><planeGeometry args={[width, depth]} /><Mat color="#0b1626" /></mesh>}>
+      <mesh position={[0, -depth / 2, -1.75]}><planeGeometry args={[width, depth]} /><RockMaterial rx={width / 9} ry={depth / 9} /></mesh>
+    </Suspense>
   );
 }
 
