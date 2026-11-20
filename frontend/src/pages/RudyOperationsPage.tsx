@@ -51,8 +51,11 @@ export function RudyMissionBoard({ view, missions }: { view: View; missions: Rud
   const rows = missions.filter((mission) => (!department || departmentId(mission) === department)
     && (!status || mission.status === status));
 
+  // On the Command map the floor takes the full width; the inspect panel appears only once something
+  // is selected (details on demand), instead of an empty "Select a worker" panel squeezing the map.
+  const mapFirst = view === 'command' && showFloor;
   return (
-    <div className="grid items-start gap-4 @min-[49rem]:grid-cols-[minmax(0,1fr)_minmax(17rem,22rem)]">
+    <div className={`grid items-start gap-4 ${mapFirst ? '' : '@min-[49rem]:grid-cols-[minmax(0,1fr)_minmax(17rem,22rem)]'}`}>
       <section aria-label={view === 'command' ? 'Operations floor' : titles[view]} className="min-w-0 space-y-3">
         {view === 'command' && (
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -116,7 +119,7 @@ export function RudyMissionBoard({ view, missions }: { view: View; missions: Rud
           </>
         )}
       </section>
-      <RudyMissionInspector mission={selected} operator={view === 'missions'} />
+      {(!mapFirst || selected) && <RudyMissionInspector mission={selected} operator={view === 'missions'} />}
     </div>
   );
 }
