@@ -26,7 +26,7 @@ def main(argv: list[str]) -> None:
             kv,
             idem_key=kv.pop("idem", None),
             department=PLAYBOOKS[pb]["department"],
-            worker=PLAYBOOKS[pb]["worker"],
+            worker=PLAYBOOKS[pb].get("worker", ""),
         )
         m = run(st, mid, PLAYBOOKS)
         print(

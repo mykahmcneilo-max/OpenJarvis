@@ -281,7 +281,7 @@ def create(body: dict) -> dict:
                 inp,
                 idem_key=idem,
                 department=PLAYBOOKS[pb]["department"],
-                worker=PLAYBOOKS[pb]["worker"],
+                worker=PLAYBOOKS[pb].get("worker", ""),
             )
         if ask is not None:
             with ASK_LOCK:

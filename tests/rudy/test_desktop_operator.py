@@ -70,3 +70,14 @@ def test_desktop_inspection_projects_school_provenance_and_operator_capabilities
         "date": "2026-11-19",
     }
     assert detail["operator_actions"] == ["cancel", "retry"]
+
+
+def test_api_creates_missions_for_playbooks_without_a_fixed_worker(tmp_path, monkeypatch):
+    from openjarvis.rudy import server
+
+    monkeypatch.setenv("RUDY_HOME", str(tmp_path))
+    monkeypatch.setattr(server, "_enqueue", lambda mid: None)
+    client = TestClient(server.app, base_url=f"http://127.0.0.1:{server.PORT}")
+    r = client.post("/api/missions", headers={"X-RUDY-Token": server.TOKEN},
+                    json={"playbook": "reliability.jarvis_health", "idem": "t-health"})
+    assert r.status_code == 200, r.text
