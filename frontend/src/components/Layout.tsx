@@ -49,8 +49,8 @@ export function Layout() {
           <span>Cannot reach OpenJarvis backend</span>
           <button
             onClick={() => navigate('/settings')}
-            className="text-sm underline cursor-pointer ml-auto shrink-0"
-            style={{ color: 'var(--color-accent)' }}
+            className="text-sm font-semibold underline cursor-pointer ml-auto shrink-0"
+            style={{ color: 'var(--color-text)' }}
           >
             Change URL
           </button>
