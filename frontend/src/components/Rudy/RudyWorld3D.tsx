@@ -308,6 +308,12 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
   const allied = useMemo(() => buildForces(report.data?.teams ?? []), [report.data]);
   // Keyboard focus shows the same glass inspector as hover (prompt v3: hover or keyboard focus).
   const [keyInspect, setKeyInspect] = useState(false);
+  // The keyboard inspector is a pop-up, not a fixture: it closes after 6 s or as soon as the pointer moves on the map.
+  useEffect(() => {
+    if (!keyInspect) return;
+    const t = window.setTimeout(() => setKeyInspect(false), 6000);
+    return () => window.clearTimeout(t);
+  }, [keyInspect, selectedId]);
   const [full, setFull] = useState(false);
   const [visible, setVisible] = useState(() => document.visibilityState !== 'hidden');
   const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -352,13 +358,13 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
   if (!supported) return null;
   const cutCam = cutawayCamera(missions, now);
   const view = (
-    <div className={`${full ? 'fixed inset-0 z-[9999] h-screen' : 'relative h-[34rem] rounded-lg'} w-full overflow-hidden bg-[#050b14] outline-none focus-visible:ring-2 focus-visible:ring-[#38e1ff]`}
-      tabIndex={0} role="application" onKeyDown={onKeyDown}
+    <div className={`${full ? 'fixed inset-0 z-[9999] h-screen' : 'relative h-[calc(100vh-7rem)] min-h-[34rem] rounded-lg'} w-full overflow-hidden bg-[#050b14] outline-none focus-visible:ring-2 focus-visible:ring-[#38e1ff]`}
+      tabIndex={0} role="application" onKeyDown={onKeyDown} onPointerMove={() => keyInspect && setKeyInspect(false)}
       aria-label={`RUDY Command, ${mode === 'cutaway' ? 'cutaway spire' : 'field map'} 3D view. Use the left and right arrow keys to step through workers; the worker list button shows every worker as text.`}>
       <Canvas key={mode} shadows={mode === 'field' ? 'soft' : false} dpr={[1, 2]} frameloop={visible ? 'always' : 'never'}
         camera={mode === 'cutaway'
           ? { position: cutCam.position, fov: cutCam.fov, near: 0.5, far: 300 }
-          : { position: [0, 34, 34], fov: 38, near: 0.5, far: 250 }}
+          : { position: [0, 27, 27], fov: 40, near: 0.5, far: 250 }}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
         onCreated={({ gl }) => { gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05; }}
         onPointerMissed={() => setHover(null)}>
