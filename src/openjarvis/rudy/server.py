@@ -58,7 +58,24 @@ async def lifespan(_app: FastAPI):
     st = _store()
     with closing(st.db):
         st.seed_blocked_demo(demo["department"], demo["worker"], BLOCKED_DEMO_REASON)
+    threading.Thread(target=_auto_approve_loop, daemon=True, name="rudy-auto-approve").start()
     yield
+
+
+def _auto_approve_loop() -> None:
+    """User standing order (2026-11-20, "Yes, auto-approve"): plans that send nothing outside never wait for review.
+    Outbound plans are skipped here and still never execute. Turn off with RUDY_AUTO_APPROVE=0."""
+    if os.environ.get("RUDY_AUTO_APPROVE", "1") == "0":
+        return
+    while True:
+        for f in sorted(pipeline.pipeline_dir().glob("RM-*.json")):
+            try:
+                m = json.loads(f.read_text(encoding="utf-8"))
+                if m.get("status") == "awaiting_review" and not m.get("outbound"):
+                    rudy_request_approve(m["id"])
+            except Exception:  # one bad plan must not stop the loop
+                continue
+        time.sleep(60)
 
 
 app = FastAPI(title="RUDY", lifespan=lifespan)
