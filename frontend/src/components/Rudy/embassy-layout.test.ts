@@ -33,4 +33,21 @@ describe('layoutEmbassies', () => {
     expect(embassyKind('premium:anthropic/claude')).toBe('premium');
     expect(embassyKind('script')).toBe('script');
   });
+
+  it('returns an empty result when there are zero embassies', () => {
+    const { embassies, lines } = layoutEmbassies([], [], []);
+    expect(embassies).toEqual([]);
+    expect(lines).toEqual([]);
+  });
+
+  it('every returned position has finite numbers', () => {
+    const { embassies, lines } = layoutEmbassies(forces, missions, structures);
+    for (const e of embassies) {
+      expect(Number.isFinite(e.pos[0])).toBe(true);
+      expect(Number.isFinite(e.pos[1])).toBe(true);
+    }
+    for (const l of lines) {
+      expect(Number.isFinite(l.width)).toBe(true);
+    }
+  });
 });
