@@ -20,4 +20,17 @@ describe('basePieces', () => {
     expect(props).toHaveLength(4);
     for (const p of props) expect(Math.hypot(p.x - 0, p.z + 11.5)).toBeLessThan(4.4);
   });
+
+  it('every generated prop position is finite', () => {
+    for (const piece of pieces) {
+      expect(Number.isFinite(piece.x)).toBe(true);
+      expect(Number.isFinite(piece.z)).toBe(true);
+    }
+  });
+
+  it('the same seed gives the same output', () => {
+    const firstRun = basePieces([st('hq', 'command', [0, 0]), st('school', 'barracks', [0, -11.5], 4)]);
+    const secondRun = basePieces([st('hq', 'command', [0, 0]), st('school', 'barracks', [0, -11.5], 4)]);
+    expect(firstRun).toEqual(secondRun);
+  });
 });
