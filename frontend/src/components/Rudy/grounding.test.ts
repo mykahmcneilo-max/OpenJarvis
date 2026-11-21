@@ -35,3 +35,13 @@ describe('grounding', () => {
     expect(labelY(5, 1)).toBe(6);
   });
 });
+
+describe('bboxMinY and rigged models', () => {
+  it('ignores skinned meshes', () => {
+    const holder = new THREE.Group();
+    holder.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1))); // min y -0.5
+    const skinned = new THREE.SkinnedMesh(new THREE.BoxGeometry(1, 40, 1));
+    holder.add(skinned);
+    expect(bboxMinY(holder)).toBeCloseTo(-0.5);
+  });
+});

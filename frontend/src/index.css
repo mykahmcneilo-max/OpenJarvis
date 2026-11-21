@@ -800,3 +800,8 @@
 .rudy-bob { animation: rudy-bob 2.6s ease-in-out infinite; }
 @keyframes rudy-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .rudy-bob { animation: none; } }
+.rudy-pop { animation: rudy-pop 180ms ease-out both; transform-origin: bottom left; }
+@keyframes rudy-pop { from { opacity: 0; transform: translateY(6px) scale(0.94); } to { opacity: 1; transform: none; } }
+.rudy-typing { animation: rudy-typing 900ms ease-in-out infinite; }
+@keyframes rudy-typing { 0%, 100% { opacity: 0.3; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-2px); } }
+@media (prefers-reduced-motion: reduce) { .rudy-pop, .rudy-typing { animation: none; } }

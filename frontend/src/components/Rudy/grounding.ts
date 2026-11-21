@@ -35,7 +35,15 @@ export function terrainHeightAt(x: number, z: number): number {
 
 /** Local-space lowest point of a model (its bounding box min y); 0 for an empty model. */
 export function bboxMinY(obj: THREE.Object3D): number {
-  const box = new THREE.Box3().setFromObject(obj, true);
+  // Rigged (skinned) meshes are skipped: their box depends on the bind pose and can be wildly off. Characters stand on the origin.
+  const box = new THREE.Box3(); const part = new THREE.Box3();
+  obj.updateWorldMatrix(true, true);
+  obj.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || (m as THREE.SkinnedMesh).isSkinnedMesh) return;
+    part.setFromObject(m, true);
+    box.union(part);
+  });
   return box.isEmpty() ? 0 : box.min.y;
 }
 

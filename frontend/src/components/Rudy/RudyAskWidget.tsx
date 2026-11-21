@@ -3,11 +3,12 @@ import { approveRudyOrder, sendRudyOrder, type RudyMission, type RudyOrder } fro
 import { departmentLabel } from './floor-layout';
 import { askRudy, askSuggestions, type RudyAnswer } from './ask-rudy';
 import { statusColor } from './world-layout';
+import { ReplyBubbles, type Say } from './RudyReplyBubbles';
 
 // The Ask RUDY widget (D-031): a small bot in the corner of the Command view. Answers come from the
 // live mission feed; every mission it names is a button that opens that mission.
 
-type Turn = { q: string; a: RudyAnswer; order?: RudyOrder; working?: boolean; error?: string; started?: number; approving?: boolean };
+type Turn = { id: number; q: string; a: RudyAnswer; order?: RudyOrder; working?: boolean; error?: string; started?: number; approving?: boolean };
 
 /** An order (not a question about missions) goes to RUDY's teams: no mission matched and it reads like a task. */
 const ORDER_VERBS = /^(please\s+)?(make|build|create|add|research|find|fix|review|send|expand|design|improve|update|change|remove|get|set|write|plan|prepare|draft|organize|organise|clean|test|ship|start|run|look into|figure out|give|put|move|turn)\b/i;
@@ -34,8 +35,20 @@ function BotIcon({ size = 22 }: { size?: number }) {
   );
 }
 
-export function RudyAskWidget({ missions, onOpen, onOpenChange }: { missions: RudyMission[]; onOpen: (id: string) => void; onOpenChange?: (open: boolean) => void; }) {
+/** What RUDY says for a turn (the text that becomes bubbles). */
+function replyText(turn: Turn): string {
+  return turn.working ? 'On it — briefing my officers…'
+    : turn.error ? `I couldn't reach my teams: ${turn.error}`
+    : turn.order ? `Got it. ${turn.order.lead_rank ?? 'Lead'} ${turn.order.lead_name ?? turn.order.lead} owns this (${turn.order.id}). I split it into ${turn.order.aspects.length} parts: ${turn.order.aspects.map((x) => `${x.title} → ${x.owner}`).join('; ')}. Research starts with your TikTok saves, then peer review; nothing ships until it passes the review gate.`
+    : turn.a.answer;
+}
+
+let turnCounter = 0;
+
+export function RudyAskWidget({ missions, onOpen, onOpenChange, openSignal = 0, onSay }: { missions: RudyMission[]; onOpen: (id: string) => void; onOpenChange?: (open: boolean) => void;
+  /** Bump to open the chat from outside (clicking the General on the map). */ openSignal?: number; /** Latest reply bubbles, mirrored above the General in the world. */ onSay?: (s: Say) => void; }) {
   const [open, setOpen] = useState(false);
+  useEffect(() => { if (openSignal > 0) setOpen(true); }, [openSignal]);
   const [text, setText] = useState('');
   const [turns, setTurns] = useState<Turn[]>([]);
   const input = useRef<HTMLInputElement>(null);
@@ -48,7 +61,7 @@ export function RudyAskWidget({ missions, onOpen, onOpenChange }: { missions: Ru
     if (!q.trim()) return;
     const a = askRudy(q, missions);
     const order = isOrder(q, a);
-    setTurns((t) => [...t.slice(-5), { q: q.trim(), a, working: order }]);
+    setTurns((t) => [...t.slice(-5), { id: ++turnCounter, q: q.trim(), a, working: order }]);
     setText('');
     if (!order) return;
     sendRudyOrder(q.trim())
@@ -87,19 +100,14 @@ export function RudyAskWidget({ missions, onOpen, onOpenChange }: { missions: Ru
         {turns.map((turn, i) => (
           <div key={i} className="space-y-1.5">
             <p className="ml-10 rounded-2xl rounded-br-sm bg-[#0a84ff] px-3 py-2 text-right text-white">{turn.q}</p>
-            <div className="flex items-end gap-2"><BotIcon size={26} /><p className="mr-6 rounded-2xl rounded-bl-sm bg-white/90 px-3 py-2 text-[#0b1726]">
-              {turn.working ? 'On it — briefing my officers…'
-                : turn.error ? `I couldn't reach my teams: ${turn.error}`
-                : turn.order ? `Got it. ${turn.order.lead_rank ?? 'Lead'} ${turn.order.lead_name ?? turn.order.lead} owns this (${turn.order.id}). I split it into ${turn.order.aspects.length} parts: ${turn.order.aspects.map((x) => `${x.title} → ${x.owner}`).join('; ')}. Research starts with your TikTok saves, then peer review; nothing ships until it passes the review gate.`
-                : turn.a.answer}
-            </p></div>
+            <ReplyBubbles id={`${turn.id}-main`} text={replyText(turn)} icon={<BotIcon size={26} />} onSay={i === turns.length - 1 ? onSay : undefined} />
             {turn.order && turn.order.gate === 'pending' && turn.started === undefined && (
               <button type="button" disabled={turn.approving} onClick={() => approve(turn.order!.id)}
                 className="ml-8 rounded-full bg-[#34c759] px-4 py-1.5 text-sm font-semibold text-white hover:bg-[#2fb350] disabled:opacity-60">
                 {turn.approving ? 'Starting…' : 'Approve plan'}
               </button>)}
-            {turn.started !== undefined && <div className="flex items-end gap-2"><BotIcon size={26} /><p className="mr-6 rounded-2xl rounded-bl-sm bg-white/90 px-3 py-2 text-[#0b1726]">
-              Approved. {turn.started} missions started — watch the soldiers head out on the map. Results land in Obsidian under Agents/Pipeline/{turn.order?.id}.</p></div>}
+            {turn.started !== undefined && <ReplyBubbles id={`${turn.id}-go`} icon={<BotIcon size={26} />} onSay={i === turns.length - 1 ? onSay : undefined}
+              text={`Approved. ${turn.started} missions started — watch the soldiers head out on the map. Results land in Obsidian under Agents/Pipeline/${turn.order?.id}.`} />}
             {turn.a.matches.length > 0 && !turn.order && !turn.working && !turn.error && <ul className="space-y-1">
               {turn.a.matches.map((m) => (
                 <li key={m.id}>

@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router';
 import { Canvas, useFrame, type ThreeEvent } from '@react-three/fiber';
@@ -18,6 +18,8 @@ import { RudyHexTerrain } from './RudyHexTerrain';
 import { RudyBaseDressing } from './RudyBaseDressing';
 import { RudyMarch } from './RudyMarch';
 import { RudyPost } from './RudyPost';
+import { GENERAL_POS, RudyGeneral, RudyGeneralOverlay } from './RudyGeneral';
+import type { Say } from './RudyReplyBubbles';
 import { RudySea } from './RudyAmbience';
 import { ContactShadow } from './RudyContactShadow';
 import { labelY, terrainHeightAt, useTopY } from './grounding-react';
@@ -258,10 +260,11 @@ function Districts({ structures }: { structures: Structure[] }) {
   ))}</>;
 }
 
-function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, setHover, reduced, focus, onFocus, sky, forces, now }: {
+function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, setHover, reduced, focus, onFocus, sky, forces, now, general }: {
   missions: RudyMission[]; selectedId: string | null; onSelect: (id: string) => void; forces: Force[]; now: number;
   onStationSelect: (id: string) => void; hover: Hover; setHover: (h: Hover) => void; reduced: boolean;
   focus: Focus; onFocus: (at: [number, number, number]) => void; sky: Sky;
+  general: { overlay: RefObject<HTMLDivElement | null>; onOpen: () => void };
 }) {
   const world = useMemo(() => {
     const base = buildWorld(missions);
@@ -293,6 +296,7 @@ function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, se
   const ships = useMemo(() => layoutHarbor(missions, now), [missions, now]);
   const terrainClear = useMemo(() => [...world.structures,
     ...allies.embassies.map((e) => ({ id: `ally-${e.id}`, label: e.label, kind: 'camp' as const, pos: e.pos, officer: '', active: 0 })),
+    { id: 'general', label: 'General', kind: 'camp' as const, pos: GENERAL_POS, officer: '', active: 0 },
     { id: 'harbor', label: 'Harbor', kind: 'camp' as const, pos: [41, 0] as [number, number], officer: '', active: 0 }],
   [world.structures, allies.embassies]);
   return (
@@ -316,6 +320,7 @@ function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, se
       <RudyEmbassies embassies={allies.embassies} lines={allies.lines} reduced={reduced} onHover={() => undefined} />
       <RudyHarbor ships={ships} reduced={reduced} onHover={setHover} onPick={onSelect} />
       <RudyPost />
+      <RudyGeneral overlay={general.overlay} onOpen={general.onOpen} reduced={reduced} />
       {world.structures.map((s) => (
         <StructureView key={s.id} s={s} hovered={hover?.kind === 'structure' && hover.id === s.id}
           onHover={setHover} onPick={() => onStationSelect(s.id)} onFly={() => onFocus([s.pos[0], 0, s.pos[1]])} />
@@ -371,6 +376,10 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
   const [perf, setPerf] = useState<PerfSample | null>(null);
   const [forces, setForces] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
+  const [openSignal, setOpenSignal] = useState(0);
+  const [say, setSay] = useState<Say>({ lines: [], typing: false });
+  const generalOverlay = useRef<HTMLDivElement>(null);
+  const openChat = () => setOpenSignal((n) => n + 1);
   const report = useRudyFeed<{ teams: ForceTeam[] }>('report', 15000);
   const allied = useMemo(() => buildForces(report.data?.teams ?? []), [report.data]);
   // Keyboard focus shows the same glass inspector as hover (prompt v3: hover or keyboard focus).
@@ -443,12 +452,14 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
           ? <CutawayScene missions={missions} selectedId={selectedId} onSelect={onSelect} onStationSelect={onStationSelect}
               hover={hover} setHover={setHover} reduced={reduced} now={now} focus={focus} onFocus={fly} sky={sky} />
           : <FieldScene missions={missions} selectedId={selectedId} onSelect={onSelect} onStationSelect={onStationSelect}
-              hover={hover} setHover={setHover} reduced={reduced} focus={focus} onFocus={fly} sky={sky} forces={allied} now={now} />}
+              hover={hover} setHover={setHover} reduced={reduced} focus={focus} onFocus={fly} sky={sky} forces={allied} now={now}
+              general={{ overlay: generalOverlay, onOpen: openChat }} />}
         <PerfProbe onSample={setPerf} />
       </Canvas>
       <Inspector hover={hover} selected={hover || keyInspect ? selected : undefined} missions={missions} />
       <RudyAlertCard missions={missions} selectedId={selectedId} onOpen={onSelect} reduced={reduced} />
-      <RudyAskWidget missions={missions} onOpen={onSelect} onOpenChange={setAskOpen} />
+      {mode === 'field' && <RudyGeneralOverlay overlay={generalOverlay} say={say} onOpen={openChat} />}
+      <RudyAskWidget missions={missions} onOpen={onSelect} onOpenChange={setAskOpen} openSignal={openSignal} onSay={setSay} />
       {!askOpen && <RudyMinimap mode={mode} missions={missions} now={now} onFocus={fly} />}
       {forces && <RudyForces onClose={() => setForces(false)} />}
       {perf && <div aria-label="Performance" className="pointer-events-none absolute right-3 top-3 rounded-full border border-white/30 bg-[#0b1726]/40 px-3 py-0.5 text-[11px] text-white shadow-lg backdrop-blur-xl">
