@@ -18,6 +18,9 @@ import { RudyHexTerrain } from './RudyHexTerrain';
 import { RudyBaseDressing } from './RudyBaseDressing';
 import { RudyMarch } from './RudyMarch';
 import { RudyPost } from './RudyPost';
+import { RudySea } from './RudyAmbience';
+import { ContactShadow } from './RudyContactShadow';
+import { labelY, terrainHeightAt, useTopY } from './grounding-react';
 import { RudyGlbAgent } from './RudyGlbAgent';
 import { RudyIncidentScene } from './RudyIncidentScene';
 import { teamColor, teamFor } from './RudyKayKit';
@@ -97,9 +100,10 @@ function Building({ s }: { s: Structure }) {
 function StructureView({ s, hovered, onHover, onPick, onFly }: {
   s: Structure; hovered: boolean; onHover: (h: Hover) => void; onPick: () => void; onFly: () => void;
 }) {
-  const tall = s.kind === 'command' ? 7.5 : 5;
+  const body = useRef<THREE.Group>(null);
+  const top = useTopY(body, s.kind === 'command' ? 7.5 : 5);
   return (
-    <group position={[s.pos[0], 0, s.pos[1]]}
+    <group position={[s.pos[0], terrainHeightAt(s.pos[0], s.pos[1]), s.pos[1]]}
       onPointerOver={(e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); onHover({ kind: 'structure', id: s.id }); }}
       onPointerOut={() => onHover(null)}
       onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onPick(); }}
@@ -108,10 +112,10 @@ function StructureView({ s, hovered, onHover, onPick, onFly }: {
         <ringGeometry args={[s.kind === 'command' ? 3.9 : 2.7, s.kind === 'command' ? 4.1 : 2.9, 6]} />
         <meshBasicMaterial color={teamColor[teamFor(s.officer)]} transparent opacity={hovered ? 0.95 : 0.4} />
       </mesh>
-      <Suspense fallback={<Building s={s} />}>
+      <group ref={body}><Suspense fallback={<Building s={s} />}>
         <MilitaryBase kind={s.kind} team={teamFor(s.officer)} />
-      </Suspense>
-      {(hovered || s.kind === 'command') && <Label text={s.label} sub={s.active ? `${s.active} active · ${s.officer}` : s.officer} position={[0, tall, 0]} />}
+      </Suspense></group>
+      {(hovered || s.kind === 'command') && <Label text={s.label} sub={s.active ? `${s.active} active · ${s.officer}` : s.officer} position={[0, labelY(top), 0]} />}
     </group>
   );
 }
@@ -123,7 +127,7 @@ function UnitView({ unit, officer, selected, onHover, onPick, reduced }: {
   const rig = useAgentRig();
   const [walking, setWalking] = useState(false);
   const [tx, tz] = unit.pos;
-  const target = useMemo(() => new THREE.Vector3(tx, 0, tz), [tx, tz]);
+  const target = useMemo(() => new THREE.Vector3(tx, terrainHeightAt(tx, tz), tz), [tx, tz]);
   // Place once on mount; later status changes walk the unit to its new spot instead of jumping.
   useLayoutEffect(() => {
     const g = root.current;
@@ -153,6 +157,7 @@ function UnitView({ unit, officer, selected, onHover, onPick, reduced }: {
       onPointerOver={(e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); onHover({ kind: 'unit', id: unit.id }); }}
       onPointerOut={() => onHover(null)}
       onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onPick(); }}>
+      <ContactShadow radius={officer ? 0.7 : 0.6} />
       <Suspense fallback={<AgentBody rig={rig} color={color} officer={officer} selected={selected} />}>
         <RudyGlbAgent clip={walking ? 'walk' : officer ? 'idle' : pose === 'work' ? 'work' : pose === 'alarm' ? 'alarm' : 'wait'}
           tint={teamColor[teamFor(officerFor(unit.station))]} scale={officer ? 0.8 : 0.72} officer={officer} />
@@ -175,7 +180,7 @@ function IncidentView({ inc, onHover, onPick, reduced }: {
     }
   });
   return (
-    <group position={[inc.pos[0], 0, inc.pos[1]]}
+    <group position={[inc.pos[0], terrainHeightAt(inc.pos[0], inc.pos[1]), inc.pos[1]]}
       onPointerOver={(e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); onHover({ kind: 'incident', id: inc.id }); }}
       onPointerOut={() => onHover(null)}
       onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onPick(); }}>
@@ -292,12 +297,14 @@ function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, se
   [world.structures, allies.embassies]);
   return (
     <>
-      <color attach="background" args={['#86bfe0']} />
-      <fog attach="fog" args={['#86bfe0', 95, 210]} />
+      <color attach="background" args={['#a9cfe6']} />
+      <fog attach="fog" args={['#a9cfe6', 80, 230]} />
+      <RudySea reduced={reduced} />
       <hemisphereLight args={['#e4f3ff', '#4a3a28', 0.7 + sky.light * 0.5]} />
       <SkyFx sky={sky} reduced={reduced} box={{ x: 32, y0: 0, y1: 26, z0: -32, z1: 32 }} />
-      <directionalLight position={[-20, 32, 14]} intensity={1.2 + sky.light * 1.2} color="#fff6e8" castShadow shadow-mapSize={[2048, 2048]}
+      <directionalLight position={[-20, 32, 14]} intensity={1.2 + sky.light * 1.2} color="#ffe3bd" castShadow shadow-mapSize={[2048, 2048]}
         shadow-bias={-0.0004} shadow-camera-left={-64} shadow-camera-right={64} shadow-camera-top={64} shadow-camera-bottom={-64} />
+      <directionalLight position={[26, 14, -18]} intensity={0.35 + sky.light * 0.25} color="#a9c8ff" />
       <Suspense fallback={<mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow><circleGeometry args={[30, 6]} /><meshStandardMaterial color="#6f9a4c" /></mesh>}>
         <RudyHexTerrain structures={terrainClear} />
       </Suspense>

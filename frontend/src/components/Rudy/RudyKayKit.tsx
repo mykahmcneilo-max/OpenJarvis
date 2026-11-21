@@ -7,6 +7,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { StructureKind } from './world-layout';
 import type { AgentClip } from './RudyGlbAgent';
+import { bboxMinY, groundOffset } from './grounding';
 
 export type Team = 'blue' | 'red' | 'green' | 'yellow';
 export const KAYKIT = '/rudy/kaykit/';
@@ -35,9 +36,11 @@ function useStatic(url: string) {
   }, [g.scene]);
 }
 
-export function KayModel({ url, position = [0, 0, 0], rotation = 0, scale = 1 }: { url: string; position?: [number, number, number]; rotation?: number; scale?: number }) {
+/** `ground` (default) lifts the model by its own bounding box so its lowest point sits on `surfaceY`; position[1] is then height above that surface. */
+export function KayModel({ url, position = [0, 0, 0], rotation = 0, scale = 1, ground = true, surfaceY = 0 }: { url: string; position?: [number, number, number]; rotation?: number; scale?: number; ground?: boolean; surfaceY?: number }) {
   const m = useStatic(url);
-  return <primitive object={m} position={position} rotation={[0, rotation, 0]} scale={scale} />;
+  const lift = useMemo(() => (ground ? groundOffset(bboxMinY(m), scale, surfaceY) : surfaceY), [m, scale, ground, surfaceY]);
+  return <primitive object={m} position={[position[0], position[1] + lift, position[2]]} rotation={[0, rotation, 0]} scale={scale} />;
 }
 
 export function KayBuilding({ kind, team, scale = 2 }: { kind: StructureKind; team: Team; scale?: number }) {

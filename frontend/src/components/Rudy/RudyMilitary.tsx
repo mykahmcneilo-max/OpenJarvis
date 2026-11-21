@@ -7,6 +7,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { KayModel, type Team } from './RudyKayKit';
 import type { StructureKind } from './world-layout';
+import { Sway } from './RudyAmbience';
 
 const MIL = '/rudy/military/';
 export type MilName = 'antenna' | 'barrier_large' | 'barrier_single' | 'business_man' | 'character_hazmat' | 'container_red' | 'guard_tower' | 'sack_trench' | 'sack_trench_small' | 'satellite_dish' | 'shipping_container' | 'silo' | 'storage_hut' | 'tank' | 'tent' | 'traffic_cone' | 'truck' | 'truck_armored' | 'water_tank_floor' | 'small_ship' | 'pier';
@@ -18,14 +19,14 @@ function fit(obj: THREE.Object3D, size: number) {
   obj.scale.multiplyScalar(k); obj.position.y -= box.min.y * k;
 }
 
-export function MilModel({ name, size, position = [0, 0, 0], rotation = 0 }: { name: MilName; size: number; position?: [number, number, number]; rotation?: number }) {
+export function MilModel({ name, size, position = [0, 0, 0], rotation = 0, surfaceY = 0 }: { name: MilName; size: number; position?: [number, number, number]; rotation?: number; surfaceY?: number }) {
   const g = useLoader(GLTFLoader, `${MIL}${name}.glb`);
   const obj = useMemo(() => { const c = g.scene.clone(true); c.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; m.castShadow = true; m.receiveShadow = true;
       // Some CC0 exports carry near-black base colours that read as holes on the map; lift them to olive drab.
       const mat = m.material as THREE.MeshStandardMaterial;
       if (mat?.color && !mat.map && mat.color.getHSL({ h: 0, s: 0, l: 0 }).l < 0.06) { m.material = mat.clone(); (m.material as THREE.MeshStandardMaterial).color.set('#5d6b40'); }
     }); const holder = new THREE.Group(); holder.add(c); fit(c, size); return holder; }, [g.scene, size]);
-  return <primitive object={obj} position={position} rotation={[0, rotation, 0]} />;
+  return <primitive object={obj} position={[position[0], position[1] + surfaceY, position[2]]} rotation={[0, rotation, 0]} />;
 }
 
 /** Animated model (tank, hazmat responder, business man). `clip` matches the end of an animation name, e.g. 'Tank_Forward', 'Walk', 'Idle'. */
@@ -55,15 +56,18 @@ const HQ_PARTS: [string, number, number, number][] = [
   ['landingpad_small', 0, 3.6, 0], ['cargo_A_stacked', 4.4, 3.2, 0.4], ['containers_B', -4.4, 3.4, 0],
 ];
 
+const prefersReduced = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 export function MilitaryBase({ kind, team }: { kind: StructureKind; team: Team }) {
+  const reduced = prefersReduced();
   if (kind === 'command') return (<>
     {HQ_PARTS.map(([n, x, z, r]) => <KayModel key={n} url={`spacebase/${n}.gltf`} position={[x, 0, z]} rotation={r} scale={1.65} />)}
     <MilModel name="satellite_dish" size={2.4} position={[-1.7, 2.4, -0.6]} rotation={0.6} />
     <MilModel name="antenna" size={3.4} position={[1.8, 2.4, -1.2]} />
-    <KayModel url={`props/flag_${team}.gltf`} position={[-2.2, 0, 3.2]} scale={2} />
+    <Sway position={[-2.2, 0, 3.2]} reduced={reduced}><KayModel url={`props/flag_${team}.gltf`} scale={2} /></Sway>
   </>);
   return (<>
     {BASE_LAYOUT[kind].map(([name, size, x, z, rot], i) => <MilModel key={i} name={name} size={size} position={[x, 0, z]} rotation={rot} />)}
-    <KayModel url={`props/flag_${team}.gltf`} position={[-1.9, 0, -1.9]} scale={2} />
+    <Sway position={[-1.9, 0, -1.9]} phase={kind.length} reduced={reduced}><KayModel url={`props/flag_${team}.gltf`} scale={2} /></Sway>
   </>);
 }

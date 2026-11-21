@@ -5,6 +5,7 @@ import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { KayModel } from './RudyKayKit';
 import { Label } from './rudy-3d-kit';
+import { labelY, terrainHeightAt, useTopY } from './grounding-react';
 import type { Embassy, EmbassyKind, SupplyLine } from './embassy-layout';
 
 const LINE_COLOR: Record<EmbassyKind, string> = { claude: '#e8894a', codex: '#4fd1a5', local: '#7fb3ff', premium: '#c58cff', script: '#d7dde6' };
@@ -32,17 +33,23 @@ function SupplyTube({ line, kind, reduced }: { line: SupplyLine; kind: EmbassyKi
   </group>);
 }
 
+function EmbassyView({ e, onHover }: { e: Embassy; onHover: (id: string | null) => void }) {
+  const body = useRef<THREE.Group>(null);
+  const top = useTopY(body, 4.2);
+  return (
+    <group position={[e.pos[0], terrainHeightAt(e.pos[0], e.pos[1]), e.pos[1]]} rotation={[0, -Math.atan2(e.pos[1], e.pos[0]) - Math.PI / 2, 0]}
+      onPointerOver={(ev: ThreeEvent<PointerEvent>) => { ev.stopPropagation(); onHover(e.id); }} onPointerOut={() => onHover(null)}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]}><ringGeometry args={[2.6, 2.85, 6]} /><meshBasicMaterial color={LINE_COLOR[e.kind]} transparent opacity={0.6} /></mesh>
+      <group ref={body}><Suspense fallback={null}>{PARTS[e.kind].map(([n, x, z, r], i) => <KayModel key={i} url={`spacebase/${n}.gltf`} position={[x, 0, z]} rotation={r} scale={1.4} />)}</Suspense></group>
+      <Label text={e.label} sub={`${e.engine} · ${e.tokens === null ? 'usage unreported' : `${e.tokens.toLocaleString()} tokens`}`} position={[0, labelY(top), 0]} scale={[3.4, 0.85]} />
+    </group>
+  );
+}
+
 export function RudyEmbassies({ embassies, lines, reduced, onHover }: { embassies: Embassy[]; lines: SupplyLine[]; reduced: boolean; onHover: (id: string | null) => void }) {
   const kindOf = new Map(embassies.map((e) => [e.id, e.kind]));
   return (<>
-    {embassies.map((e) => (
-      <group key={e.id} position={[e.pos[0], 0, e.pos[1]]} rotation={[0, -Math.atan2(e.pos[1], e.pos[0]) - Math.PI / 2, 0]}
-        onPointerOver={(ev: ThreeEvent<PointerEvent>) => { ev.stopPropagation(); onHover(e.id); }} onPointerOut={() => onHover(null)}>
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]}><ringGeometry args={[2.6, 2.85, 6]} /><meshBasicMaterial color={LINE_COLOR[e.kind]} transparent opacity={0.6} /></mesh>
-        <Suspense fallback={null}>{PARTS[e.kind].map(([n, x, z, r], i) => <KayModel key={i} url={`spacebase/${n}.gltf`} position={[x, 0, z]} rotation={r} scale={1.4} />)}</Suspense>
-        <Label text={e.label} sub={`${e.engine} · ${e.tokens === null ? 'usage unreported' : `${e.tokens.toLocaleString()} tokens`}`} position={[0, 4.2, 0]} scale={[3.4, 0.85]} />
-      </group>
-    ))}
+    {embassies.map((e) => <EmbassyView key={e.id} e={e} onHover={onHover} />)}
     {lines.map((l) => <SupplyTube key={l.id} line={l} kind={kindOf.get(l.from) ?? 'local'} reduced={reduced} />)}
   </>);
 }

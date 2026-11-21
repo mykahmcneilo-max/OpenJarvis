@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useLoader } from '@react-three/fiber';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { bboxMinY, groundOffset } from './grounding';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 
 // CC0 "SWAT" by Quaternius (poly.pizza/m/Btfn3G5Xv4), rigged and animated. First draft written by the
@@ -74,5 +75,6 @@ export function RudyGlbAgent({ clip, tint, scale = 0.5, officer = false }: { cli
   }, [mixer, model]);
 
   useFrame((_, dt) => mixer.update(dt));
-  return <primitive object={model} scale={scale} />;
+  const lift = useMemo(() => groundOffset(bboxMinY(model), scale), [model, scale]);
+  return <primitive object={model} scale={scale} position={[0, lift, 0]} />;
 }

@@ -1,0 +1,55 @@
+// One place that decides where the ground is. The hex island is built from KayKit tiles whose top face sits at
+// the tile origin (local y = 0), so with the tile placed at y = 0 every land tile top is TILE_TOP and the outer
+// ring of water tiles is WATER_TOP. Models are lifted by their own bounding box so their feet touch that surface.
+
+import * as THREE from 'three';
+
+export const HEX_S = 2;
+export const HEX_R = 14; // WorldBox-scale island; terrain is instanced so size stays cheap
+export const TILE_TOP = 0;
+/** hex_water.gltf top is local y = -0.2, scaled by HEX_S. */
+export const WATER_TOP = -0.2 * HEX_S;
+
+/** Tile centre in world x,z for axial hex coordinates. */
+export function hexCenter(q: number, r: number): [number, number] {
+  return [(q + r / 2) * Math.sqrt(3) * HEX_S, r * 1.5 * HEX_S];
+}
+
+/** The tile (axial q,r) under a world x,z. */
+export function hexAt(x: number, z: number): [number, number] {
+  const r = z / (1.5 * HEX_S);
+  const q = x / (Math.sqrt(3) * HEX_S) - r / 2;
+  let rq = Math.round(q); let rr = Math.round(r); const rs = Math.round(-q - r);
+  const dq = Math.abs(rq - q); const dr = Math.abs(rr - r); const ds = Math.abs(rs - (-q - r));
+  if (dq > dr && dq > ds) rq = -rr - rs;
+  else if (dr > ds) rr = -rq - rs;
+  return [rq + 0, rr + 0];
+}
+
+/** Height of the walkable surface at a world x,z: land tile top, water level on the rim and out at sea. */
+export function terrainHeightAt(x: number, z: number): number {
+  const [q, r] = hexAt(x, z);
+  const edge = Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r));
+  return edge >= HEX_R ? WATER_TOP : TILE_TOP;
+}
+
+/** Local-space lowest point of a model (its bounding box min y); 0 for an empty model. */
+export function bboxMinY(obj: THREE.Object3D): number {
+  const box = new THREE.Box3().setFromObject(obj, true);
+  return box.isEmpty() ? 0 : box.min.y;
+}
+
+/** Position y that puts a model whose lowest point is `minY` (in model units) on `surfaceY` at the given scale. */
+export function groundOffset(minY: number, scale: number, surfaceY = TILE_TOP): number {
+  return surfaceY - minY * scale;
+}
+
+/** Y for a model sitting on the terrain under world (x,z). */
+export function groundedY(obj: THREE.Object3D, scale: number, x: number, z: number): number {
+  return groundOffset(bboxMinY(obj), scale, terrainHeightAt(x, z));
+}
+
+/** Label height: just above the top of what it names. */
+export function labelY(topY: number, gap = 0.7): number {
+  return topY + gap;
+}

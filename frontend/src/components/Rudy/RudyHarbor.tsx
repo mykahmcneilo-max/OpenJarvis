@@ -6,17 +6,18 @@ import type * as THREE from 'three';
 import { MilModel } from './RudyMilitary';
 import { Label, type Hover } from './rudy-3d-kit';
 import type { Ship } from './harbor-layout';
+import { terrainHeightAt, WATER_TOP } from './grounding';
 
 function ShipView({ ship, reduced, onHover, onPick }: { ship: Ship; reduced: boolean; onHover: (h: Hover) => void; onPick: () => void }) {
   const g = useRef<THREE.Group>(null);
   useFrame(({ clock }) => {
     const o = g.current; if (!o || reduced) return;
     const t = clock.elapsedTime + ship.id.length;
-    o.position.y = -0.15 + Math.sin(t * 1.3) * 0.08;
+    o.position.y = 0.05 + Math.sin(t * 1.3) * 0.08;
     o.rotation.z = Math.sin(t * 0.9) * 0.04;
   });
   return (
-    <group position={[ship.pos[0], 0, ship.pos[1]]} rotation={[0, -ship.heading, 0]}
+    <group position={[ship.pos[0], WATER_TOP, ship.pos[1]]} rotation={[0, -ship.heading, 0]}
       onPointerOver={(e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); onHover({ kind: 'unit', id: ship.id }); }}
       onPointerOut={() => onHover(null)}
       onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onPick(); }}>
@@ -29,7 +30,7 @@ function ShipView({ ship, reduced, onHover, onPick }: { ship: Ship; reduced: boo
 
 export function RudyHarbor({ ships, reduced, onHover, onPick }: { ships: Ship[]; reduced: boolean; onHover: (h: Hover) => void; onPick: (id: string) => void }) {
   return (<>
-    {ships.length > 0 && <Suspense fallback={null}><MilModel name="pier" size={5} position={[41, 0, 0]} rotation={Math.PI / 2} /></Suspense>}
+    {ships.length > 0 && <Suspense fallback={null}><MilModel name="pier" size={5} position={[41, 0, 0]} surfaceY={terrainHeightAt(41, 0)} rotation={Math.PI / 2} /></Suspense>}
     {ships.map((s) => <ShipView key={s.id} ship={s} reduced={reduced} onHover={onHover} onPick={() => onPick(s.id)} />)}
   </>);
 }

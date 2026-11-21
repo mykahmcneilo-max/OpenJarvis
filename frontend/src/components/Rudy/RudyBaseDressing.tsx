@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import { KayModel } from './RudyKayKit';
 import { MilModel, type MilName } from './RudyMilitary';
 import type { Structure } from './world-layout';
+import { terrainHeightAt } from './grounding';
 
 type Piece = { key: string; url: string; x: number; z: number; rot: number; scale: number; mil?: MilName };
 
@@ -66,8 +67,8 @@ export function RudyBaseDressing({ structures }: { structures: Structure[] }) {
       <MarchPaths structures={structures} />
       {pieces.map((p) => (
         p.mil
-          ? <MilModel key={p.key} name={p.mil} size={p.scale} position={[p.x, 0, p.z]} rotation={p.rot} />
-          : <KayModel key={p.key} url={p.url} position={[p.x, 0, p.z]} rotation={p.rot} scale={p.scale} />
+          ? <MilModel key={p.key} name={p.mil} size={p.scale} position={[p.x, 0, p.z]} surfaceY={terrainHeightAt(p.x, p.z)} rotation={p.rot} />
+          : <KayModel key={p.key} url={p.url} position={[p.x, 0, p.z]} surfaceY={terrainHeightAt(p.x, p.z)} rotation={p.rot} scale={p.scale} />
       ))}
     </group>
   );

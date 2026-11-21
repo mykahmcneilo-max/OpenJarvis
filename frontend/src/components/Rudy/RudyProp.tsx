@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import { useLoader } from '@react-three/fiber';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { bboxMinY, groundOffset } from './grounding';
 
 export const PROP_URLS = { screen: '/rudy/models/computer-screen.glb', crate: '/rudy/models/crate.glb', pickupCrate: '/rudy/models/pickup-crate.glb' } as const;
 export type PropKind = keyof typeof PROP_URLS;
@@ -29,5 +30,6 @@ export function RudyProp({ kind, position, rotation = 0, scale = 1, glow }: { ki
     return c;
   }, [gltf.scene, glow]);
 
-  return <primitive object={model} position={position} rotation={[0, rotation, 0]} scale={scale} />;
+  const lift = useMemo(() => groundOffset(bboxMinY(model), scale), [model, scale]);
+  return <primitive object={model} position={[position[0], position[1] + lift, position[2]]} rotation={[0, rotation, 0]} scale={scale} />;
 }
