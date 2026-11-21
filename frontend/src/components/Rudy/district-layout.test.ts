@@ -17,4 +17,17 @@ describe('districtLayout', () => {
     expect(dist('rel', 'app')).toBeGreaterThan(25);
     expect(dist('fin', 'intel')).toBeGreaterThan(25);
   });
+
+  it('returns an empty map for an empty list of structures', () => {
+    const emptyPos = districtLayout([]);
+    expect(emptyPos.size).toBe(0);
+  });
+
+  it('places a single structure without NaN', () => {
+    const singlePos = districtLayout([st('single', 'Officer')]);
+    const position = singlePos.get('single');
+    expect(position).toBeDefined();
+    expect(Number.isFinite(position![0])).toBe(true);
+    expect(Number.isFinite(position![1])).toBe(true);
+  });
 });
