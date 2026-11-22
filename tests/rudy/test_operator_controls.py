@@ -15,7 +15,7 @@ def controls(tmp_path, monkeypatch):
     monkeypatch.setenv("RUDY_HOME", str(tmp_path))
     monkeypatch.setattr(runner.time, "sleep", lambda _: None)
     jobs = []
-    monkeypatch.setattr(server, "_enqueue", lambda mid: jobs.append(mid))
+    monkeypatch.setattr(server._router, "_enqueue", lambda mid: jobs.append(mid))
     client = TestClient(server.app, base_url=f"http://127.0.0.1:{server.PORT}")
     st = server._store()
 
@@ -172,7 +172,7 @@ def test_full_queue_keeps_pause_and_allows_resume_later(controls, monkeypatch):
     path = f"/api/missions/{mid}"
     backlog = queue.Queue(maxsize=1)
     backlog.put_nowait("other")
-    monkeypatch.setattr(server, "JOBS", backlog)
+    monkeypatch.setattr(server._router, "JOBS", backlog)
     assert post(path + "/pause").status_code == 200
     assert post(path + "/resume").status_code == 429
     assert st.get(mid)["paused"]

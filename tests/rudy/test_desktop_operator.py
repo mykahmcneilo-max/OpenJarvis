@@ -76,7 +76,7 @@ def test_api_creates_missions_for_playbooks_without_a_fixed_worker(tmp_path, mon
     from openjarvis.rudy import server
 
     monkeypatch.setenv("RUDY_HOME", str(tmp_path))
-    monkeypatch.setattr(server, "_enqueue", lambda mid: None)
+    monkeypatch.setattr(server._router, "_enqueue", lambda mid: None)
     client = TestClient(server.app, base_url=f"http://127.0.0.1:{server.PORT}")
     r = client.post("/api/missions", headers={"X-RUDY-Token": server.TOKEN},
                     json={"playbook": "reliability.jarvis_health", "idem": "t-health"})

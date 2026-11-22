@@ -74,7 +74,7 @@ def test_report_api_uses_existing_get_guard(tmp_path, monkeypatch):
 
     note = tmp_path / "report.md"
     monkeypatch.setattr(
-        server,
+        server._router,
         "build_report",
         lambda **kwargs: build_report(
             state_dir=tmp_path, db_path=tmp_path / "missing.db", note_path=note, **kwargs

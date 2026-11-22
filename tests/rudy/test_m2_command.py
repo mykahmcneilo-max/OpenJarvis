@@ -70,9 +70,9 @@ def test_normalized_asks_share_a_mission_and_queue_entry_by_day(command, monkeyp
             return cls.current
 
     queued = []
-    monkeypatch.setattr(server, "date", FixedDate)
-    monkeypatch.setattr(server, "ASK_JOBS", set())
-    monkeypatch.setattr(server, "_enqueue", queued.append)
+    monkeypatch.setattr(server._router, "date", FixedDate)
+    monkeypatch.setattr(server._router, "ASK_JOBS", set())
+    monkeypatch.setattr(server._router, "_enqueue", queued.append)
 
     def ask(text, days=7):
         response = command.post(

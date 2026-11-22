@@ -41,7 +41,7 @@ def test_approving_a_plan_starts_one_mission_per_aspect(tmp_path, monkeypatch):
     monkeypatch.setenv("RUDY_HOME", str(tmp_path))
     monkeypatch.setenv("RUDY_OPS", str(tmp_path / "ops"))
     started = []
-    monkeypatch.setattr(server, "_enqueue", started.append)
+    monkeypatch.setattr(server._router, "_enqueue", started.append)
     client = TestClient(server.app, base_url=f"http://127.0.0.1:{server.PORT}")
     hdr = {"X-RUDY-Token": server.TOKEN}
     plan = client.post("/api/rudy/request", json={"text": "research my TikTok saves for map ideas"}, headers=hdr).json()
