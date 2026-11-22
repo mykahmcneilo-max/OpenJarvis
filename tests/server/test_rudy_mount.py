@@ -87,3 +87,15 @@ def test_on_respects_jarvis_api_key(monkeypatch, tmp_path):
     with _client(_app(True, monkeypatch, tmp_path, api_key="secret")) as c:
         assert c.get("/v1/rudy/missions").status_code == 401
         assert c.get("/v1/rudy/missions", headers={"Authorization": "Bearer secret"}).status_code == 200
+
+
+def test_on_registers_startup_background_and_logs_no_mount_error(monkeypatch, tmp_path, caplog):
+    from openjarvis.rudy import router as rudy_router
+
+    started = []
+    monkeypatch.setattr(rudy_router, "ensure_background", lambda: started.append(1))
+    with caplog.at_level("WARNING"):
+        with _client(_app(True, monkeypatch, tmp_path)) as c:
+            assert c.get("/v1/rudy/missions").status_code == 200
+    assert started == [1]
+    assert "not mounted" not in caplog.text

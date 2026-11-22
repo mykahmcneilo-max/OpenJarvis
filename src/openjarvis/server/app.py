@@ -184,7 +184,7 @@ def _mount_rudy(app: FastAPI, config=None) -> None:
             rudy_router.create_rudy_router(guard=rudy_router.make_guard(prefix)),
             prefix=prefix,
         )
-        app.add_event_handler("startup", rudy_router.ensure_background)
+        app.on_event("startup")(rudy_router.ensure_background)
         logger.info("RUDY API mounted at %s", prefix)
     except Exception as exc:  # never take Jarvis down for the optional router
         logger.warning("RUDY router not mounted: %s", exc)
