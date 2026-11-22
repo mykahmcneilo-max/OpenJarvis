@@ -13,4 +13,12 @@ describe('formatPowerOutput', () => {
     it('should clamp to the maximum value', () => {
         expect(formatPowerOutput(10001)).toBe('kWh 10000.00');
     });
+
+    it('should format the exact minimum value', () => {
+        expect(formatPowerOutput(0)).toBe('kWh 0.00');
+    });
+
+    it('should format the exact maximum value', () => {
+        expect(formatPowerOutput(10000)).toBe('kWh 10000.00');
+    });
 });
