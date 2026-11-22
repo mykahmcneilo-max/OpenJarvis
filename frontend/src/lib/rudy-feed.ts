@@ -33,7 +33,29 @@ export type RudyReport = {
 export type RudyOrg = { seats: { branch: string; department: string }[] };
 export type RudyFeed<T> = { data?: T; unavailable?: boolean };
 type Endpoint = 'missions' | 'report' | 'org' | 'intelligence' | `missions/${string}` | `diagnose/${string}`;
-const apiRoot = 'http://127.0.0.1:8765/api';
+export const RUDY_DEFAULT_API_ROOT = 'http://127.0.0.1:8765/api';
+const LOOPBACK_ROOT = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d{1,5})?(\/[A-Za-z0-9_\-./]*)?$/;
+
+/** Accept only a loopback http(s) URL; anything else (remote host, other scheme, junk) is ignored. */
+export function normalizeRudyApiRoot(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim().replace(/\/+$/, '');
+  return LOOPBACK_ROOT.test(trimmed) ? trimmed : null;
+}
+
+/**
+ * Where the RUDY feed lives. Default stays the standalone server (:8765/api) until cutover.
+ * Override with `rudyApiRoot` in the `openjarvis-settings` localStorage entry or VITE_RUDY_API_ROOT,
+ * e.g. `http://127.0.0.1:8000/v1/rudy` for the merged Jarvis server. Loopback only.
+ */
+export function rudyApiRoot(): string {
+  try {
+    const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem('openjarvis-settings');
+    const fromSettings = raw ? normalizeRudyApiRoot(JSON.parse(raw)?.rudyApiRoot) : null;
+    if (fromSettings) return fromSettings;
+  } catch { /* unreadable settings: use the default */ }
+  return normalizeRudyApiRoot(import.meta.env?.VITE_RUDY_API_ROOT) ?? RUDY_DEFAULT_API_ROOT;
+}
 const requestOptions = { credentials: 'omit', redirect: 'error', cache: 'no-store' } as const;
 
 /** Keep the previous value when a refetch returned identical data, so memo chains downstream do not rebuild the 3D world every poll. */
@@ -54,13 +76,13 @@ export async function runMissionAction(
   fetcher: typeof fetch = fetch,
 ): Promise<boolean> {
   if (action === 'cancel' && !confirm('Cancel this mission?')) return false;
-  const session = await fetcher(`${apiRoot}/command/operator-token`, {
+  const session = await fetcher(`${rudyApiRoot()}/command/operator-token`, {
     ...requestOptions, signal: AbortSignal.timeout(8000),
   });
   if (!session.ok) throw new Error(`Could not get the RUDY operator token (HTTP ${session.status}).`);
   const { token } = await session.json();
   if (typeof token !== 'string' || !token) throw new Error('RUDY returned an invalid operator token.');
-  const response = await fetcher(`${apiRoot}/missions/${encodeURIComponent(id)}/${action}`, {
+  const response = await fetcher(`${rudyApiRoot()}/missions/${encodeURIComponent(id)}/${action}`, {
     ...requestOptions,
     signal: AbortSignal.timeout(8000),
     method: 'POST',
@@ -78,11 +100,11 @@ export type RudyOrder = {
 
 /** RUDY as the hub: hand an order to the chain of command (POST /api/rudy/request, operator token). */
 export async function sendRudyOrder(text: string, fetcher: typeof fetch = fetch): Promise<RudyOrder> {
-  const session = await fetcher(`${apiRoot}/command/operator-token`, { ...requestOptions, signal: AbortSignal.timeout(8000) });
+  const session = await fetcher(`${rudyApiRoot()}/command/operator-token`, { ...requestOptions, signal: AbortSignal.timeout(8000) });
   if (!session.ok) throw new Error(`Could not get the RUDY operator token (HTTP ${session.status}).`);
   const { token } = await session.json();
   if (typeof token !== 'string' || !token) throw new Error('RUDY returned an invalid operator token.');
-  const response = await fetcher(`${apiRoot}/rudy/request`, {
+  const response = await fetcher(`${rudyApiRoot()}/rudy/request`, {
     ...requestOptions, signal: AbortSignal.timeout(15000), method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-RUDY-Token': token }, body: JSON.stringify({ text }),
   });
@@ -92,10 +114,10 @@ export async function sendRudyOrder(text: string, fetcher: typeof fetch = fetch)
 
 /** The user approves a RUDY plan at its review gate; its parts start as real missions. */
 export async function approveRudyOrder(id: string, fetcher: typeof fetch = fetch): Promise<{ missions: string[] }> {
-  const session = await fetcher(`${apiRoot}/command/operator-token`, { ...requestOptions, signal: AbortSignal.timeout(8000) });
+  const session = await fetcher(`${rudyApiRoot()}/command/operator-token`, { ...requestOptions, signal: AbortSignal.timeout(8000) });
   if (!session.ok) throw new Error(`Could not get the RUDY operator token (HTTP ${session.status}).`);
   const { token } = await session.json();
-  const response = await fetcher(`${apiRoot}/rudy/request/${encodeURIComponent(id)}/approve`, {
+  const response = await fetcher(`${rudyApiRoot()}/rudy/request/${encodeURIComponent(id)}/approve`, {
     ...requestOptions, signal: AbortSignal.timeout(15000), method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-RUDY-Token': token }, body: '{}',
   });
@@ -122,7 +144,7 @@ export function useRudyFeed<T>(endpoint: Endpoint | null, interval: number | nul
       pending = request;
       const timeout = window.setTimeout(() => request.abort(), 8000);
       try {
-        const response = await fetch(`${apiRoot}/${endpoint}`, {
+        const response = await fetch(`${rudyApiRoot()}/${endpoint}`, {
           ...requestOptions,
           signal: request.signal,
         });

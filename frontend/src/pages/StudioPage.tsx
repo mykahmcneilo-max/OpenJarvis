@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { rudyApiRoot } from '../lib/rudy-feed';
 
 const STAGES = [
   ['inspire', 'Inspire'],
@@ -55,7 +56,7 @@ export function startStudioPolling(update: (feed: StudioFeed) => void) {
     pending = request;
     const timeout = setTimeout(() => request.abort(), 8000);
     try {
-      const response = await fetch('http://127.0.0.1:8765/api/studio', {
+      const response = await fetch(`${rudyApiRoot()}/studio`, {
         credentials: 'omit',
         redirect: 'error',
         cache: 'no-store',
