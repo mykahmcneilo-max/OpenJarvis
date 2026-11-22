@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router';
 import { Canvas, useFrame, type ThreeEvent } from '@react-three/fiber';
@@ -20,7 +20,8 @@ import { RudyMarch } from './RudyMarch';
 import { RudyPost } from './RudyPost';
 import { GENERAL_POS, RudyGeneral, RudyGeneralOverlay } from './RudyGeneral';
 import type { Say } from './RudyReplyBubbles';
-import { RudySea } from './RudyAmbience';
+import { IntroSweep, RudyBurst, RudyFoam, RudySea } from './RudyAmbience';
+import { newlyDone } from './wow';
 import { ContactShadow } from './RudyContactShadow';
 import { labelY, terrainHeightAt, useTopY } from './grounding-react';
 import { RudyProgress } from './RudyProgress';
@@ -294,6 +295,17 @@ function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, se
       return p ? { ...i, pos: [p[0] - 0.9, p[1] - 0.9] as [number, number] } : i;
     }) };
   }, [missions]);
+  // Celebrate missions that just finished: a spark fountain at the worker's spot (never on first load).
+  const seen = useRef<Map<string, string>>(new Map());
+  const [bursts, setBursts] = useState<{ id: string; at: [number, number, number] }[]>([]);
+  useEffect(() => {
+    const done = newlyDone(seen.current, world.units.map((u) => ({ id: u.id, status: u.mission.status })));
+    seen.current = new Map(world.units.map((u) => [u.id, u.mission.status]));
+    if (!done.length || reduced) return;
+    const at = new Map(world.units.map((u) => [u.id, u.pos]));
+    setBursts((b) => [...b, ...done.slice(0, 6).map((id) => ({ id: `${id}-${Date.now()}`, at: [at.get(id)![0], 0, at.get(id)![1]] as [number, number, number] }))]);
+  }, [world.units, reduced]);
+  const dropBurst = useCallback((id: string) => setBursts((b) => b.filter((x) => x.id !== id)), []);
   // Allied embassies (every model/tool) on the island edge; terrain stays clear under them.
   const allies = useMemo(() => layoutEmbassies(forces, missions, world.structures), [forces, missions, world.structures]);
   const ships = useMemo(() => layoutHarbor(missions, now), [missions, now]);
@@ -307,6 +319,7 @@ function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, se
       <color attach="background" args={['#a9cfe6']} />
       <fog attach="fog" args={['#a9cfe6', 80, 230]} />
       <RudySea reduced={reduced} />
+      <RudyFoam reduced={reduced} />
       <hemisphereLight args={['#e4f3ff', '#4a3a28', 0.7 + sky.light * 0.5]} />
       <SkyFx sky={sky} reduced={reduced} box={{ x: 32, y0: 0, y1: 26, z0: -32, z1: 32 }} />
       <directionalLight position={[-20, 32, 14]} intensity={1.2 + sky.light * 1.2} color="#ffe3bd" castShadow shadow-mapSize={[2048, 2048]}
@@ -347,6 +360,8 @@ function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, se
       {world.incidents.filter((inc, i, all) => all.findIndex((o) => o.station === inc.station) === i).map((inc) => (
         <RudyIncidentScene key={inc.id} inc={inc} reduced={reduced} onHover={setHover} onPick={() => onSelect(inc.missionId)} />
       ))}
+      {bursts.map((b) => <RudyBurst key={b.id} at={b.at} reduced={reduced} onDone={() => dropBurst(b.id)} />)}
+      <IntroSweep home={[0, 44, 50]} reduced={reduced} />
       <Controls focus={focus} focusDistance={14} minDistance={4} maxDistance={160} reduced={reduced} />
     </>
   );

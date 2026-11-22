@@ -1,9 +1,10 @@
 // Cheap ambient life: shimmering sea around the island and flags that sway. Both freeze under reduced motion.
 
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { WATER_TOP } from './grounding';
+import { HEX_R, HEX_S, WATER_TOP } from './grounding';
+import { BURST_COUNT, BURST_SECONDS, burstVelocity, fillBurst, INTRO_SECONDS, introPose } from './wow';
 
 function rippleTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas'); c.width = c.height = 128;
@@ -49,4 +50,80 @@ export function Sway({ position, phase = 0, reduced, children }: { position: [nu
     g.current.rotation.z = Math.sin(t * 1.7) * 0.03;
   });
   return <group ref={g} position={position}>{children}</group>;
+}
+
+const HEX_CORNER = (HEX_R - 1) * Math.sqrt(3) * HEX_S + Math.sqrt(3) / 2 * HEX_S + 0.5;
+
+/** Two breathing foam rings along the island shore, out of phase, so the coast reads as surf. */
+export function RudyFoam({ reduced }: { reduced: boolean }) {
+  const a = useRef<THREE.Mesh>(null); const b = useRef<THREE.Mesh>(null);
+  const ma = useRef<THREE.MeshBasicMaterial>(null); const mb = useRef<THREE.MeshBasicMaterial>(null);
+  useFrame(({ clock }) => {
+    const t = reduced ? 0 : clock.elapsedTime * 0.45;
+    const pulse = (mesh: THREE.Mesh | null, mat: THREE.MeshBasicMaterial | null, ph: number) => {
+      if (!mesh || !mat) return;
+      const u = (t + ph) % 1;
+      mesh.scale.setScalar(1 + u * 0.035);
+      mat.opacity = reduced ? 0.4 : 0.55 * Math.sin(u * Math.PI);
+    };
+    pulse(a.current, ma.current, 0); pulse(b.current, mb.current, 0.5);
+  });
+  return (
+    <group position={[0, WATER_TOP + 0.03, 0]} rotation={[-Math.PI / 2, 0, Math.PI / 2]}>
+      <mesh ref={a}><ringGeometry args={[HEX_CORNER - 0.9, HEX_CORNER + 0.5, 6]} /><meshBasicMaterial ref={ma} color="#ffffff" transparent opacity={0.4} depthWrite={false} fog /></mesh>
+      <mesh ref={b}><ringGeometry args={[HEX_CORNER - 0.9, HEX_CORNER + 0.5, 6]} /><meshBasicMaterial ref={mb} color="#e6f7ff" transparent opacity={0.3} depthWrite={false} fog /></mesh>
+    </group>
+  );
+}
+
+/** Opening camera sweep: swings in from high above the sea and settles at home. Any pointer press ends it; skipped under reduced motion. */
+export function IntroSweep({ home, reduced }: { home: [number, number, number]; reduced: boolean }) {
+  const { camera, gl } = useThree();
+  const t0 = useRef<number | null>(null);
+  const [live, setLive] = useState(!reduced);
+  useEffect(() => {
+    if (!live) return;
+    const stop = () => setLive(false);
+    gl.domElement.addEventListener('pointerdown', stop); gl.domElement.addEventListener('wheel', stop);
+    return () => { gl.domElement.removeEventListener('pointerdown', stop); gl.domElement.removeEventListener('wheel', stop); };
+  }, [gl, live]);
+  useFrame(({ clock }) => {
+    if (!live) return;
+    if (t0.current === null) t0.current = clock.elapsedTime;
+    const u = (clock.elapsedTime - t0.current) / INTRO_SECONDS;
+    const p = introPose(Math.min(1, u), home);
+    camera.position.set(p[0], p[1], p[2]);
+    if (u >= 1) setLive(false);
+  });
+  return null;
+}
+
+/** One celebratory fountain of sparks where a mission just finished. Owns and disposes its geometry and material. */
+export function RudyBurst({ at, reduced, onDone }: { at: [number, number, number]; reduced: boolean; onDone: () => void }) {
+  const { geo, vel, pos } = useMemo(() => {
+    const vel = new Float32Array(BURST_COUNT * 3); const col = new Float32Array(BURST_COUNT * 3);
+    const palette = [new THREE.Color('#4be08a'), new THREE.Color('#ffd86b'), new THREE.Color('#9ff3ff')];
+    for (let i = 0; i < BURST_COUNT; i++) {
+      vel.set(burstVelocity(i, BURST_COUNT), i * 3);
+      const c = palette[i % 3]; col.set([c.r, c.g, c.b], i * 3);
+    }
+    const pos = new Float32Array(BURST_COUNT * 3);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return { geo, vel, pos };
+  }, []);
+  const mat = useRef<THREE.PointsMaterial>(null);
+  const t0 = useRef<number | null>(null);
+  useEffect(() => () => geo.dispose(), [geo]);
+  useEffect(() => { if (reduced) onDone(); }, [reduced, onDone]);
+  useFrame(({ clock }) => {
+    if (t0.current === null) t0.current = clock.elapsedTime;
+    const t = clock.elapsedTime - t0.current;
+    if (t > BURST_SECONDS) { onDone(); return; }
+    fillBurst(pos, vel, t);
+    (geo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+    if (mat.current) mat.current.opacity = Math.min(1, (BURST_SECONDS - t) * 1.6);
+  });
+  if (reduced) return null;
+  return <points geometry={geo} position={at} frustumCulled={false}><pointsMaterial ref={mat} vertexColors size={0.42} sizeAttenuation transparent depthWrite={false} blending={THREE.AdditiveBlending} /></points>;
 }
