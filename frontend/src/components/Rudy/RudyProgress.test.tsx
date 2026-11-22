@@ -8,12 +8,12 @@ const missions = [
 ];
 
 describe('RudyProgress', () => {
-  it('shows percent, plain words and controls, with coming-soon ones disabled and no code', () => {
+  it('shows percent and counts but hides retry, cancel and stuck troubleshooting, with no code', () => {
     const html = renderToStaticMarkup(<RudyProgress missions={missions} onOpenMission={() => {}} onClose={() => {}} />);
-    for (const text of ['50%', '1 done', '1 blocked', 'Stuck on School: assignments due', 'Retry', 'Pause (coming soon)', 'See last output', 'What these bots can do']) {
+    for (const text of ['50%', '1 done', '1 blocked', 'See last output', 'What these bots can do']) {
       expect(html).toContain(text);
     }
-    expect(html).toMatch(/<button[^>]*disabled[^>]*>Pause/);
+    for (const hidden of ['Stuck on', 'Retry', 'Cancel', 'Pause']) expect(html).not.toContain(hidden);
     expect(html).not.toContain('{"');
   });
 });

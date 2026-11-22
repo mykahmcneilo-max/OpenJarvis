@@ -299,7 +299,7 @@ export function Inspector({ hover, selected, missions }: { hover: Hover; selecte
         <span className={tag}>[ STRUCTURE ]</span>
         <p className="text-sm font-semibold">{s.label}</p>
         <p>Type {s.kind} · Officer {s.officer}</p>
-        <p>{s.active} active · {here.filter((m) => m.status === 'done').length} done · {here.filter((m) => m.status === 'blocked').length} blocked</p>
+        <p>{s.active} active · {here.filter((m) => m.status === 'done').length} done</p>
         <p className="mt-1 text-[#7fd8ff]">Click to open its workers</p>
       </aside>
     );
@@ -321,7 +321,6 @@ export function Inspector({ hover, selected, missions }: { hover: Hover; selecte
         <p>Step {Math.min(done + 1, total)} of {total}</p>
         <div className="mt-1 h-1.5 rounded bg-[#163050]"><div className="rudy-bar h-1.5 rounded bg-[#38e1ff]" style={{ width: `${(100 * done) / total}%` }} /></div>
       </> : <p>Step count unavailable</p>}
-      {m.status === 'blocked' && <p className="mt-2 text-[#ff8a95]">Incident: blocked. Open Missions → Diagnose.</p>}
     </aside>
   );
 }

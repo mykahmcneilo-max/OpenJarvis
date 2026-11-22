@@ -28,7 +28,7 @@ export function RudyMinimap({ mode, missions, now, onFocus }: {
         return {
           id: s.id, label: s.label, at: [s.pos[0], 0, s.pos[1]] as At,
           left: W / 2 + s.pos[0] * scale - r, top: H / 2 + s.pos[1] * scale - r, width: r * 2, height: r * 2, round: true,
-          tone: blockedIn.get(s.id) ? 'blocked' : s.id === 'hq' ? 'hq' : s.active ? 'open' : 'idle',
+          tone: s.id === 'hq' ? 'hq' : s.active ? 'open' : 'idle',
         };
       });
     }
@@ -39,7 +39,7 @@ export function RudyMinimap({ mode, missions, now, onFocus }: {
     return rooms.map((r) => ({
       id: r.id, label: r.label, at: [(r.x0 + r.x1) / 2, r.y + 1.6, 0] as At,
       left: W / 2 + r.x0 * sx + 0.5, top: 12 + r.floor * row + 1, width: Math.max(3, (r.x1 - r.x0) * sx - 1), height: Math.max(3, row - 2), round: false,
-      tone: r.blocked ? 'blocked' : r.id === 'hq' ? 'hq' : r.open ? 'open' : 'idle',
+      tone: r.id === 'hq' ? 'hq' : r.open ? 'open' : 'idle',
     }));
   }, [mode, missions, now, blockedIn]);
   const tone: Record<string, string> = {

@@ -11,7 +11,6 @@ import { layoutHarbor } from './harbor-layout';
 import { RudyHarbor } from './RudyHarbor';
 import { FLOOR_ASSIGNMENT_LIMIT } from './floor-layout';
 import { CutawayScene, cutawayCamera } from './RudyCutaway';
-import { RudyAlertCard } from './RudyAlertCard';
 import { RudyAskWidget } from './RudyAskWidget';
 import { RudyForces } from './RudyForces';
 import { RudyHexTerrain } from './RudyHexTerrain';
@@ -26,15 +25,16 @@ import { ContactShadow } from './RudyContactShadow';
 import { labelY, terrainHeightAt, useTopY } from './grounding-react';
 import { RudyProgress } from './RudyProgress';
 import { RudyGlbAgent } from './RudyGlbAgent';
-import { RudyIncidentScene } from './RudyIncidentScene';
+import { biomeAt, BIOMES, BIOME_IDS, placeStations, type BiomeId } from './biome-layout';
+import { RudyCity } from './RudyCity';
 import { teamColor, teamFor } from './RudyKayKit';
 import { MilitaryBase } from './RudyMilitary';
 import { RudyMinimap } from './RudyMinimap';
 import {
   AgentBody, animateAgent, Controls, CYAN, GOLD, hasWebGL, Inspector, Label, Mat, PerfProbe, SkyFx, skyFor, useAgentRig,
-  type Focus, type Hover, type PerfSample, type Sky,
+  type Focus, type Hover, type Sky,
 } from './rudy-3d-kit';
-import { buildWorld, officerFor, statusColor, type Incident, type Structure, type Unit } from './world-layout';
+import { buildWorld, officerFor, statusColor, type Structure, type Unit } from './world-layout';
 
 // RUDY Command 3D (D-031 / D-033). Two views of the same live missions: the Cutaway command spire
 // (default) and the Field HQ map. Same props as RudyFloor so the page can swap them.
@@ -124,6 +124,8 @@ function StructureView({ s, hovered, onHover, onPick, onFly }: {
   );
 }
 
+/** Soldiers and bots read about twice as big as the first draft so they are easy to see and click. */
+const UNIT_SCALE = 1.9;
 const SCRATCH = new THREE.Vector3(); // reused every frame instead of a clone per unit per frame
 
 function UnitView({ unit, officer, selected, onHover, onPick, reduced }: {
@@ -142,8 +144,10 @@ function UnitView({ unit, officer, selected, onHover, onPick, reduced }: {
       g.userData.placed = true;
     }
   }, [target, reduced]);
-  const color = officer ? GOLD : statusColor(unit.mission.status);
-  const pose = unit.mission.status === 'working' ? 'work' : unit.mission.status === 'blocked' ? 'alarm' : 'idle';
+  // A stuck mission just waits on the map: no alarm colour or pose (troubleshooting lives elsewhere).
+  const status = unit.mission.status === 'blocked' ? 'waiting' : unit.mission.status;
+  const color = officer ? GOLD : statusColor(status);
+  const pose = status === 'working' ? 'work' : 'idle';
   useFrame(({ clock }, dt) => {
     const g = root.current;
     if (!g) return;
@@ -163,104 +167,30 @@ function UnitView({ unit, officer, selected, onHover, onPick, reduced }: {
       onPointerOver={(e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); onHover({ kind: 'unit', id: unit.id }); }}
       onPointerOut={() => onHover(null)}
       onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onPick(); }}>
-      <ContactShadow radius={officer ? 0.7 : 0.6} />
-      <Suspense fallback={<AgentBody rig={rig} color={color} officer={officer} selected={selected} />}>
-        <RudyGlbAgent clip={walking ? 'walk' : officer ? 'idle' : pose === 'work' ? 'work' : pose === 'alarm' ? 'alarm' : 'wait'}
-          tint={teamColor[teamFor(officerFor(unit.station))]} scale={officer ? 0.8 : 0.72} officer={officer} />
+      <mesh geometry={HIT_GEO} material={HIT_MAT} position={[0, 1.5, 0]} dispose={null} />
+      <ContactShadow radius={(officer ? 0.7 : 0.6) * UNIT_SCALE} />
+      <Suspense fallback={<group scale={UNIT_SCALE}><AgentBody rig={rig} color={color} officer={officer} selected={selected} /></group>}>
+        <RudyGlbAgent clip={walking ? 'walk' : officer ? 'idle' : pose === 'work' ? 'work' : 'wait'}
+          tint={teamColor[teamFor(officerFor(unit.station))]} scale={(officer ? 0.8 : 0.72) * UNIT_SCALE} officer={officer} />
       </Suspense>
     </group>
   );
 }
 
-function IncidentView({ inc, onHover, onPick, reduced }: {
-  inc: Incident; onHover: (h: Hover) => void; onPick: () => void; reduced: boolean;
-}) {
-  const beacon = useRef<THREE.MeshStandardMaterial>(null);
-  const drone = useRef<THREE.Group>(null);
-  useFrame(({ clock }) => {
-    const t = clock.elapsedTime;
-    if (beacon.current) beacon.current.emissiveIntensity = reduced ? 1.5 : 1 + Math.abs(Math.sin(t * 3)) * 2.2;
-    if (drone.current && !reduced) {
-      drone.current.position.set(Math.cos(t * 1.4) * 0.9, 2.6 + Math.sin(t * 3) * 0.15, Math.sin(t * 1.4) * 0.9);
-      drone.current.rotation.y = t * 4;
-    }
-  });
-  return (
-    <group position={[inc.pos[0], terrainHeightAt(inc.pos[0], inc.pos[1]), inc.pos[1]]}
-      onPointerOver={(e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); onHover({ kind: 'incident', id: inc.id }); }}
-      onPointerOut={() => onHover(null)}
-      onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onPick(); }}>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.05, 0]}>
-        <ringGeometry args={[0.9, 1.15, 32]} /><meshBasicMaterial color="#ff4d5e" transparent opacity={0.8} />
-      </mesh>
-      <mesh position={[0, 1.6, 0]}>
-        <cylinderGeometry args={[0.12, 0.3, 3.2, 10, 1, true]} />
-        <meshStandardMaterial ref={beacon} color="#ff4d5e" emissive="#ff2238" emissiveIntensity={2} transparent opacity={0.55} side={THREE.DoubleSide} />
-      </mesh>
-      <group ref={drone} position={[0.9, 2.6, 0]}>
-        <mesh><octahedronGeometry args={[0.28, 0]} /><Mat color="#3a0d14" emissive="#ff4d5e" intensity={1.4} /></mesh>
-        <mesh rotation={[0, 0, Math.PI / 2]}><boxGeometry args={[0.04, 0.9, 0.04]} /><Mat color="#ff4d5e" intensity={1} /></mesh>
-      </group>
-      <pointLight position={[0, 1.4, 0]} color="#ff3045" intensity={8} distance={6} />
-    </group>
-  );
-}
+const HIT_GEO = new THREE.CylinderGeometry(1.15, 1.15, 3.2, 8); // shared invisible click/hover target for every unit
+const HIT_MAT = new THREE.MeshBasicMaterial({ visible: false });
+const noop = () => undefined;
 
-function Roads({ structures }: { structures: Structure[] }) {
-  return <>{structures.filter((s) => s.id !== 'hq').map((s) => {
-    const len = Math.hypot(s.pos[0], s.pos[1]);
-    return (
-      <mesh key={s.id} position={[s.pos[0] / 2, 0.015, s.pos[1] / 2]}
-        rotation={[-Math.PI / 2, 0, -Math.atan2(s.pos[1], s.pos[0])]}>
-        <planeGeometry args={[len, 0.5]} />
-        <meshStandardMaterial color="#132a44" emissive={CYAN} emissiveIntensity={0.08} />
-      </mesh>
-    );
-  })}</>;
-}
-
-const DISTRICT_RADIUS = 31;
-
-/** Pure: HQ at the centre; each division (by commanding officer's team) gets its own sector, its stations in a ring round the district centre. */
-export function districtLayout(structures: Structure[]): Map<string, [number, number]> {
-  const out = new Map<string, [number, number]>();
-  const teams = new Map<string, Structure[]>();
-  for (const st of structures) {
-    if (st.kind === 'command') { out.set(st.id, [0, 0]); continue; }
-    const t = teamFor(st.officer); teams.set(t, [...(teams.get(t) ?? []), st]);
-  }
-  const order = ['blue', 'red', 'green', 'yellow'].filter((t) => teams.has(t));
-  order.forEach((t, k) => {
-    const a = -Math.PI / 2 + (k / order.length) * Math.PI * 2 + Math.PI / order.length;
-    const cx = Math.cos(a) * DISTRICT_RADIUS; const cz = Math.sin(a) * DISTRICT_RADIUS;
-    const list = teams.get(t)!; const r = list.length === 1 ? 0 : Math.max(7, list.length * 2.1);
-    list.forEach((st, i) => {
-      const b = a + Math.PI + (i / list.length) * Math.PI * 2;
-      out.set(st.id, [cx + Math.cos(b) * r, cz + Math.sin(b) * r]);
-    });
-  });
-  return out;
-}
-const DIVISION_NAME: Record<string, string> = { blue: 'HQ & Intelligence Division', red: 'Reliability Division', green: 'Build Division', yellow: 'Company Branch' };
-
-/** Divisions as districts: a coloured district ground under each division's stations and a banner readable from far out. */
-function Districts({ structures }: { structures: Structure[] }) {
-  const districts = useMemo(() => {
-    const groups = new Map<string, Structure[]>();
-    for (const st of structures) { if (st.kind === 'command') continue; const t = teamFor(st.officer); groups.set(t, [...(groups.get(t) ?? []), st]); }
-    return [...groups.entries()].map(([team, list]) => {
-      const cx = list.reduce((a, st) => a + st.pos[0], 0) / list.length;
-      const cz = list.reduce((a, st) => a + st.pos[1], 0) / list.length;
-      const r = Math.max(...list.map((st) => Math.hypot(st.pos[0] - cx, st.pos[1] - cz))) + 7;
-      return { team: team as keyof typeof teamColor, cx, cz, r, officer: list[0].officer, n: list.length };
-    });
-  }, [structures]);
-  return <>{districts.map((d) => (
-    <group key={d.team} position={[d.cx, 0, d.cz]}>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.025, 0]}><circleGeometry args={[d.r, 6]} /><meshBasicMaterial color={teamColor[d.team]} transparent opacity={0.14} depthWrite={false} /></mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]}><ringGeometry args={[d.r - 0.35, d.r, 6]} /><meshBasicMaterial color={teamColor[d.team]} transparent opacity={0.55} depthWrite={false} /></mesh>
-      <Label text={DIVISION_NAME[d.team] ?? d.team} sub={`${d.officer} · ${d.n} stations`} position={[0, 11, 0]} scale={[7, 1.75]} />
-    </group>
+/** One plain-words banner per biome so the map says what each region is for. */
+function Biomes({ structures }: { structures: Structure[] }) {
+  const stops = useMemo(() => BIOME_IDS.map((id: BiomeId) => {
+    const b = BIOMES[id];
+    const here = structures.filter((s) => s.kind !== 'command' && biomeAt(s.pos[0], s.pos[1]) === id);
+    const n = here.length;
+    return { id, b, n, at: [Math.cos(b.angle) * 38, Math.sin(b.angle) * 38] as [number, number] };
+  }), [structures]);
+  return <>{stops.map((d) => (
+    <Label key={d.id} text={`${d.b.title} · ${d.b.purpose}`} sub={d.b.sub} position={[d.at[0], 15, d.at[1]]} scale={[24, 5.2]} />
   ))}</>;
 }
 
@@ -272,28 +202,22 @@ function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, se
 }) {
   const world = useMemo(() => {
     const base = buildWorld(missions);
-    // Districts (user: "divisions look like actual districting"): each division's stations cluster in
-    // their own sector around HQ; soldiers move with their station.
-    const placed = districtLayout(base.structures);
+    // Biomes: each division's station sits in the biome that owns its work; soldiers move with their station.
+    const placed = placeStations(base.structures);
     const shift = new Map(base.structures.map((st) => { const p = placed.get(st.id) ?? st.pos; return [st.id, [p[0] - st.pos[0], p[1] - st.pos[1]] as [number, number]]; }));
     const w = {
       structures: base.structures.map((st) => ({ ...st, pos: placed.get(st.id) ?? st.pos })),
       units: base.units.map((u) => { const d = shift.get(u.station) ?? [0, 0]; return { ...u, pos: [u.pos[0] + d[0], u.pos[1] + d[1]] as [number, number] }; }),
-      incidents: base.incidents.map((i) => { const d = shift.get(i.station) ?? [0, 0]; return { ...i, pos: [i.pos[0] + d[0], i.pos[1] + d[1]] as [number, number] }; }),
     };
     // KayKit buildings fill a whole hex, so troops muster further out from their station than the old markers.
     const at = new Map(w.structures.map((s) => [s.id, s.pos]));
     const spread = (u: Unit): Unit => {
       const [sx, sz] = at.get(u.station) ?? [0, 0];
-      const k = u.station === 'hq' ? 2.1 : 1.8;
+      const k = u.station === 'hq' ? 2.6 : 2.3;
       return { ...u, pos: [sx + (u.pos[0] - sx) * k, sz + (u.pos[1] - sz) * k] };
     };
     const units = w.units.map(spread);
-    const moved = new Map(units.map((u) => [u.id, u.pos]));
-    return { ...w, units, incidents: w.incidents.map((i) => {
-      const p = moved.get(i.missionId);
-      return p ? { ...i, pos: [p[0] - 0.9, p[1] - 0.9] as [number, number] } : i;
-    }) };
+    return { ...w, units };
   }, [missions]);
   // Celebrate missions that just finished: a spark fountain at the worker's spot (never on first load).
   const seen = useRef<Map<string, string>>(new Map());
@@ -312,18 +236,18 @@ function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, se
   const terrainClear = useMemo(() => [...world.structures,
     ...allies.embassies.map((e) => ({ id: `ally-${e.id}`, label: e.label, kind: 'camp' as const, pos: e.pos, officer: '', active: 0 })),
     { id: 'general', label: 'General', kind: 'camp' as const, pos: GENERAL_POS, officer: '', active: 0 },
-    { id: 'harbor', label: 'Harbor', kind: 'camp' as const, pos: [41, 0] as [number, number], officer: '', active: 0 }],
+    { id: 'harbor', label: 'Harbor', kind: 'camp' as const, pos: [70, 0] as [number, number], officer: '', active: 0 }],
   [world.structures, allies.embassies]);
   return (
     <>
       <color attach="background" args={['#a9cfe6']} />
-      <fog attach="fog" args={['#a9cfe6', 80, 230]} />
+      <fog attach="fog" args={['#a9cfe6', 140, 340]} />
       <RudySea reduced={reduced} />
       <RudyFoam reduced={reduced} />
       <hemisphereLight args={['#e4f3ff', '#4a3a28', 0.7 + sky.light * 0.5]} />
-      <SkyFx sky={sky} reduced={reduced} box={{ x: 32, y0: 0, y1: 26, z0: -32, z1: 32 }} />
-      <directionalLight position={[-20, 32, 14]} intensity={1.2 + sky.light * 1.2} color="#ffe3bd" castShadow shadow-mapSize={[2048, 2048]}
-        shadow-bias={-0.0004} shadow-camera-left={-64} shadow-camera-right={64} shadow-camera-top={64} shadow-camera-bottom={-64} />
+      <SkyFx sky={sky} reduced={reduced} box={{ x: 60, y0: 0, y1: 30, z0: -60, z1: 60 }} />
+      <directionalLight position={[-20, 32, 14]} intensity={1.2 + sky.light * 1.2} color="#ffe3bd" castShadow shadow-mapSize={[4096, 4096]}
+        shadow-bias={-0.0004} shadow-camera-left={-96} shadow-camera-right={96} shadow-camera-top={96} shadow-camera-bottom={-96} />
       <directionalLight position={[26, 14, -18]} intensity={0.35 + sky.light * 0.25} color="#a9c8ff" />
       <Suspense fallback={<mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow><circleGeometry args={[30, 6]} /><meshStandardMaterial color="#6f9a4c" /></mesh>}>
         <RudyHexTerrain structures={terrainClear} />
@@ -331,7 +255,8 @@ function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, se
       <Suspense fallback={null}>
         <RudyBaseDressing structures={world.structures} />
       </Suspense>
-      <Districts structures={world.structures} />
+      <Biomes structures={world.structures} />
+      <RudyCity structures={world.structures} reduced={reduced} />
       <RudyMarch structures={world.structures} reduced={reduced} />
       <RudyEmbassies embassies={allies.embassies} lines={allies.lines} reduced={reduced} onHover={() => undefined} />
       <RudyHarbor ships={ships} reduced={reduced} onHover={setHover} onPick={onSelect} />
@@ -356,13 +281,9 @@ function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, se
         <UnitView key={u.id} unit={u} selected={u.id === selectedId} reduced={reduced}
           onHover={setHover} onPick={() => onSelect(u.id)} />
       ))}
-      {/* One incident scene per station: several blocked missions at one base share the scene (and its light). */}
-      {world.incidents.filter((inc, i, all) => all.findIndex((o) => o.station === inc.station) === i).map((inc) => (
-        <RudyIncidentScene key={inc.id} inc={inc} reduced={reduced} onHover={setHover} onPick={() => onSelect(inc.missionId)} />
-      ))}
       {bursts.map((b) => <RudyBurst key={b.id} at={b.at} reduced={reduced} onDone={() => dropBurst(b.id)} />)}
-      <IntroSweep home={[0, 44, 50]} reduced={reduced} />
-      <Controls focus={focus} focusDistance={14} minDistance={4} maxDistance={160} reduced={reduced} />
+      <IntroSweep home={[0, 80, 92]} reduced={reduced} />
+      <Controls focus={focus} focusDistance={16} minDistance={4} maxDistance={240} reduced={reduced} />
     </>
   );
 }
@@ -391,7 +312,6 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
   const [hover, setHover] = useState<Hover>(null);
   const [mode, setMode] = useState<Mode>(readMode);
   const [focus, setFocus] = useState<Focus>(null);
-  const [perf, setPerf] = useState<PerfSample | null>(null);
   const [forces, setForces] = useState(false);
   const [progress, setProgress] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
@@ -426,7 +346,7 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
   const shown = missions.slice(0, FLOOR_ASSIGNMENT_LIMIT);
   const sky = useMemo(() => {
     const open = missions.slice(0, FLOOR_ASSIGNMENT_LIMIT).filter((m) => m.status !== 'done' && m.status !== 'cancelled');
-    return skyFor(new Date().getHours(), open.filter((m) => m.status === 'blocked').length, open.length);
+    return skyFor(new Date().getHours(), 0, open.length) // no stormy 'something is stuck' weather;
   }, [missions]);
   const fly = (at: [number, number, number]) => setFocus((f) => ({ at, n: (f?.n ?? 0) + 1 }));
 
@@ -463,7 +383,7 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
       <Canvas key={mode} shadows={mode === 'field' ? 'soft' : false} dpr={[1, 1.5]} frameloop={visible ? 'always' : 'never'}
         camera={mode === 'cutaway'
           ? { position: cutCam.position, fov: cutCam.fov, near: 0.5, far: 300 }
-          : { position: [0, 44, 50], fov: 40, near: 0.3, far: 420 }}
+          : { position: [0, 80, 92], fov: 40, near: 0.3, far: 520 }}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
         onCreated={({ gl }) => { gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05; }}
         onPointerMissed={() => setHover(null)}>
@@ -473,20 +393,16 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
           : <FieldScene missions={missions} selectedId={selectedId} onSelect={onSelect} onStationSelect={onStationSelect}
               hover={hover} setHover={setHover} reduced={reduced} focus={focus} onFocus={fly} sky={sky} forces={allied} now={now}
               general={{ overlay: generalOverlay, onOpen: openChat }} />}
-        <PerfProbe onSample={setPerf} />
+        <PerfProbe onSample={noop} />
       </Canvas>
       <Inspector hover={hover} selected={hover || keyInspect ? selected : undefined} missions={missions} />
-      <RudyAlertCard missions={missions} selectedId={selectedId} onOpen={onSelect} reduced={reduced} />
       {mode === 'field' && <RudyGeneralOverlay overlay={generalOverlay} say={say} onOpen={openChat} />}
       <RudyAskWidget missions={missions} onOpen={onSelect} onOpenChange={setAskOpen} openSignal={openSignal} onSay={setSay} />
       {!askOpen && <RudyMinimap mode={mode} missions={missions} now={now} onFocus={fly} />}
       {progress && <RudyProgress missions={missions} onOpenMission={onSelect} onClose={() => setProgress(false)} />}
       {forces && <RudyForces onClose={() => setForces(false)} />}
-      {perf && <div aria-label="Performance" className="pointer-events-none absolute right-3 top-3 rounded-full border border-white/30 bg-[#0b1726]/40 px-3 py-0.5 text-[11px] text-white shadow-lg backdrop-blur-xl">
-        {Math.round(perf.fps)} fps · {perf.ms.toFixed(1)} ms · {perf.calls} draws · {sky.phase} · {sky.weather}
-      </div>}
       <div className="pointer-events-none absolute left-3 top-3 rounded-full border border-white/35 bg-[#0b1726]/40 px-4 py-1.5 text-sm font-semibold text-white shadow-lg backdrop-blur-xl">
-        {mode === 'cutaway' ? 'COMMAND SPIRE' : 'BATTLE MAP'} · {shown.length} of {missions.length} missions shown · {shown.filter((m) => m.status === 'blocked').length} incidents in view
+        {mode === 'cutaway' ? 'COMMAND SPIRE' : 'BATTLE MAP'} · {shown.length} of {missions.length} missions shown
       </div>
       {detail && <aside aria-label="Selected bot" tabIndex={0} className="rudy-reveal pointer-events-auto absolute bottom-4 left-3 top-24 z-10 w-[24rem] max-w-[calc(100%-1.5rem)] overflow-y-auto rounded-3xl shadow-2xl">
         {onCloseDetail && <button type="button" onClick={onCloseDetail} aria-label="Close details" className="sticky top-2 z-10 float-right m-2 rounded-full bg-[#0b1726]/80 px-2.5 py-1 text-sm text-white hover:bg-[#0b1726]">✕</button>}

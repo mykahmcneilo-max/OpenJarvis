@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 
 export const HEX_S = 2;
-export const HEX_R = 14; // WorldBox-scale island; terrain is instanced so size stays cheap
+export const HEX_R = 22; // four biomes round a city; terrain is instanced so size stays cheap
 export const TILE_TOP = 0;
 /** hex_water.gltf top is local y = -0.2, scaled by HEX_S. */
 export const WATER_TOP = -0.2 * HEX_S;

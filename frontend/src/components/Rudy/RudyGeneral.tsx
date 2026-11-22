@@ -11,7 +11,7 @@ import { terrainHeightAt } from './grounding-react';
 import { GOLD } from './rudy-3d-kit';
 import type { Say } from './RudyReplyBubbles';
 
-export const GENERAL_POS: [number, number] = [-8, 9];
+export const GENERAL_POS: [number, number] = [-4.5, 6.5];
 const GENERAL_SCALE = 1.3;
 /** Officer model height at scale 1 (rigged models have no reliable bounding box). */
 const GENERAL_HEIGHT = 1.9;

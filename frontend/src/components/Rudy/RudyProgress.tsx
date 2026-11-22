@@ -5,6 +5,9 @@ import { missionControls } from '../../lib/progress-controls';
 import { runMissionAction, useRudyFeed, type RudyMission } from '../../lib/rudy-feed';
 import { departmentLabel } from './floor-layout';
 
+/** Troubleshooting (retry, cancel, stuck lists) stays wired but hidden from the user. */
+const SHOW_TROUBLESHOOTING = false;
+
 const R = 20;
 const C = 2 * Math.PI * R;
 const btn = 'rounded-xl bg-white/10 px-2.5 py-1 text-xs hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-[#38e1ff] disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-white/10';
@@ -25,7 +28,7 @@ function MissionRow({ m, onOpen, onAct, busy }: { m: ProgressMission; onOpen: (i
     <li className="space-y-1.5 rounded-2xl bg-white/5 p-2">
       <p className="text-xs">{currentStepText(m)}</p>
       <div className="flex flex-wrap gap-1.5">
-        {missionControls(m.status).map((c) => (
+        {SHOW_TROUBLESHOOTING && missionControls(m.status).map((c) => (
           <button key={c.id} type="button" className={btn} disabled={!c.enabled || busy}
             title={c.note ? `${c.label}: ${c.note}` : undefined}
             onClick={() => (c.id === 'cancel' || c.id === 'retry') && onAct(m.id, c.id)}>
@@ -51,11 +54,11 @@ function Division({ g, caps, onOpen, onAct, busy }: { g: ProgressGroup; caps: Re
       </div>
       {g.current && g.current.status !== 'blocked' && <p className="text-xs">{currentStepText(g.current)}</p>}
       {output && <button type="button" className={btn} onClick={() => onOpen(output.id)}>See last output: {plainPlaybook(output.playbook)}</button>}
-      {g.blockedMissions.length > 0 && <ul aria-label={`${g.label} blocked work`} className="space-y-1.5">
+      {SHOW_TROUBLESHOOTING && g.blockedMissions.length > 0 && <ul aria-label={`${g.label} blocked work`} className="space-y-1.5">
         {g.blockedMissions.slice(0, 2).map((m) => <MissionRow key={m.id} m={m} onOpen={onOpen} onAct={onAct} busy={busy} />)}
         {g.blockedMissions.length > 2 && <li className="px-1 text-xs text-white/70">and {g.blockedMissions.length - 2} more stuck</li>}
       </ul>}
-      {g.current && g.current.status !== 'blocked' && g.current.status !== 'done' && <ul aria-label={`${g.label} current work`}>
+      {SHOW_TROUBLESHOOTING && g.current && g.current.status !== 'blocked' && g.current.status !== 'done' && <ul aria-label={`${g.label} current work`}>
         <MissionRow m={g.current} onOpen={onOpen} onAct={onAct} busy={busy} />
       </ul>}
       <details className="text-xs">

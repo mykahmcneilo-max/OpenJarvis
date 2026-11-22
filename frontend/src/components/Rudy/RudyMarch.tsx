@@ -9,7 +9,7 @@ import type { Structure } from './world-layout';
 function Runner({ s, phase, reduced, tank }: { s: Structure; phase: number; reduced: boolean; tank: boolean }) {
   const g = useRef<THREE.Group>(null);
   const a = Math.atan2(s.pos[1], s.pos[0]);
-  const near = 7.5; const far = Math.hypot(s.pos[0], s.pos[1]) - 4.6;
+  const near = 13; const far = Math.hypot(s.pos[0], s.pos[1]) - 4.6;
   useFrame(({ clock }) => {
     const o = g.current; if (!o) return;
     const t = reduced ? 0.5 : ((clock.elapsedTime * 0.12 + phase) % 2);
@@ -24,6 +24,8 @@ function Runner({ s, phase, reduced, tank }: { s: Structure; phase: number; redu
 /** One supply truck per station with active work; the busiest station's route (long-running work) gets a tank. HQ has none. */
 export function RudyMarch({ structures, reduced }: { structures: Structure[]; reduced: boolean }) {
   const busy = structures.filter((s) => s.kind !== 'command' && s.active > 0);
+  // Busier stations get more convoys leaving the city (up to 3), spaced along the road.
   const top = busy.reduce<Structure | null>((m, s) => (!m || s.active > m.active ? s : m), null);
-  return (<>{busy.map((s) => <Runner key={s.id} s={s} tank={s === top && s.active >= 3} phase={(s.id.length % 5) * 0.31} reduced={reduced} />)}</>);
+  return (<>{busy.flatMap((s) => Array.from({ length: Math.min(3, s.active) }, (_, k) => (
+    <Runner key={`${s.id}-${k}`} s={s} tank={k === 0 && s === top && s.active >= 3} phase={(s.id.length % 5) * 0.31 + k * 0.66} reduced={reduced} />)))}</>);
 }
