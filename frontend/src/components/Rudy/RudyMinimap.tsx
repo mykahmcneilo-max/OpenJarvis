@@ -3,6 +3,7 @@ import type { RudyMission } from '../../lib/rudy-feed';
 import { departmentId } from './floor-layout';
 import { buildCutaway } from './cutaway-layout';
 import { buildWorld } from './world-layout';
+import { placeStations } from './biome-layout';
 
 // Minimap (D-031): the whole view at a glance; click a room or building to fly the camera there.
 
@@ -20,7 +21,9 @@ export function RudyMinimap({ mode, missions, now, onFocus }: {
   }, [missions]);
   const items = useMemo(() => {
     if (mode === 'field') {
-      const { structures } = buildWorld(missions);
+      const base = buildWorld(missions).structures;
+      const placed = placeStations(base);
+      const structures = base.map((s) => ({ ...s, pos: placed.get(s.id) ?? s.pos }));
       const reach = Math.max(12, ...structures.map((s) => Math.hypot(s.pos[0], s.pos[1]))) + 3;
       const scale = (H / 2 - 6) / reach;
       return structures.map((s) => {

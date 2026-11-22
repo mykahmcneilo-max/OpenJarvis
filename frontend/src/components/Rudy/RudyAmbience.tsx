@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { HEX_R, HEX_S, WATER_TOP } from './grounding';
+import { HEX_S, WATER_TOP } from './grounding';
+import { ISLANDS, type Island } from './biome-layout';
 import { BURST_COUNT, BURST_SECONDS, burstVelocity, fillBurst, INTRO_SECONDS, introPose } from './wow';
 
 function rippleTexture(): THREE.CanvasTexture {
@@ -17,7 +18,7 @@ function rippleTexture(): THREE.CanvasTexture {
       ctx.beginPath(); ctx.ellipse(x, y, 5 + (i % 5) * 2, 1.6, 0, 0, Math.PI * 2); ctx.stroke();
     }
   }
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(26, 26);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(80, 80);
   return t;
 }
 
@@ -34,8 +35,8 @@ export function RudySea({ reduced }: { reduced: boolean }) {
   });
   return (
     <group position={[0, WATER_TOP - 0.06, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-      <mesh receiveShadow><circleGeometry args={[260, 48]} /><meshStandardMaterial ref={base} color="#3f8fc4" emissive="#2a7fb8" emissiveIntensity={0.16} roughness={0.35} metalness={0.1} /></mesh>
-      <mesh position={[0, 0, 0.02]}><circleGeometry args={[260, 48]} /><meshBasicMaterial map={ripple} transparent opacity={0.55} depthWrite={false} fog /></mesh>
+      <mesh receiveShadow><circleGeometry args={[750, 48]} /><meshStandardMaterial ref={base} color="#3f8fc4" emissive="#2a7fb8" emissiveIntensity={0.16} roughness={0.35} metalness={0.1} /></mesh>
+      <mesh position={[0, 0, 0.02]}><circleGeometry args={[750, 48]} /><meshBasicMaterial map={ripple} transparent opacity={0.55} depthWrite={false} fog /></mesh>
     </group>
   );
 }
@@ -52,12 +53,12 @@ export function Sway({ position, phase = 0, reduced, children }: { position: [nu
   return <group ref={g} position={position}>{children}</group>;
 }
 
-const HEX_CORNER = (HEX_R - 1) * Math.sqrt(3) * HEX_S + Math.sqrt(3) / 2 * HEX_S + 0.5;
+const cornerOf = (hexR: number) => (hexR - 1) * Math.sqrt(3) * HEX_S + Math.sqrt(3) / 2 * HEX_S + 0.5;
 
-/** Two breathing foam rings along the island shore, out of phase, so the coast reads as surf. */
-export function RudyFoam({ reduced }: { reduced: boolean }) {
+function FoamRing({ island, reduced }: { island: Island; reduced: boolean }) {
   const a = useRef<THREE.Mesh>(null); const b = useRef<THREE.Mesh>(null);
   const ma = useRef<THREE.MeshBasicMaterial>(null); const mb = useRef<THREE.MeshBasicMaterial>(null);
+  const corner = cornerOf(island.hexR);
   useFrame(({ clock }) => {
     const t = reduced ? 0 : clock.elapsedTime * 0.45;
     const pulse = (mesh: THREE.Mesh | null, mat: THREE.MeshBasicMaterial | null, ph: number) => {
@@ -69,11 +70,16 @@ export function RudyFoam({ reduced }: { reduced: boolean }) {
     pulse(a.current, ma.current, 0); pulse(b.current, mb.current, 0.5);
   });
   return (
-    <group position={[0, WATER_TOP + 0.03, 0]} rotation={[-Math.PI / 2, 0, Math.PI / 2]}>
-      <mesh ref={a}><ringGeometry args={[HEX_CORNER - 0.9, HEX_CORNER + 0.5, 6]} /><meshBasicMaterial ref={ma} color="#ffffff" transparent opacity={0.4} depthWrite={false} fog /></mesh>
-      <mesh ref={b}><ringGeometry args={[HEX_CORNER - 0.9, HEX_CORNER + 0.5, 6]} /><meshBasicMaterial ref={mb} color="#e6f7ff" transparent opacity={0.3} depthWrite={false} fog /></mesh>
+    <group position={[island.center[0], WATER_TOP + 0.03, island.center[1]]} rotation={[-Math.PI / 2, 0, Math.PI / 2]}>
+      <mesh ref={a}><ringGeometry args={[corner - 0.9, corner + 0.5, 6]} /><meshBasicMaterial ref={ma} color="#ffffff" transparent opacity={0.4} depthWrite={false} fog /></mesh>
+      <mesh ref={b}><ringGeometry args={[corner - 0.9, corner + 0.5, 6]} /><meshBasicMaterial ref={mb} color="#e6f7ff" transparent opacity={0.3} depthWrite={false} fog /></mesh>
     </group>
   );
+}
+
+/** Two breathing foam rings along each island's shore, out of phase, so every coast reads as surf. */
+export function RudyFoam({ reduced }: { reduced: boolean }) {
+  return <>{ISLANDS.map((i) => <FoamRing key={i.id} island={i} reduced={reduced} />)}</>;
 }
 
 /** Opening camera sweep: swings in from high above the sea and settles at home. Any pointer press ends it; skipped under reduced motion. */

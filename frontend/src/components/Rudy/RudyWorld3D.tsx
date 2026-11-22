@@ -25,7 +25,9 @@ import { ContactShadow } from './RudyContactShadow';
 import { labelY, terrainHeightAt, useTopY } from './grounding-react';
 import { RudyProgress } from './RudyProgress';
 import { RudyGlbAgent } from './RudyGlbAgent';
-import { biomeAt, BIOMES, BIOME_IDS, placeStations, type BiomeId } from './biome-layout';
+import { BIOMES, BIOME_IDS, islandById, placeStations, type BiomeId } from './biome-layout';
+import { RudyBridges } from './RudyBridges';
+import { PIER_POS } from './harbor-layout';
 import { RudyCity } from './RudyCity';
 import { teamColor, teamFor } from './RudyKayKit';
 import { MilitaryBase } from './RudyMilitary';
@@ -181,17 +183,15 @@ const HIT_GEO = new THREE.CylinderGeometry(1.15, 1.15, 3.2, 8); // shared invisi
 const HIT_MAT = new THREE.MeshBasicMaterial({ visible: false });
 const noop = () => undefined;
 
-/** One plain-words banner per biome so the map says what each region is for. */
-function Biomes({ structures }: { structures: Structure[] }) {
-  const stops = useMemo(() => BIOME_IDS.map((id: BiomeId) => {
-    const b = BIOMES[id];
-    const here = structures.filter((s) => s.kind !== 'command' && biomeAt(s.pos[0], s.pos[1]) === id);
-    const n = here.length;
-    return { id, b, n, at: [Math.cos(b.angle) * 38, Math.sin(b.angle) * 38] as [number, number] };
-  }), [structures]);
-  return <>{stops.map((d) => (
-    <Label key={d.id} text={`${d.b.title} · ${d.b.purpose}`} sub={d.b.sub} position={[d.at[0], 15, d.at[1]]} scale={[24, 5.2]} />
-  ))}</>;
+/** Default camera: high and back enough to frame all five islands and the bridges between them. */
+const HOME_CAM: [number, number, number] = [0, 270, 285];
+
+/** One plain-words banner per island so the map says what each region is for. */
+function Biomes() {
+  return <>{BIOME_IDS.map((id: BiomeId) => {
+    const b = BIOMES[id]; const [x, z] = islandById(id).center;
+    return <Label key={id} text={`${b.title} · ${b.purpose}`} sub={b.sub} position={[x, 22, z]} scale={[30, 6.5]} />;
+  })}</>;
 }
 
 function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, setHover, reduced, focus, onFocus, sky, forces, now, general }: {
@@ -236,18 +236,18 @@ function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, se
   const terrainClear = useMemo(() => [...world.structures,
     ...allies.embassies.map((e) => ({ id: `ally-${e.id}`, label: e.label, kind: 'camp' as const, pos: e.pos, officer: '', active: 0 })),
     { id: 'general', label: 'General', kind: 'camp' as const, pos: GENERAL_POS, officer: '', active: 0 },
-    { id: 'harbor', label: 'Harbor', kind: 'camp' as const, pos: [70, 0] as [number, number], officer: '', active: 0 }],
+    { id: 'harbor', label: 'Harbor', kind: 'camp' as const, pos: PIER_POS, officer: '', active: 0 }],
   [world.structures, allies.embassies]);
   return (
     <>
       <color attach="background" args={['#a9cfe6']} />
-      <fog attach="fog" args={['#a9cfe6', 140, 340]} />
+      <fog attach="fog" args={['#a9cfe6', 380, 1000]} />
       <RudySea reduced={reduced} />
       <RudyFoam reduced={reduced} />
       <hemisphereLight args={['#e4f3ff', '#4a3a28', 0.7 + sky.light * 0.5]} />
-      <SkyFx sky={sky} reduced={reduced} box={{ x: 60, y0: 0, y1: 30, z0: -60, z1: 60 }} />
+      <SkyFx sky={sky} reduced={reduced} box={{ x: 150, y0: 0, y1: 40, z0: -150, z1: 150 }} />
       <directionalLight position={[-20, 32, 14]} intensity={1.2 + sky.light * 1.2} color="#ffe3bd" castShadow shadow-mapSize={[4096, 4096]}
-        shadow-bias={-0.0004} shadow-camera-left={-96} shadow-camera-right={96} shadow-camera-top={96} shadow-camera-bottom={-96} />
+        shadow-bias={-0.0004} shadow-camera-left={-180} shadow-camera-right={180} shadow-camera-top={180} shadow-camera-bottom={-180} />
       <directionalLight position={[26, 14, -18]} intensity={0.35 + sky.light * 0.25} color="#a9c8ff" />
       <Suspense fallback={<mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow><circleGeometry args={[30, 6]} /><meshStandardMaterial color="#6f9a4c" /></mesh>}>
         <RudyHexTerrain structures={terrainClear} />
@@ -255,8 +255,9 @@ function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, se
       <Suspense fallback={null}>
         <RudyBaseDressing structures={world.structures} />
       </Suspense>
-      <Biomes structures={world.structures} />
-      <RudyCity structures={world.structures} reduced={reduced} />
+      <Biomes />
+      <RudyBridges />
+      <RudyCity reduced={reduced} />
       <RudyMarch structures={world.structures} reduced={reduced} />
       <RudyEmbassies embassies={allies.embassies} lines={allies.lines} reduced={reduced} onHover={() => undefined} />
       <RudyHarbor ships={ships} reduced={reduced} onHover={setHover} onPick={onSelect} />
@@ -282,8 +283,8 @@ function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, se
           onHover={setHover} onPick={() => onSelect(u.id)} />
       ))}
       {bursts.map((b) => <RudyBurst key={b.id} at={b.at} reduced={reduced} onDone={() => dropBurst(b.id)} />)}
-      <IntroSweep home={[0, 80, 92]} reduced={reduced} />
-      <Controls focus={focus} focusDistance={16} minDistance={4} maxDistance={240} reduced={reduced} />
+      <IntroSweep home={HOME_CAM} reduced={reduced} />
+      <Controls focus={focus} focusDistance={16} minDistance={4} maxDistance={520} reduced={reduced} />
     </>
   );
 }
@@ -383,7 +384,7 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
       <Canvas key={mode} shadows={mode === 'field' ? 'soft' : false} dpr={[1, 1.5]} frameloop={visible ? 'always' : 'never'}
         camera={mode === 'cutaway'
           ? { position: cutCam.position, fov: cutCam.fov, near: 0.5, far: 300 }
-          : { position: [0, 80, 92], fov: 40, near: 0.3, far: 520 }}
+          : { position: HOME_CAM, fov: 40, near: 0.3, far: 1600 }}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
         onCreated={({ gl }) => { gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05; }}
         onPointerMissed={() => setHover(null)}>

@@ -1,5 +1,6 @@
 import type { RudyMission } from '../../lib/rudy-feed';
 import type { Vec2 } from './world-layout';
+import { islandById } from './biome-layout';
 
 // Harbor (prompt v3, Sketch v3 Harbor and Airfield): long-running missions put to sea off the east coast. A mission is
 // long-running when it is still active and has not changed for LONG_RUNNING_SECONDS. Ships sit on the
@@ -7,7 +8,10 @@ import type { Vec2 } from './world-layout';
 
 export const LONG_RUNNING_SECONDS = 600;
 export const MAX_SHIPS = 5;
-export const SEA_RADIUS = 84; // just off the east coast
+export const SEA_RADIUS = 56; // off the east shore of the coast island
+const COAST = islandById('coast').center;
+/** The pier on the coast island's east shore. */
+export const PIER_POS: Vec2 = [COAST[0] + 33, COAST[1]];
 export type Ship = { id: string; mission: RudyMission; pos: Vec2; heading: number; ageMin: number };
 
 const ACTIVE = new Set(['working', 'waiting', 'reviewing']);
@@ -19,7 +23,7 @@ export function layoutHarbor(missions: RudyMission[], now: number): Ship[] {
     .slice(0, MAX_SHIPS);
   return long.map((mission, i) => {
     const a = Math.PI * (-0.16 + (long.length === 1 ? 0.16 : (0.32 * i) / (long.length - 1)));
-    return { id: mission.id, mission, pos: [Math.cos(a) * SEA_RADIUS, Math.sin(a) * SEA_RADIUS],
+    return { id: mission.id, mission, pos: [COAST[0] + Math.cos(a) * SEA_RADIUS, COAST[1] + Math.sin(a) * SEA_RADIUS],
       heading: a + Math.PI / 2, ageMin: Math.floor((now - (mission.updated ?? now)) / 60) };
   });
 }

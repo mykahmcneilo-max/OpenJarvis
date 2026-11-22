@@ -3,7 +3,8 @@
 import { useMemo } from 'react';
 import { KayModel } from './RudyKayKit';
 import { MilModel, type MilName } from './RudyMilitary';
-import type { Structure } from './world-layout';
+import type { Structure, Vec2 } from './world-layout';
+import { BRIDGES, routeTo } from './biome-layout';
 import { terrainHeightAt } from './grounding';
 
 type Piece = { key: string; url: string; x: number; z: number; rot: number; scale: number; mil?: MilName };
@@ -41,21 +42,35 @@ export function basePieces(structures: Structure[]): Piece[] {
   return out;
 }
 
-/** A packed-dirt march path from HQ (0,0) to each station. */
+type Road = { key: string; mid: Vec2; len: number; angle: number };
+/** Packed-dirt road pieces: HQ out to each bridge, then each island's hub out to its stations. The bridges carry their own deck. */
+export function roadPieces(structures: Structure[]): Road[] {
+  const seen = new Map<string, Road>();
+  const add = (p: Vec2, q: Vec2, trimA: number, trimB: number) => {
+    const len = Math.hypot(q[0] - p[0], q[1] - p[1]) - trimA - trimB;
+    if (len < 0.5) return;
+    const ang = Math.atan2(q[1] - p[1], q[0] - p[0]); const m = trimA + len / 2;
+    seen.set(`${p}|${q}`, { key: `${p}|${q}`, mid: [p[0] + Math.cos(ang) * m, p[1] + Math.sin(ang) * m], len, angle: ang });
+  };
+  for (const b of BRIDGES) add([0, 0], b.a, 7.5, 0);
+  for (const s of structures) {
+    if (s.kind === 'command') continue;
+    const r = routeTo(s.pos);
+    if (r.length === 5) { add(r[2], r[3], 0, 0); add(r[3], r[4], 0, 4.4); }
+  }
+  return [...seen.values()];
+}
+
 export function MarchPaths({ structures }: { structures: Structure[] }) {
+  const roads = useMemo(() => roadPieces(structures), [structures]);
   return (
     <>
-      {structures.filter((s) => s.kind !== 'command').map((s) => {
-        const len = Math.hypot(s.pos[0], s.pos[1]) - 7.5;
-        const mid = (Math.hypot(s.pos[0], s.pos[1]) + 6.4 - 4.4) / 2;
-        const a = Math.atan2(s.pos[1], s.pos[0]);
-        return (
-          <mesh key={s.id} position={[Math.cos(a) * mid, 0.02, Math.sin(a) * mid]} rotation={[-Math.PI / 2, 0, -a]} receiveShadow>
-            <planeGeometry args={[Math.max(len, 0.5), 1.3]} />
-            <meshStandardMaterial color="#c8a46a" roughness={1} />
-          </mesh>
-        );
-      })}
+      {roads.map((r) => (
+        <mesh key={r.key} position={[r.mid[0], 0.02, r.mid[1]]} rotation={[-Math.PI / 2, 0, -r.angle]} receiveShadow>
+          <planeGeometry args={[r.len, 1.3]} />
+          <meshStandardMaterial color="#c8a46a" roughness={1} />
+        </mesh>
+      ))}
     </>
   );
 }

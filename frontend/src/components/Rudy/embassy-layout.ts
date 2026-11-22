@@ -11,7 +11,7 @@ export type EmbassyKind = 'claude' | 'codex' | 'local' | 'premium' | 'script';
 export type Embassy = { id: string; label: string; engine: string; kind: EmbassyKind; pos: Vec2; tokens: number | null; units: number };
 export type SupplyLine = { id: string; from: string; to: string; fromPos: Vec2; toPos: Vec2; width: number };
 
-export const EMBASSY_RADIUS = 62; // island edge
+export const EMBASSY_RADIUS = 30; // city island rim
 
 export function embassyKind(id: string): EmbassyKind {
   if (id === 'claude' || id === 'codex' || id === 'script') return id;
@@ -23,10 +23,11 @@ export const lineWidth = (tokens: number | null) =>
   !tokens || tokens <= 0 ? 0.03 : Math.min(0.14, 0.03 + 0.016 * Math.log10(1 + tokens));
 
 export function layoutEmbassies(forces: Force[], missions: RudyMission[], structures: Structure[]) {
-  // Fan the embassies across the far (-z) edge so the default camera sees them behind HQ, evenly spaced.
+  // Fan the embassies along the north rim of the city island, alternating between the two quarters the bridges leave free.
   const n = forces.length;
   const embassies: Embassy[] = forces.map((f, i) => {
-    const a = Math.PI * (1.18 + (n === 1 ? 0.32 : (0.64 * i) / (n - 1)));
+    const side = i % 2; const k = Math.floor(i / 2); const per = Math.ceil((n - side) / 2);
+    const a = Math.PI * ((side ? 1.6 : 1.1) + (per === 1 ? 0.15 : (0.3 * k) / (per - 1)));
     return { id: f.id, label: f.label, engine: f.engine, kind: embassyKind(f.id), tokens: f.tokens,
       units: f.units.length, pos: [Math.cos(a) * EMBASSY_RADIUS, Math.sin(a) * EMBASSY_RADIUS] };
   });

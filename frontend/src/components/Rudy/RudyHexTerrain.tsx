@@ -1,15 +1,15 @@
 // Hex island built from CC0 KayKit Medieval Hexagon tiles. Drafted by the free local agent.
 
-import { Suspense, useLayoutEffect, useMemo, useRef } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useLoader } from '@react-three/fiber';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { KAYKIT, KayModel } from './RudyKayKit';
 import type { Structure } from './world-layout';
 import { tileTint } from './wow';
-import { biomeAt, type BiomeId } from './biome-layout';
+import { BRIDGES, ISLANDS, routeTo, type BiomeId, type Vec2Pair } from './biome-layout';
 
-import { HEX_R, HEX_S, hexCenter, TILE_TOP } from './grounding';
+import { HEX_R, HEX_S, hexCenter, islandAt, TILE_TOP } from './grounding';
 export { HEX_R, HEX_S, hexCenter };
 
 function noise(a: number, b: number): number {
@@ -37,6 +37,8 @@ type Piece = {
   y: number;
   scale: number;
   tint?: [number, number, number];
+  /** Draw with a plain white material instead of the grass texture (snow). */
+  flat?: boolean;
 };
 
 
@@ -78,48 +80,70 @@ const LOOKS: Record<BiomeId, Look> = {
 /** The city: grass worn to packed grey-tan earth, no scatter. */
 const CITY_LOOK: Look = { ground: [1.9, 0.95, 1.9], deco: [1, 1, 1], props: () => undefined };
 
-/** Pure: which tiles and decorations go where. Tiles stay clear around stations and along the march lines from HQ. */
-export function islandPieces(structures: Structure[]): Piece[] {
-  const out: Piece[] = [];
-  for (let q = -HEX_R; q <= HEX_R; q++) {
-    for (let r = -HEX_R; r <= HEX_R; r++) {
-      if (Math.abs(q + r) > HEX_R) continue;
-      const [x, z] = hexCenter(q, r);
-      const n = noise(q, r);
-      const edge = Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r));
-      const key = `${q},${r}`;
-      if (edge === HEX_R) {
-        out.push({ key, url: 'tiles/hex_water.gltf', x, z, rot: 0, y: TILE_TOP, scale: HEX_S });
-        continue;
-      }
-      const biome = biomeAt(x, z, noise(r + 3, q + 5) - 0.5);
-      const look = biome ? LOOKS[biome] : CITY_LOOK;
-      const base = tileTint(q, r, edge, HEX_R);
-      const tint: [number, number, number] = edge >= HEX_R - 1 ? base : [look.ground[0] * base[0], look.ground[1] * base[1], look.ground[2] * base[2]];
-      out.push({ key, url: 'tiles/hex_grass.gltf', x, z, rot: 0, y: TILE_TOP, scale: HEX_S, tint });
-      const nearStation = structures.some((s) => Math.hypot(s.pos[0] - x, s.pos[1] - z) < (s.kind === 'command' ? 6 : 4.2));
-      const onRoute = structures.some((s) => distToSegment(x, z, 0, 0, s.pos[0], s.pos[1]) < 2.2);
-      if (nearStation || onRoute || !biome || edge >= HEX_R - 1) continue;
-      const rot = Math.floor(n * 6) * (Math.PI / 3);
-      const deco = (url: string, t = look.deco) => out.push({ key: key + 'd', url, x, z, rot, y: TILE_TOP, scale: HEX_S, tint: [t[0] * (0.9 + n * 0.2), t[1] * (0.9 + n * 0.2), t[2] * (0.9 + n * 0.2)] });
-      look.props(n, deco);
-    }
+/** Straight road pieces on land that tiles and scatter keep clear: HQ out to each bridge, and each biome's hub out to its stations. */
+function roadSegments(structures: Structure[]): Vec2Pair[] {
+  const out: Vec2Pair[] = BRIDGES.map((b) => [[0, 0], b.a]);
+  for (const s of structures) {
+    if (s.kind === 'command' || islandAt(s.pos[0], s.pos[1])?.id === 'city') continue;
+    const r = routeTo(s.pos);
+    if (r.length === 5) out.push([r[2], r[3]], [r[3], r[4]]);
   }
   return out;
 }
 
+/** Pure: which tiles and decorations go where, island by island. Tiles stay clear around stations and along the roads. */
+export function islandPieces(structures: Structure[]): Piece[] {
+  const out: Piece[] = [];
+  const roads = roadSegments(structures);
+  ISLANDS.forEach((isl, k) => {
+    const R = isl.hexR; const [cx, cz] = isl.center;
+    const look = isl.id === 'city' ? CITY_LOOK : LOOKS[isl.id as BiomeId];
+    for (let q = -R; q <= R; q++) {
+      for (let r = -R; r <= R; r++) {
+        if (Math.abs(q + r) > R) continue;
+        const [hx, hz] = hexCenter(q, r);
+        const x = cx + hx; const z = cz + hz;
+        const n = noise(q + k * 57, r);
+        const edge = Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r));
+        const key = `${k}:${q},${r}`;
+        if (edge === R) {
+          out.push({ key, url: 'tiles/hex_water.gltf', x, z, rot: 0, y: TILE_TOP, scale: HEX_S });
+          continue;
+        }
+        const snow = isl.id === 'snow';
+        const base = tileTint(q, r, edge, R);
+        if (snow) {
+          out.push({ key, url: 'tiles/hex_grass.gltf', x, z, rot: 0, y: TILE_TOP, scale: HEX_S, flat: true, tint: [0.9 + n * 0.08, 0.94 + n * 0.05, 1] });
+        } else {
+          const tint: [number, number, number] = edge >= R - 1 ? base : [look.ground[0] * base[0], look.ground[1] * base[1], look.ground[2] * base[2]];
+          out.push({ key, url: 'tiles/hex_grass.gltf', x, z, rot: 0, y: TILE_TOP, scale: HEX_S, tint });
+        }
+        const nearStation = structures.some((s) => Math.hypot(s.pos[0] - x, s.pos[1] - z) < (s.kind === 'command' ? 6 : 4.2));
+        const onRoute = Math.hypot(hx, hz) < 3 || roads.some(([p, e]) => distToSegment(x, z, p[0], p[1], e[0], e[1]) < 2.2);
+        if (nearStation || onRoute || isl.id === 'city' || edge >= R - 1) continue;
+        const rot = Math.floor(n * 6) * (Math.PI / 3);
+        const deco = (url: string, t = look.deco) => out.push({ key: key + 'd', url, x, z, rot, y: TILE_TOP, scale: HEX_S, tint: [t[0] * (0.9 + n * 0.2), t[1] * (0.9 + n * 0.2), t[2] * (0.9 + n * 0.2)] });
+        look.props(n, deco);
+      }
+    }
+  });
+  return out;
+}
+
 /** One instanced draw per sub-mesh of a model: hundreds of identical tiles cost a handful of draw calls. */
-function InstancedSet({ url, pieces }: { url: string; pieces: Piece[] }) {
+function InstancedSet({ url, pieces, flat }: { url: string; pieces: Piece[]; flat?: boolean }) {
+  const flatMat = useMemo(() => (flat ? new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.92, metalness: 0 }) : null), [flat]);
+  useEffect(() => () => flatMat?.dispose(), [flatMat]);
   const gltf = useLoader(GLTFLoader, KAYKIT + url);
   const parts = useMemo(() => {
     gltf.scene.updateMatrixWorld(true);
     const out: { geometry: THREE.BufferGeometry; material: THREE.Material | THREE.Material[]; local: THREE.Matrix4 }[] = [];
     gltf.scene.traverse((o) => {
       const m = o as THREE.Mesh;
-      if (m.isMesh) out.push({ geometry: m.geometry, material: m.material, local: m.matrixWorld.clone() });
+      if (m.isMesh) out.push({ geometry: m.geometry, material: flatMat ?? m.material, local: m.matrixWorld.clone() });
     });
     return out;
-  }, [gltf.scene]);
+  }, [gltf.scene, flatMat]);
   return <>{parts.map((part, i) => <InstancedPart key={i} part={part} pieces={pieces} />)}</>;
 }
 
@@ -144,17 +168,22 @@ function InstancedPart({ part, pieces }: { part: { geometry: THREE.BufferGeometr
 
 export function RudyHexTerrain({ structures }: { structures: Structure[] }) {
   const pieces = useMemo(() => islandPieces(structures), [structures]);
-  const byUrl = useMemo(() => {
-    const g = new Map<string, Piece[]>();
-    for (const p of pieces) g.set(p.url, [...(g.get(p.url) ?? []), p]);
+  const groups = useMemo(() => {
+    const g = new Map<string, { url: string; flat: boolean; list: Piece[] }>();
+    for (const p of pieces) {
+      const id = `${p.url}|${p.flat ? 1 : 0}`;
+      const e = g.get(id) ?? { url: p.url, flat: !!p.flat, list: [] };
+      e.list.push(p); g.set(id, e);
+    }
     return [...g.entries()];
   }, [pieces]);
   return (
     <group>
-      {byUrl.map(([url, list]) => <Suspense key={url} fallback={null}><InstancedSet url={url} pieces={list} /></Suspense>)}
-      <KayModel ground={false} url="nature/cloud_big.gltf" position={[-30, 22, -24]} scale={3.4} />
-      <KayModel ground={false} url="nature/cloud_small.gltf" position={[34, 26, -38]} scale={3.4} />
-      <KayModel ground={false} url="nature/cloud_big.gltf" position={[40, 20, 18]} scale={3} />
+      {groups.map(([id, g]) => <Suspense key={id} fallback={null}><InstancedSet url={g.url} pieces={g.list} flat={g.flat} /></Suspense>)}
+      <KayModel ground={false} url="nature/cloud_big.gltf" position={[-60, 30, -50]} scale={4} />
+      <KayModel ground={false} url="nature/cloud_small.gltf" position={[70, 34, -90]} scale={4} />
+      <KayModel ground={false} url="nature/cloud_big.gltf" position={[90, 28, 60]} scale={3.6} />
+      <KayModel ground={false} url="nature/cloud_small.gltf" position={[-110, 32, 70]} scale={3.6} />
     </group>
   );
 }

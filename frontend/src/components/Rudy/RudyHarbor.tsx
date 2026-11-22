@@ -5,7 +5,7 @@ import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import type * as THREE from 'three';
 import { MilModel } from './RudyMilitary';
 import { Label, type Hover } from './rudy-3d-kit';
-import type { Ship } from './harbor-layout';
+import { PIER_POS, type Ship } from './harbor-layout';
 import { terrainHeightAt, WATER_TOP } from './grounding';
 
 function ShipView({ ship, reduced, onHover, onPick }: { ship: Ship; reduced: boolean; onHover: (h: Hover) => void; onPick: () => void }) {
@@ -28,9 +28,15 @@ function ShipView({ ship, reduced, onHover, onPick }: { ship: Ship; reduced: boo
   );
 }
 
+/** Always-moored boats beside the pier so the harbor reads even with no long-running missions. */
+const MOORED: [number, number, number][] = [[3, -9, 1.2], [4, 9, 1.9], [8, -17, 1.5]];
+
 export function RudyHarbor({ ships, reduced, onHover, onPick }: { ships: Ship[]; reduced: boolean; onHover: (h: Hover) => void; onPick: (id: string) => void }) {
   return (<>
-    {ships.length > 0 && <Suspense fallback={null}><MilModel name="pier" size={5} position={[41, 0, 0]} surfaceY={terrainHeightAt(41, 0)} rotation={Math.PI / 2} /></Suspense>}
+    <Suspense fallback={null}>
+      <MilModel name="pier" size={5} position={[PIER_POS[0], 0, PIER_POS[1]]} surfaceY={terrainHeightAt(...PIER_POS)} rotation={Math.PI / 2} />
+      {MOORED.map((m, i) => <MilModel key={i} name="small_ship" size={3.2} position={[PIER_POS[0] + m[0], 0, PIER_POS[1] + m[1]]} surfaceY={WATER_TOP} rotation={m[2]} />)}
+    </Suspense>
     {ships.map((s) => <ShipView key={s.id} ship={s} reduced={reduced} onHover={onHover} onPick={() => onPick(s.id)} />)}
   </>);
 }

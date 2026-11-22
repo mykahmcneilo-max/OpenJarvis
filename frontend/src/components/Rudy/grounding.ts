@@ -3,9 +3,10 @@
 // ring of water tiles is WATER_TOP. Models are lifted by their own bounding box so their feet touch that surface.
 
 import * as THREE from 'three';
+import { CITY_HEX_R, ISLANDS, type Island } from './biome-layout';
 
 export const HEX_S = 2;
-export const HEX_R = 22; // four biomes round a city; terrain is instanced so size stays cheap
+export const HEX_R = CITY_HEX_R; // the city island; the four biome islands are in biome-layout ISLANDS
 export const TILE_TOP = 0;
 /** hex_water.gltf top is local y = -0.2, scaled by HEX_S. */
 export const WATER_TOP = -0.2 * HEX_S;
@@ -26,11 +27,20 @@ export function hexAt(x: number, z: number): [number, number] {
   return [rq + 0, rr + 0];
 }
 
-/** Height of the walkable surface at a world x,z: land tile top, water level on the rim and out at sea. */
+/** The island whose land (hex edge < its radius) is under a world x,z, or null over open sea. */
+export function islandAt(x: number, z: number): Island | null {
+  for (const i of ISLANDS) {
+    const dx = x - i.center[0]; const dz = z - i.center[1];
+    if (Math.hypot(dx, dz) > (i.hexR + 1) * HEX_S * 2) continue;
+    const [q, r] = hexAt(dx, dz);
+    if (Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r)) < i.hexR) return i;
+  }
+  return null;
+}
+
+/** Height of the walkable surface at a world x,z: land tile top on an island, water level on the rim and out at sea. */
 export function terrainHeightAt(x: number, z: number): number {
-  const [q, r] = hexAt(x, z);
-  const edge = Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r));
-  return edge >= HEX_R ? WATER_TOP : TILE_TOP;
+  return islandAt(x, z) ? TILE_TOP : WATER_TOP;
 }
 
 /** Local-space lowest point of a model (its bounding box min y); 0 for an empty model. */

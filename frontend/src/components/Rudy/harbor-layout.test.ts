@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RudyMission } from '../../lib/rudy-feed';
+import { islandById } from './biome-layout';
 import { layoutHarbor, MAX_SHIPS, SEA_RADIUS } from './harbor-layout';
 
 const now = 1_000_000;
@@ -13,9 +14,9 @@ describe('layoutHarbor', () => {
     expect(ships.map((s) => s.id)).toEqual(['older', 'old']);
     expect(ships[0].ageMin).toBe(120);
   });
-  it('keeps ships on the east coast and caps the fleet', () => {
+  it('keeps ships off the east shore of the coast island and caps the fleet', () => {
     const ships = layoutHarbor(Array.from({ length: 9 }, (_, i) => m(`s${i}`, 'working', 700 + i)), now);
     expect(ships).toHaveLength(MAX_SHIPS);
-    for (const s of ships) { expect(Math.hypot(...s.pos)).toBeCloseTo(SEA_RADIUS); expect(s.pos[0]).toBeGreaterThan(0); }
+    for (const s of ships) { const [cx, cz] = islandById('coast').center; expect(Math.hypot(s.pos[0] - cx, s.pos[1] - cz)).toBeCloseTo(SEA_RADIUS); expect(s.pos[0]).toBeGreaterThan(cx); }
   });
 });

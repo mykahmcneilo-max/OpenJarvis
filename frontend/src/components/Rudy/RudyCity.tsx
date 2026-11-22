@@ -1,5 +1,5 @@
 // The central city: buildings round HQ and guards on patrol, so the middle of the map is the busiest place on it.
-// Missions leave the city along the roads (RudyMarch) toward the biome that owns them.
+// Missions leave the city along the roads and bridges (RudyMarch) toward the island that owns them.
 
 import { Suspense, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
@@ -8,7 +8,6 @@ import { cityBuildings } from './biome-layout';
 import { ContactShadow } from './RudyContactShadow';
 import { RudyGlbAgent } from './RudyGlbAgent';
 import { KayModel, teamColor } from './RudyKayKit';
-import type { Structure } from './world-layout';
 
 const PATROLS = 8;
 const PATROL_R = 8.6;
@@ -29,8 +28,8 @@ function Patrol({ i, reduced }: { i: number; reduced: boolean }) {
   );
 }
 
-export function RudyCity({ structures, reduced }: { structures: Structure[]; reduced: boolean }) {
-  const buildings = useMemo(() => cityBuildings(structures.map((s) => s.pos)), [structures]);
+export function RudyCity({ reduced }: { reduced: boolean }) {
+  const buildings = useMemo(() => cityBuildings(), []);
   return (
     <group>
       {buildings.map((b) => (
