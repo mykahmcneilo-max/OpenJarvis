@@ -7,6 +7,7 @@ import hashlib
 import hmac
 import json
 import logging
+import os
 import re
 import time
 from typing import Any
@@ -208,6 +209,21 @@ def _typing_pause(bubble: str) -> float:
     return min(2.5, 0.8 + len(bubble) / 120)
 
 
+def _normalize_sender(sender: object) -> str:
+    if not isinstance(sender, str):
+        return ""
+    sender = sender.strip()
+    # WhatsApp sends international numbers without the leading plus.
+    if re.fullmatch(r"\+?[0-9(). -]+", sender):
+        digits = re.sub(r"[^0-9]", "", sender)
+        if 7 <= len(digits) <= 15 and not digits.startswith("0"):
+            return digits
+    # BlueBubbles can deliver an Apple Account email address.
+    if re.fullmatch(r"[^@\s,]+@[^@\s,]+", sender):
+        return sender
+    return ""
+
+
 def create_webhook_router(
     bridge: Any,
     twilio_auth_token: str = "",
@@ -227,6 +243,19 @@ def create_webhook_router(
         sendblue_channel: SendBlueChannel instance for reply-back.
     """
     router = APIRouter(prefix="/webhooks", tags=["webhooks"])
+    configured_senders = os.environ.get("OPENJARVIS_WEBHOOK_ALLOWED_SENDERS", "")
+    allowed_senders = {
+        _normalize_sender(sender) for sender in configured_senders.split(",")
+    }
+    allowed_senders.discard("")
+
+    def _sender_allowed(provider: str, sender: object) -> bool:
+        normalized = _normalize_sender(sender)
+        if normalized in allowed_senders:
+            return True
+        masked = f"****{normalized[-4:]}" if normalized.isdigit() else "****"
+        logger.warning("Dropped %s webhook from unapproved sender %s", provider, masked)
+        return False
 
     # ----------------------------------------------------------
     # Twilio SMS
@@ -250,7 +279,7 @@ def create_webhook_router(
         from_number = params.get("From", "")
         body = params.get("Body", "")
 
-        if not from_number or not body:
+        if not body or not _sender_allowed("twilio", from_number):
             return Response(
                 content="<Response></Response>",
                 media_type="application/xml",
@@ -411,6 +440,9 @@ def create_webhook_router(
         sender = handle.get("address", "")
         text = data.get("text", "")
 
+        if not _sender_allowed("bluebubbles", sender):
+            return Response("OK", status_code=200)
+
         task = asyncio.create_task(
             asyncio.to_thread(
                 bridge.handle_incoming,
@@ -471,6 +503,8 @@ def create_webhook_router(
                     if message.get("type") != "text":
                         continue
                     sender = message.get("from", "")
+                    if not _sender_allowed("whatsapp", sender):
+                        continue
                     text = message.get("text", {}).get("body", "")
 
                     task = asyncio.create_task(
@@ -533,7 +567,9 @@ def create_webhook_router(
         media_url = payload.get("media_url", "") or ""
 
         # A photo with no text is still a message.
-        if not from_number or not (content.strip() or media_url):
+        if not (content.strip() or media_url) or not _sender_allowed(
+            "sendblue", from_number
+        ):
             return Response("OK", status_code=200)
 
         # SendBlue retries webhooks; process each message handle once.

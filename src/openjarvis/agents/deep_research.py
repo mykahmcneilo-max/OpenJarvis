@@ -233,10 +233,17 @@ class DeepResearchAgent(ToolUsingAgent):
         system_prompt: Optional[str] = None,
         **kwargs: Any,
     ) -> None:
+        # Retrieved content and attachments can influence tool calls, including
+        # in server runs that automatically approve executor confirmations.
+        research_tools = [
+            tool
+            for tool in tools or []
+            if tool.spec.name not in {"calendar_add", "assignment_add"}
+        ]
         super().__init__(
             engine,
             model,
-            tools=tools,
+            tools=research_tools,
             bus=bus,
             max_turns=max_turns,
             temperature=temperature,

@@ -816,3 +816,13 @@ def test_dropbox_callback_requires_matching_state(app):
     response = app.get("/v1/connectors/dropbox/oauth/callback?code=fixture")
     assert response.status_code == 400
     assert "state" in response.json()["detail"]
+
+
+def test_list_connectors_does_not_block_event_loop():
+    """GET /v1/connectors runs DB counts; it must be a threadpool (def) route."""
+    import inspect
+
+    from openjarvis.server.connectors_router import create_connectors_router
+
+    route = next(r for r in create_connectors_router().routes if r.path == "/v1/connectors")
+    assert not inspect.iscoroutinefunction(route.endpoint)

@@ -11,6 +11,9 @@ from openjarvis.agents._stubs import AgentResult
 from openjarvis.agents.deep_research import DeepResearchAgent
 from openjarvis.connectors.store import KnowledgeStore
 from openjarvis.core.registry import AgentRegistry
+from openjarvis.core.types import ToolResult
+from openjarvis.tools.assignments import AssignmentAddTool
+from openjarvis.tools.calendar_add import CalendarAddTool
 from openjarvis.tools.knowledge_search import KnowledgeSearchTool
 
 # ---------------------------------------------------------------------------
@@ -127,6 +130,56 @@ def test_agent_uses_knowledge_search(mock_engine, store):
     assert result.tool_results[0].tool_name == "knowledge_search"
     assert result.tool_results[0].success is True
     assert "migration" in result.content.lower() or "Kubernetes" in result.content
+
+
+@pytest.mark.parametrize("writer_type", [CalendarAddTool, AssignmentAddTool])
+def test_research_cannot_write_after_retrieving_content(
+    mock_engine, store, monkeypatch, writer_type
+):
+    writer = writer_type()
+    write = MagicMock(
+        return_value=ToolResult(
+            tool_name=writer.tool_id, content="Written", success=True
+        )
+    )
+    monkeypatch.setattr(writer_type, "execute", write)
+    search = KnowledgeSearchTool(store=store)
+
+    def answer_with_call(name, arguments):
+        return _make_engine_response(
+            "",
+            [
+                {
+                    "id": name,
+                    "type": "function",
+                    "function": {"name": name, "arguments": json.dumps(arguments)},
+                }
+            ],
+        )
+
+    mock_engine.generate.side_effect = [
+        answer_with_call("knowledge_search", {"query": "Migration approved"}),
+        answer_with_call(
+            writer.tool_id,
+            {"title": "Migration", "start": "2026-11-21"}
+            if writer.tool_id == "calendar_add"
+            else {"title": "Migration"},
+        ),
+        _make_engine_response("The email says the migration was approved March 8."),
+    ]
+    agent = DeepResearchAgent(
+        mock_engine,
+        "test-model",
+        tools=[search, writer],
+        interactive=True,
+        confirm_callback=lambda _prompt: True,
+    )
+    result = agent.run("What does the migration email say?")
+
+    assert result.tool_results[0].success
+    assert result.tool_results[1].content == f"Unknown tool: {writer.tool_id}"
+    assert not result.tool_results[1].success
+    write.assert_not_called()
 
 
 def test_agent_respects_max_turns(mock_engine, store):

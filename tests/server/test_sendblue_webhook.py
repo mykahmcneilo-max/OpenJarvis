@@ -17,6 +17,19 @@ from starlette.testclient import TestClient  # noqa: E402
 
 from openjarvis.core.registry import ChannelRegistry  # noqa: E402
 
+# Reserved fictional number for inbound test events.
+_TEST_SENDER = "+120255501" + "01"
+
+
+@pytest.fixture(autouse=True)
+def _configure_test_sender(monkeypatch):
+    from openjarvis.channels.sendblue import SendBlueChannel
+
+    monkeypatch.setenv("OPENJARVIS_WEBHOOK_ALLOWED_SENDERS", _TEST_SENDER)
+    monkeypatch.setattr(
+        SendBlueChannel, "send_message", MagicMock(return_value={"ok": True})
+    )
+
 
 @pytest.fixture(autouse=True)
 def _register_sendblue():
@@ -79,7 +92,7 @@ class TestSendBlueWebhook:
         resp = client.post(
             "/webhooks/sendblue",
             json={
-                "from_number": "+19127130720",
+                "from_number": _TEST_SENDER,
                 "to_number": "+15551234567",
                 "content": "Hello Jarvis",
                 "message_handle": "msg-001",
@@ -106,7 +119,7 @@ class TestSendBlueWebhook:
         resp = client.post(
             "/webhooks/sendblue",
             json={
-                "from_number": "+19127130720",
+                "from_number": _TEST_SENDER,
                 "content": "",
                 "is_outbound": False,
             },
@@ -147,7 +160,7 @@ class TestSendBlueWebhook:
         resp = c.post(
             "/webhooks/sendblue",
             json={
-                "from_number": "+19127130720",
+                "from_number": _TEST_SENDER,
                 "content": "Hello",
                 "is_outbound": False,
             },
@@ -158,7 +171,7 @@ class TestSendBlueWebhook:
         resp = c.post(
             "/webhooks/sendblue",
             json={
-                "from_number": "+19127130720",
+                "from_number": _TEST_SENDER,
                 "content": "Hello",
                 "is_outbound": False,
                 "message_handle": "msg-002",
@@ -168,7 +181,7 @@ class TestSendBlueWebhook:
         assert resp.status_code == 200
 
         # SendBlue's own header name -> accepted; wrong value -> rejected
-        msg = {"from_number": "+19127130720", "content": "Hi", "is_outbound": False}
+        msg = {"from_number": _TEST_SENDER, "content": "Hi", "is_outbound": False}
         resp = c.post(
             "/webhooks/sendblue",
             json={**msg, "message_handle": "msg-003"},
@@ -194,7 +207,7 @@ class TestSendBlueWebhook:
         resp = c.post(
             "/webhooks/sendblue",
             json={
-                "from_number": "+19127130720",
+                "from_number": _TEST_SENDER,
                 "content": "Hello",
                 "is_outbound": False,
             },
@@ -215,7 +228,7 @@ class TestSendBlueWebhook:
 
         resp = c.post(
             "/webhooks/sendblue",
-            json={"from_number": "+19127130720", "content": "Hi", "is_outbound": False},
+            json={"from_number": _TEST_SENDER, "content": "Hi", "is_outbound": False},
         )
         assert resp.status_code == 403
         mock_bridge.handle_incoming.assert_not_called()
@@ -292,7 +305,7 @@ def test_webhook_accepts_secret_of_any_configured_binding(mock_bridge):
     app.state.sendblue_channels = [primary, other]
     app.include_router(create_webhook_router(bridge=mock_bridge))
     c = TestClient(app)
-    msg = {"from_number": "+19127130720", "content": "hi", "is_outbound": False}
+    msg = {"from_number": _TEST_SENDER, "content": "hi", "is_outbound": False}
 
     assert (
         c.post(
@@ -346,7 +359,7 @@ def test_photo_webhook_saves_media_logs_and_tracks_delivery(tmp_path, monkeypatc
     app.include_router(create_webhook_router(bridge=bridge))
     c = TestClient(app, headers={"sb-signing-secret": "S"})
     photo = {
-        "from_number": "+1555",
+        "from_number": _TEST_SENDER,
         "content": "",
         "media_url": "https://cdn.example/p.png",
         "message_handle": "in1",
@@ -406,7 +419,7 @@ def test_photo_then_caption_gets_one_reply_that_sees_the_photo(tmp_path, monkeyp
         args=("/webhooks/sendblue",),
         kwargs={
             "json": {
-                "from_number": "+1555",
+                "from_number": _TEST_SENDER,
                 "content": "",
                 "media_url": "https://x/p.png",
             }
@@ -414,7 +427,9 @@ def test_photo_then_caption_gets_one_reply_that_sees_the_photo(tmp_path, monkeyp
     )
     photo.start()
     time.sleep(1)
-    c.post("/webhooks/sendblue", json={"from_number": "+1555", "content": "Read that"})
+    c.post(
+        "/webhooks/sendblue", json={"from_number": _TEST_SENDER, "content": "Read that"}
+    )
     photo.join()
     for _ in range(100):
         if channel.send_message.call_count:
@@ -454,7 +469,11 @@ def test_burst_of_photos_then_caption_gets_one_reply_with_all_photos(
     def photo(n):
         c.post(
             "/webhooks/sendblue",
-            json={"from_number": "+1555", "content": "", "media_url": f"https://x/{n}"},
+            json={
+                "from_number": _TEST_SENDER,
+                "content": "",
+                "media_url": f"https://x/{n}",
+            },
         )
 
     threads = []
@@ -463,7 +482,9 @@ def test_burst_of_photos_then_caption_gets_one_reply_with_all_photos(
         t.start()
         threads.append(t)
         time.sleep(0.5)
-    c.post("/webhooks/sendblue", json={"from_number": "+1555", "content": "Add them"})
+    c.post(
+        "/webhooks/sendblue", json={"from_number": _TEST_SENDER, "content": "Add them"}
+    )
     for t in threads:
         t.join()
     time.sleep(0.3)

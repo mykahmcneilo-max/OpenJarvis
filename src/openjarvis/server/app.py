@@ -489,6 +489,9 @@ def create_app(
     app.include_router(create_digest_router())
     app.include_router(upload_router)
     app.include_router(research_router)
+    from openjarvis.server.notify_routes import create_notify_router
+
+    app.include_router(create_notify_router())
     app.include_router(analytics_router)
     include_all_routes(app)
 

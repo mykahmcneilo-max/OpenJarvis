@@ -1665,7 +1665,13 @@ async def server_info(request: Request):
 async def health(request: Request):
     """Health check endpoint."""
     engine = request.app.state.engine
-    healthy = engine.health()
+    # The engine check is a blocking call to Ollama; run it off the event loop with a cap, so a busy
+    # Ollama (other local bots generating) can't freeze the whole API or trip the watchdog.
+    import asyncio
+    try:
+        healthy = await asyncio.wait_for(asyncio.to_thread(engine.health), timeout=5)
+    except asyncio.TimeoutError:
+        return {"status": "ok", "engine": "busy"}
     if not healthy:
         raise HTTPException(status_code=503, detail="Engine unhealthy")
     return {"status": "ok"}

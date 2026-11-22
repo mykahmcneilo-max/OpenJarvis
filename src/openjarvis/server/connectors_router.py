@@ -525,8 +525,12 @@ def create_connectors_router():
     # ------------------------------------------------------------------
 
     @router.get("")
-    async def list_connectors():
-        """List all registered connectors with their connection status."""
+    def list_connectors():
+        """List all registered connectors with their connection status.
+
+        Plain ``def`` on purpose: each summary runs a COUNT over the knowledge
+        DB, which froze the whole event loop (and /health) when run inline.
+        """
         _ensure_connectors_registered()
         results = []
         for key in sorted(ConnectorRegistry.keys()):
