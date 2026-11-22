@@ -353,15 +353,23 @@ class SendBlueChannel(BaseChannel):
     def _publish_sent(self, channel: str, content: str, conversation_id: str) -> None:
         """Publish a CHANNEL_MESSAGE_SENT event on the bus."""
         if self._bus is not None:
-            self._bus.publish(
-                EventType.CHANNEL_MESSAGE_SENT,
-                {
-                    "channel": "sendblue",
-                    "recipient": channel,
-                    "content": content,
-                    "conversation_id": conversation_id,
-                },
-            )
+            # Subscribers can be slow (they may call a local model); publish off the
+            # caller's thread so a send returns as soon as SendBlue accepts it.
+            import threading
+
+            threading.Thread(
+                target=self._bus.publish,
+                args=(
+                    EventType.CHANNEL_MESSAGE_SENT,
+                    {
+                        "channel": "sendblue",
+                        "recipient": channel,
+                        "content": content,
+                        "conversation_id": conversation_id,
+                    },
+                ),
+                daemon=True,
+            ).start()
 
 
 __all__ = ["SendBlueChannel"]
