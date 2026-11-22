@@ -1,4 +1,7 @@
 import type { Structure, Vec2 } from './world-layout';
+import { cityTowers } from './culture-layout';
+import { ISLAND_SPACING, ISLAND_SPECS, shorePoint, shoreRadius, type IslandSpec } from './island-shape';
+export { ISLAND_SPACING };
 
 // Four biomes around a central city (R7). Each biome owns real divisions, so a mission walks out of the city to the
 // biome that owns it. Pure data: sector maths, station placement and city ring, all tested.
@@ -29,17 +32,11 @@ export const CITY_RADIUS = 13;
 const TAU = Math.PI * 2;
 const angDiff = (a: number, b: number) => Math.abs(((a - b + Math.PI * 3) % TAU) - Math.PI);
 
-// Five separate hex islands: the city in the middle and one island per biome, with open sea between them.
-// Each biome island is joined to the city by one long bridge. Island and bridge geometry is pure data, tested.
-export const ISLAND_SPACING = 110;
-export const CITY_HEX_R = 12;
-export const BIOME_HEX_R = 11;
+// Five separate organic islands: the city in the middle and one island per biome, with open sea between them.
+// Each biome island is joined to the city by one long bridge. Outlines live in island-shape.ts; all of it is pure data, tested.
 export type IslandId = 'city' | BiomeId;
-export type Island = { id: IslandId; center: Vec2; hexR: number };
-export const ISLANDS: Island[] = [
-  { id: 'city', center: [0, 0], hexR: CITY_HEX_R },
-  ...BIOME_IDS.map((id): Island => ({ id, center: [Math.cos(BIOMES[id].angle) * ISLAND_SPACING, Math.sin(BIOMES[id].angle) * ISLAND_SPACING], hexR: BIOME_HEX_R })),
-];
+export type Island = { id: IslandId; center: Vec2; radius: number; spec: IslandSpec };
+export const ISLANDS: Island[] = ISLAND_SPECS.map((spec) => ({ id: spec.id, center: spec.center, radius: spec.radius, spec }));
 export const islandById = (id: IslandId): Island => ISLANDS.find((i) => i.id === id)!;
 
 /** The island whose centre is nearest a world point (hex-exact land tests live in grounding.islandAt). */
@@ -55,14 +52,12 @@ export function biomeAt(x: number, z: number): BiomeId | null {
 
 export type Vec2Pair = [Vec2, Vec2];
 export const DECK_Y = 0.25;
-const CITY_REACH = 30; // how far from the city centre a bridge starts (well inside the land)
-const BIOME_REACH = 26; // how far short of the biome centre it lands
 export type Bridge = { biome: BiomeId; a: Vec2; b: Vec2; length: number; angle: number };
-/** One bridge per biome, straight out from the city centre along the biome's axis. */
+/** One bridge per biome, straight out from the city centre along the biome's axis, landing just inside the shore at both ends. */
 export const BRIDGES: Bridge[] = BIOME_IDS.map((biome) => {
-  const ang = BIOMES[biome].angle; const c = Math.cos(ang); const s = Math.sin(ang);
-  const a: Vec2 = [c * CITY_REACH, s * CITY_REACH]; const b: Vec2 = [c * (ISLAND_SPACING - BIOME_REACH), s * (ISLAND_SPACING - BIOME_REACH)];
-  return { biome, a, b, length: ISLAND_SPACING - BIOME_REACH - CITY_REACH, angle: ang };
+  const ang = BIOMES[biome].angle;
+  const a = shorePoint('city', ang, 0.9); const b = shorePoint(biome, ang + Math.PI, 0.9);
+  return { biome, a, b, length: Math.hypot(b[0] - a[0], b[1] - a[1]), angle: ang };
 });
 export const bridgeOf = (biome: BiomeId): Bridge => BRIDGES.find((b) => b.biome === biome)!;
 
@@ -83,10 +78,12 @@ export function placeStations(structures: Structure[]): Map<string, Vec2> {
     list.forEach((s, i) => {
       const ring = i % rings;
       const j = Math.floor(i / rings);
-      const r = 9 + ring * 8;
+      const r = 9 + ring * 7.5;
       const step = Math.min(1.1, 1.8 / Math.max(1, perRing));
       const a = BIOMES[b].angle + Math.PI / 2 + (j - (perRing - 1) / 2) * step + (ring % 2 ? step / 2 : 0);
-      out.set(s.id, [cx + Math.cos(a) * r, cz + Math.sin(a) * r]);
+      const lim = shoreRadius(islandById(b).spec, a) * 0.78 - 2; // stay on the flat ground, never on the beach
+      const rr = Math.min(r, lim);
+      out.set(s.id, [cx + Math.cos(a) * rr, cz + Math.sin(a) * rr]);
     });
   }
   return out;
@@ -132,10 +129,12 @@ const TEAMS = ['blue', 'yellow', 'blue', 'green', 'red'] as const;
 export function cityBuildings(): CityBuilding[] {
   const roads = BIOME_IDS.map((id) => BIOMES[id].angle);
   const out: CityBuilding[] = [];
-  [[10.5, 9], [16, 13], [22, 17]].forEach(([r, n], ring) => {
+  const towers = cityTowers();
+  [[13.5, 9], [19.5, 13], [26, 17]].forEach(([r, n], ring) => {
     for (let i = 0; i < n; i++) {
       const a = (i / n) * TAU + ring * 0.2;
       if (roads.some((ra) => angDiff(a, ra) < 0.17 + 0.04 * ring)) continue;
+      if (towers.some((t) => Math.hypot(t.pos[0] - Math.cos(a) * r, t.pos[1] - Math.sin(a) * r) < 5.5)) continue; // keep the skyline clear
       const k = (i * 3 + ring * 2) % MODELS.length;
       out.push({ id: `city-${ring}-${i}`, pos: [Math.cos(a) * r, Math.sin(a) * r], rot: -a + Math.PI / 2, model: MODELS[k], team: TEAMS[k] });
     }

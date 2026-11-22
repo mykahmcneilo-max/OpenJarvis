@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { bboxMinY, groundOffset, groundedY, hexAt, hexCenter, HEX_R, labelY, TILE_TOP, terrainHeightAt, WATER_TOP } from './grounding';
+import { bboxMinY, groundOffset, groundedY, hexAt, hexCenter, labelY, TILE_TOP, terrainHeightAt, WATER_TOP } from './grounding';
 
 describe('grounding', () => {
   it('hexAt inverts hexCenter', () => {
@@ -13,7 +13,7 @@ describe('grounding', () => {
   it('land is at the tile top, the rim and open sea at water level', () => {
     expect(terrainHeightAt(0, 0)).toBe(TILE_TOP);
     expect(terrainHeightAt(...hexCenter(5, -3))).toBe(TILE_TOP);
-    expect(terrainHeightAt(...hexCenter(HEX_R, 0))).toBe(WATER_TOP);
+    expect(terrainHeightAt(-60, 60)).toBe(WATER_TOP); // open sea between the city and the desert
     expect(terrainHeightAt(200, 0)).toBe(WATER_TOP);
     expect(WATER_TOP).toBeLessThan(TILE_TOP);
   });

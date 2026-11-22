@@ -22,19 +22,19 @@ export function basePieces(structures: Structure[]): Piece[] {
   const out: Piece[] = [];
   for (const s of structures) {
     const hq = s.kind === 'command';
-    const ring = hq ? 6.4 : 4.4;
+    const ring = hq ? 8.4 : 5.8;
     const h = seed(s.id);
     for (let i = 0; i < 6; i++) {
       if (hq ? i === 1 : i % 2 === 1) continue;
       const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
       const mil: MilName = hq ? 'barrier_large' : 'sack_trench_small';
       const url = `military/${mil}`;
-      out.push({ key: `${s.id}-w${i}`, url, x: s.pos[0] + Math.cos(a) * ring, z: s.pos[1] + Math.sin(a) * ring, rot: -a + Math.PI / 2, scale: hq ? 3.2 : 2.6, mil });
+      out.push({ key: `${s.id}-w${i}`, url, x: s.pos[0] + Math.cos(a) * ring, z: s.pos[1] + Math.sin(a) * ring, rot: -a + Math.PI / 2, scale: hq ? 3.8 : 3, mil });
     }
     if (!hq) {
       for (let i = 0; i < 4; i++) {
         const a = (h % 360) * (Math.PI / 180) + i * 1.3;
-        const r = 2.9;
+        const r = 3.9;
         out.push({ key: `${s.id}-p${i}`, url: PROPS[(h + i * 7) % PROPS.length], x: s.pos[0] + Math.cos(a) * r, z: s.pos[1] + Math.sin(a) * r, rot: a * 2, scale: 1.8 });
       }
     }
@@ -52,11 +52,11 @@ export function roadPieces(structures: Structure[]): Road[] {
     const ang = Math.atan2(q[1] - p[1], q[0] - p[0]); const m = trimA + len / 2;
     seen.set(`${p}|${q}`, { key: `${p}|${q}`, mid: [p[0] + Math.cos(ang) * m, p[1] + Math.sin(ang) * m], len, angle: ang });
   };
-  for (const b of BRIDGES) add([0, 0], b.a, 7.5, 0);
+  for (const b of BRIDGES) add([0, 0], b.a, 9.5, 0);
   for (const s of structures) {
     if (s.kind === 'command') continue;
     const r = routeTo(s.pos);
-    if (r.length === 5) { add(r[2], r[3], 0, 0); add(r[3], r[4], 0, 4.4); }
+    if (r.length === 5) { add(r[2], r[3], 0, 0); add(r[3], r[4], 0, 5.8); }
   }
   return [...seen.values()];
 }

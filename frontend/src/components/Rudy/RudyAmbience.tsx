@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { HEX_S, WATER_TOP } from './grounding';
+import { WATER_TOP } from './grounding';
+import { shoreRibbon } from './island-mesh';
 import { ISLANDS, type Island } from './biome-layout';
 import { BURST_COUNT, BURST_SECONDS, burstVelocity, fillBurst, INTRO_SECONDS, introPose } from './wow';
 
@@ -53,12 +54,15 @@ export function Sway({ position, phase = 0, reduced, children }: { position: [nu
   return <group ref={g} position={position}>{children}</group>;
 }
 
-const cornerOf = (hexR: number) => (hexR - 1) * Math.sqrt(3) * HEX_S + Math.sqrt(3) / 2 * HEX_S + 0.5;
-
 function FoamRing({ island, reduced }: { island: Island; reduced: boolean }) {
   const a = useRef<THREE.Mesh>(null); const b = useRef<THREE.Mesh>(null);
   const ma = useRef<THREE.MeshBasicMaterial>(null); const mb = useRef<THREE.MeshBasicMaterial>(null);
-  const corner = cornerOf(island.hexR);
+  const geo = useMemo(() => {
+    const r = shoreRibbon(island.spec, 0.985, 1.045); const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(r.positions, 3)); g.setIndex(new THREE.BufferAttribute(r.indices, 1));
+    return g;
+  }, [island]);
+  useEffect(() => () => geo.dispose(), [geo]);
   useFrame(({ clock }) => {
     const t = reduced ? 0 : clock.elapsedTime * 0.45;
     const pulse = (mesh: THREE.Mesh | null, mat: THREE.MeshBasicMaterial | null, ph: number) => {
@@ -70,9 +74,9 @@ function FoamRing({ island, reduced }: { island: Island; reduced: boolean }) {
     pulse(a.current, ma.current, 0); pulse(b.current, mb.current, 0.5);
   });
   return (
-    <group position={[island.center[0], WATER_TOP + 0.03, island.center[1]]} rotation={[-Math.PI / 2, 0, Math.PI / 2]}>
-      <mesh ref={a}><ringGeometry args={[corner - 0.9, corner + 0.5, 6]} /><meshBasicMaterial ref={ma} color="#ffffff" transparent opacity={0.4} depthWrite={false} fog /></mesh>
-      <mesh ref={b}><ringGeometry args={[corner - 0.9, corner + 0.5, 6]} /><meshBasicMaterial ref={mb} color="#e6f7ff" transparent opacity={0.3} depthWrite={false} fog /></mesh>
+    <group position={[island.center[0], WATER_TOP + 0.03, island.center[1]]} rotation={[0, 0, 0]}>
+      <mesh ref={a} geometry={geo}><meshBasicMaterial ref={ma} color="#ffffff" transparent opacity={0.4} depthWrite={false} fog /></mesh>
+      <mesh ref={b} geometry={geo}><meshBasicMaterial ref={mb} color="#e6f7ff" transparent opacity={0.3} depthWrite={false} fog /></mesh>
     </group>
   );
 }

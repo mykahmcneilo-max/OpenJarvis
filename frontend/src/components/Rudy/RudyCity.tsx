@@ -10,7 +10,7 @@ import { RudyGlbAgent } from './RudyGlbAgent';
 import { KayModel, teamColor } from './RudyKayKit';
 
 const PATROLS = 8;
-const PATROL_R = 8.6;
+const PATROL_R = 11.5;
 
 function Patrol({ i, reduced }: { i: number; reduced: boolean }) {
   const g = useRef<THREE.Group>(null);
@@ -34,7 +34,7 @@ export function RudyCity({ reduced }: { reduced: boolean }) {
     <group>
       {buildings.map((b) => (
         <Suspense key={b.id} fallback={null}>
-          <KayModel url={`buildings/building_${b.model}_${b.team}.gltf`} position={[b.pos[0], 0, b.pos[1]]} rotation={b.rot} scale={2.4} />
+          <KayModel url={`buildings/building_${b.model}_${b.team}.gltf`} position={[b.pos[0], 0, b.pos[1]]} rotation={b.rot} scale={3.3} />
         </Suspense>
       ))}
       {Array.from({ length: PATROLS }, (_, i) => <Patrol key={i} i={i} reduced={reduced} />)}

@@ -1,12 +1,11 @@
-// One place that decides where the ground is. The hex island is built from KayKit tiles whose top face sits at
-// the tile origin (local y = 0), so with the tile placed at y = 0 every land tile top is TILE_TOP and the outer
-// ring of water tiles is WATER_TOP. Models are lifted by their own bounding box so their feet touch that surface.
+// One place that decides where the ground is: island-shape.heightAt (flat plateau at TILE_TOP, a beach sloping to WATER_TOP).
+// The hex helpers stay as the internal grid that scatters trees and rocks. Models are lifted by their own bounding box so their feet touch that surface.
 
 import * as THREE from 'three';
-import { CITY_HEX_R, ISLANDS, type Island } from './biome-layout';
+import { ISLANDS, type Island } from './biome-layout';
+import { heightAt, islandSpecAt } from './island-shape';
 
 export const HEX_S = 2;
-export const HEX_R = CITY_HEX_R; // the city island; the four biome islands are in biome-layout ISLANDS
 export const TILE_TOP = 0;
 /** hex_water.gltf top is local y = -0.2, scaled by HEX_S. */
 export const WATER_TOP = -0.2 * HEX_S;
@@ -27,20 +26,15 @@ export function hexAt(x: number, z: number): [number, number] {
   return [rq + 0, rr + 0];
 }
 
-/** The island whose land (hex edge < its radius) is under a world x,z, or null over open sea. */
+/** The island whose land (inside its organic shore line) is under a world x,z, or null over open sea. */
 export function islandAt(x: number, z: number): Island | null {
-  for (const i of ISLANDS) {
-    const dx = x - i.center[0]; const dz = z - i.center[1];
-    if (Math.hypot(dx, dz) > (i.hexR + 1) * HEX_S * 2) continue;
-    const [q, r] = hexAt(dx, dz);
-    if (Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r)) < i.hexR) return i;
-  }
-  return null;
+  const s = islandSpecAt(x, z);
+  return s ? ISLANDS.find((i) => i.spec === s)! : null;
 }
 
-/** Height of the walkable surface at a world x,z: land tile top on an island, water level on the rim and out at sea. */
+/** Height of the walkable surface at a world x,z: flat plateau inland, sloping to the beach, water level at sea. */
 export function terrainHeightAt(x: number, z: number): number {
-  return islandAt(x, z) ? TILE_TOP : WATER_TOP;
+  return heightAt(x, z);
 }
 
 /** Local-space lowest point of a model (its bounding box min y); 0 for an empty model. */

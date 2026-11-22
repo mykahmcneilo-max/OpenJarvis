@@ -1,6 +1,7 @@
 import type { RudyMission } from '../../lib/rudy-feed';
 import type { Vec2 } from './world-layout';
 import { islandById } from './biome-layout';
+import { shorePoint } from './island-shape';
 
 // Harbor (prompt v3, Sketch v3 Harbor and Airfield): long-running missions put to sea off the east coast. A mission is
 // long-running when it is still active and has not changed for LONG_RUNNING_SECONDS. Ships sit on the
@@ -11,7 +12,7 @@ export const MAX_SHIPS = 5;
 export const SEA_RADIUS = 56; // off the east shore of the coast island
 const COAST = islandById('coast').center;
 /** The pier on the coast island's east shore. */
-export const PIER_POS: Vec2 = [COAST[0] + 33, COAST[1]];
+export const PIER_POS: Vec2 = shorePoint('coast', 0, 1.0);
 export type Ship = { id: string; mission: RudyMission; pos: Vec2; heading: number; ageMin: number };
 
 const ACTIVE = new Set(['working', 'waiting', 'reviewing']);

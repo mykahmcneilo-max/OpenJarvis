@@ -14,6 +14,8 @@ import { CutawayScene, cutawayCamera } from './RudyCutaway';
 import { RudyAskWidget } from './RudyAskWidget';
 import { RudyForces } from './RudyForces';
 import { RudyHexTerrain } from './RudyHexTerrain';
+import { RudyCulture } from './RudyCulture';
+import { landmarks } from './culture-layout';
 import { RudyBaseDressing } from './RudyBaseDressing';
 import { RudyMarch } from './RudyMarch';
 import { RudyPost } from './RudyPost';
@@ -103,6 +105,10 @@ function Building({ s }: { s: Structure }) {
   }
 }
 
+/** Buildings read about 1.3 to 1.5 times bigger than the first draft; units keep their size. */
+const BASE_SCALE = 1.4;
+const HQ_SCALE = 1.3;
+
 function StructureView({ s, hovered, onHover, onPick, onFly }: {
   s: Structure; hovered: boolean; onHover: (h: Hover) => void; onPick: () => void; onFly: () => void;
 }) {
@@ -115,11 +121,11 @@ function StructureView({ s, hovered, onHover, onPick, onFly }: {
       onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onPick(); }}
       onDoubleClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onFly(); }}>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, 0]}>
-        <ringGeometry args={[s.kind === 'command' ? 3.9 : 2.7, s.kind === 'command' ? 4.1 : 2.9, 6]} />
+        <ringGeometry args={[s.kind === 'command' ? 4.9 : 3.7, s.kind === 'command' ? 5.1 : 3.9, 6]} />
         <meshBasicMaterial color={teamColor[teamFor(s.officer)]} transparent opacity={hovered ? 0.95 : 0.4} />
       </mesh>
       <group ref={body}><Suspense fallback={<Building s={s} />}>
-        <MilitaryBase kind={s.kind} team={teamFor(s.officer)} />
+        <group scale={s.kind === 'command' ? HQ_SCALE : BASE_SCALE}><MilitaryBase kind={s.kind} team={teamFor(s.officer)} /></group>
       </Suspense></group>
       {(hovered || s.kind === 'command') && <Label text={s.label} sub={s.active ? `${s.active} active · ${s.officer}` : s.officer} position={[0, labelY(top), 0]} />}
     </group>
@@ -184,7 +190,7 @@ const HIT_MAT = new THREE.MeshBasicMaterial({ visible: false });
 const noop = () => undefined;
 
 /** Default camera: high and back enough to frame all five islands and the bridges between them. */
-const HOME_CAM: [number, number, number] = [0, 270, 285];
+const HOME_CAM: [number, number, number] = [0, 320, 300];
 
 /** One plain-words banner per island so the map says what each region is for. */
 function Biomes() {
@@ -236,7 +242,8 @@ function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, se
   const terrainClear = useMemo(() => [...world.structures,
     ...allies.embassies.map((e) => ({ id: `ally-${e.id}`, label: e.label, kind: 'camp' as const, pos: e.pos, officer: '', active: 0 })),
     { id: 'general', label: 'General', kind: 'camp' as const, pos: GENERAL_POS, officer: '', active: 0 },
-    { id: 'harbor', label: 'Harbor', kind: 'camp' as const, pos: PIER_POS, officer: '', active: 0 }],
+    { id: 'harbor', label: 'Harbor', kind: 'camp' as const, pos: PIER_POS, officer: '', active: 0 },
+    ...landmarks().map((l) => ({ id: l.id, label: l.kind, kind: 'camp' as const, pos: l.pos, officer: '', active: 0 }))],
   [world.structures, allies.embassies]);
   return (
     <>
@@ -257,6 +264,7 @@ function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, se
       </Suspense>
       <Biomes />
       <RudyBridges />
+      <RudyCulture />
       <RudyCity reduced={reduced} />
       <RudyMarch structures={world.structures} reduced={reduced} />
       <RudyEmbassies embassies={allies.embassies} lines={allies.lines} reduced={reduced} onHover={() => undefined} />
@@ -269,7 +277,7 @@ function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, se
       ))}
       {world.structures.map((s) => {
         const a = Math.atan2(-s.pos[1], -s.pos[0]) || -Math.PI / 2;
-        const r = s.kind === 'command' ? 5.6 : 4.1;
+        const r = s.kind === 'command' ? 7.2 : 5.8;
         const pos: [number, number] = [s.pos[0] + Math.cos(a + 0.7) * r, s.pos[1] + Math.sin(a + 0.7) * r];
         const officer: Unit = {
           id: `officer-${s.id}`, station: s.id, pos, facing: Math.atan2(-pos[0], -pos[1]),
