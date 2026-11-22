@@ -122,6 +122,8 @@ function StructureView({ s, hovered, onHover, onPick, onFly }: {
   );
 }
 
+const SCRATCH = new THREE.Vector3(); // reused every frame instead of a clone per unit per frame
+
 function UnitView({ unit, officer, selected, onHover, onPick, reduced }: {
   unit: Unit; officer?: boolean; selected: boolean; onHover: (h: Hover) => void; onPick: () => void; reduced: boolean;
 }) {
@@ -144,7 +146,7 @@ function UnitView({ unit, officer, selected, onHover, onPick, reduced }: {
     const g = root.current;
     if (!g) return;
     const t = clock.elapsedTime + (unit.id.charCodeAt(0) % 10);
-    const delta = target.clone().sub(g.position);
+    const delta = SCRATCH.copy(target).sub(g.position);
     const dist = delta.length();
     const moving = dist > 0.05 && !reduced;
     if (moving !== walking) setWalking(moving);

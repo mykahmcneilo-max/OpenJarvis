@@ -5,6 +5,7 @@ import { useFrame, useLoader } from '@react-three/fiber';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { disposeClone } from './dispose-clone';
 import type { StructureKind } from './world-layout';
 import type { AgentClip } from './RudyGlbAgent';
 import { bboxMinY, groundOffset } from './grounding';
@@ -74,6 +75,7 @@ export function KayTrooper({ clip, team, scale = 0.8, variant = 'Knight' }: { cl
       act.fadeOut(0.25);
     };
   }, [clip, gltf.animations, mixer]);
+  useEffect(() => () => { mixer.stopAllAction(); mixer.uncacheRoot(model); disposeClone(model); }, [mixer, model]);
   useFrame((_, dt) => mixer.update(dt));
   return (
     <group scale={scale}>

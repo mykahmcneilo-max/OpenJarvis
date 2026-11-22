@@ -1,6 +1,6 @@
 // Allied embassies and power plants for every model/tool, with supply lines sized by real token usage (prompt v3 AI visibility). Drafted by the free local agent.
 
-import { Suspense, useMemo, useRef } from 'react';
+import { Suspense, useEffect, useMemo, useRef } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { KayModel } from './RudyKayKit';
@@ -25,6 +25,7 @@ function SupplyTube({ line, kind, reduced }: { line: SupplyLine; kind: EmbassyKi
     return new THREE.QuadraticBezierCurve3(a, mid, b);
   }, [line.fromPos, line.toPos]);
   const geo = useMemo(() => new THREE.TubeGeometry(curve, 48, line.width, 8, false), [curve, line.width]);
+  useEffect(() => () => geo.dispose(), [geo]);
   const pulse = useRef<THREE.Mesh>(null);
   useFrame(({ clock }) => { if (!pulse.current) return; const t = reduced ? 0.5 : (clock.elapsedTime * 0.25 + line.id.length * 0.07) % 1; pulse.current.position.copy(curve.getPoint(t)); });
   return (<group>

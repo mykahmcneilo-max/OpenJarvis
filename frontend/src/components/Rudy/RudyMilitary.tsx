@@ -7,6 +7,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { KayModel, type Team } from './RudyKayKit';
 import type { StructureKind } from './world-layout';
+import { disposeClone } from './dispose-clone';
 import { Sway } from './RudyAmbience';
 
 const MIL = '/rudy/military/';
@@ -35,6 +36,7 @@ export function MilAnimated({ name, clip, size }: { name: MilName; clip: string;
   const obj = useMemo(() => { const c = cloneSkinned(g.scene); c.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.castShadow = true; }); const holder = new THREE.Group(); holder.add(c); fit(c, size); return holder; }, [g.scene, size]);
   const mixer = useMemo(() => new THREE.AnimationMixer(obj), [obj]);
   useEffect(() => { const a = g.animations.find((x) => x.name.endsWith(clip)) ?? g.animations.find((x) => x.name.endsWith('Idle')); if (!a) return; const act = mixer.clipAction(a); act.reset().fadeIn(0.2).play(); return () => { act.fadeOut(0.2); }; }, [clip, g.animations, mixer]);
+  useEffect(() => () => { mixer.stopAllAction(); mixer.uncacheRoot(obj); disposeClone(obj); }, [mixer, obj]);
   useFrame((_, dt) => mixer.update(dt));
   return <primitive object={obj} />;
 }

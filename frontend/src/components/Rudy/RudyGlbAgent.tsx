@@ -1,3 +1,4 @@
+import { disposeClone } from './dispose-clone';
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useLoader } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -71,6 +72,7 @@ export function RudyGlbAgent({ clip, tint, scale = 0.5, officer = false }: { cli
   useEffect(() => () => {
     mixer.stopAllAction();
     mixer.uncacheRoot(model);
+    disposeClone(model, true); // each clone owns a Skeleton (bone texture) and its own materials
   }, [mixer, model]);
 
   useFrame((_, dt) => mixer.update(dt));

@@ -201,7 +201,7 @@ export function SkyFx({ sky, box, reduced }: { sky: Sky; box: { x: number; y0: n
 }
 
 // ── performance probe (WR4): fps, frame time and draw calls, sampled twice a second ─────────
-export type PerfSample = { fps: number; ms: number; calls: number };
+export type PerfSample = { fps: number; ms: number; calls: number; geometries?: number; textures?: number };
 
 export function PerfProbe({ onSample }: { onSample: (s: PerfSample) => void }) {
   const acc = useRef({ frames: 0, time: 0 });
@@ -210,7 +210,7 @@ export function PerfProbe({ onSample }: { onSample: (s: PerfSample) => void }) {
     a.frames += 1;
     a.time += dt;
     if (a.time >= 0.5) {
-      const sample = { fps: a.frames / a.time, ms: (1000 * a.time) / a.frames, calls: gl.info.render.calls };
+      const sample = { fps: a.frames / a.time, ms: (1000 * a.time) / a.frames, calls: gl.info.render.calls, geometries: gl.info.memory.geometries, textures: gl.info.memory.textures };
       (window as unknown as { __rudyPerf?: PerfSample }).__rudyPerf = sample;
       onSample(sample);
       a.frames = 0;

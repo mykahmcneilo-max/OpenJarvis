@@ -1,6 +1,6 @@
 // Cheap ambient life: shimmering sea around the island and flags that sway. Both freeze under reduced motion.
 
-import { useMemo, useRef, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { WATER_TOP } from './grounding';
@@ -23,6 +23,7 @@ function rippleTexture(): THREE.CanvasTexture {
 /** Open water out to the horizon with a drifting highlight layer; sits just under the rim water tiles. */
 export function RudySea({ reduced }: { reduced: boolean }) {
   const ripple = useMemo(rippleTexture, []);
+  useEffect(() => () => ripple.dispose(), [ripple]);
   const base = useRef<THREE.MeshStandardMaterial>(null);
   useFrame(({ clock }) => {
     if (reduced) return;

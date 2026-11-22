@@ -36,6 +36,16 @@ type Endpoint = 'missions' | 'report' | 'org' | 'intelligence' | `missions/${str
 const apiRoot = 'http://127.0.0.1:8765/api';
 const requestOptions = { credentials: 'omit', redirect: 'error', cache: 'no-store' } as const;
 
+/** Keep the previous value when a refetch returned identical data, so memo chains downstream do not rebuild the 3D world every poll. */
+export function keepIfEqual<T>(previous: T | undefined, next: T): T {
+  if (previous === undefined) return next;
+  try {
+    return JSON.stringify(previous) === JSON.stringify(next) ? previous : next;
+  } catch {
+    return next;
+  }
+}
+
 export async function runMissionAction(
   id: string,
   action: 'cancel' | 'retry',
@@ -122,7 +132,7 @@ export function useRudyFeed<T>(endpoint: Endpoint | null, interval: number | nul
         }
         if (!response.ok) throw new Error(`RUDY HTTP ${response.status}`);
         const data: T = await response.json();
-        publish(() => ({ data }));
+        publish((previous) => ({ data: keepIfEqual(previous.data, data) }));
       } catch {
         publish((previous) => ({ ...previous, unavailable: true }));
       } finally {
