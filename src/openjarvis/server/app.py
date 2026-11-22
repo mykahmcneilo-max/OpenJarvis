@@ -164,6 +164,32 @@ class _NoCacheStaticFiles(StaticFiles):
         await super().__call__(scope, receive, _send_with_headers)
 
 
+def _mount_rudy(app: FastAPI, config=None) -> None:
+    """Mount the RUDY Command API at /v1/rudy when ``[rudy] enabled`` (default off).
+
+    Scoped to the prefix: loopback Host only, foreign Origin refused, per-session
+    X-RUDY-Token on every mutation (see openjarvis.rudy.router.make_guard). Global
+    CORS is not touched. Background work starts with the app, not at import.
+    """
+    try:
+        from openjarvis.core.config import load_config
+
+        cfg = config if config is not None else load_config()
+        if not getattr(getattr(cfg, "rudy", None), "enabled", False):
+            return
+        from openjarvis.rudy import router as rudy_router
+
+        prefix = "/v1/rudy"
+        app.include_router(
+            rudy_router.create_rudy_router(guard=rudy_router.make_guard(prefix)),
+            prefix=prefix,
+        )
+        app.add_event_handler("startup", rudy_router.ensure_background)
+        logger.info("RUDY API mounted at %s", prefix)
+    except Exception as exc:  # never take Jarvis down for the optional router
+        logger.warning("RUDY router not mounted: %s", exc)
+
+
 def create_app(
     engine,
     model: str,
@@ -494,6 +520,8 @@ def create_app(
     app.include_router(create_notify_router())
     app.include_router(analytics_router)
     include_all_routes(app)
+
+    _mount_rudy(app, config)
 
     # Restore SendBlue channel bindings from database on startup
     _restore_sendblue_bindings(app)
