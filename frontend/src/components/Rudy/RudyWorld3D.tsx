@@ -23,6 +23,7 @@ import type { Say } from './RudyReplyBubbles';
 import { RudySea } from './RudyAmbience';
 import { ContactShadow } from './RudyContactShadow';
 import { labelY, terrainHeightAt, useTopY } from './grounding-react';
+import { RudyProgress } from './RudyProgress';
 import { RudyGlbAgent } from './RudyGlbAgent';
 import { RudyIncidentScene } from './RudyIncidentScene';
 import { teamColor, teamFor } from './RudyKayKit';
@@ -377,6 +378,7 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
   const [focus, setFocus] = useState<Focus>(null);
   const [perf, setPerf] = useState<PerfSample | null>(null);
   const [forces, setForces] = useState(false);
+  const [progress, setProgress] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
   const [openSignal, setOpenSignal] = useState(0);
   const [say, setSay] = useState<Say>({ lines: [], typing: false });
@@ -426,8 +428,8 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     // One Esc dismisses the keyboard inspector and leaves full window together.
-    if (event.key === 'Escape' && (keyInspect || menuOpen || (full && !immersive))) {
-      event.preventDefault(); setKeyInspect(false); setMenuOpen(false); if (!immersive) setFull(false); return;
+    if (event.key === 'Escape' && (progress || keyInspect || menuOpen || (full && !immersive))) {
+      event.preventDefault(); setKeyInspect(false); setMenuOpen(false); setProgress(false); if (!immersive) setFull(false); return;
     }
     if (!missions.length || (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft')) return;
     event.preventDefault();
@@ -463,6 +465,7 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
       {mode === 'field' && <RudyGeneralOverlay overlay={generalOverlay} say={say} onOpen={openChat} />}
       <RudyAskWidget missions={missions} onOpen={onSelect} onOpenChange={setAskOpen} openSignal={openSignal} onSay={setSay} />
       {!askOpen && <RudyMinimap mode={mode} missions={missions} now={now} onFocus={fly} />}
+      {progress && <RudyProgress missions={missions} onOpenMission={onSelect} onClose={() => setProgress(false)} />}
       {forces && <RudyForces onClose={() => setForces(false)} />}
       {perf && <div aria-label="Performance" className="pointer-events-none absolute right-3 top-3 rounded-full border border-white/30 bg-[#0b1726]/40 px-3 py-0.5 text-[11px] text-white shadow-lg backdrop-blur-xl">
         {Math.round(perf.fps)} fps · {perf.ms.toFixed(1)} ms · {perf.calls} draws · {sky.phase} · {sky.weather}
@@ -491,6 +494,8 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
               </button>
             ))}
           </div>
+          <button type="button" aria-pressed={progress} onClick={() => { setProgress((v) => !v); setMenuOpen(false); }}
+            className={`w-full rounded-xl px-3 py-2 text-left ${progress ? 'bg-[#4cd0a0] text-[#0b1726]' : 'bg-white/10 hover:bg-white/20'}`}>Progress · what is done and what bots can do</button>
           <button type="button" aria-pressed={forces} onClick={() => setForces((v) => !v)}
             className={`w-full rounded-xl px-3 py-2 text-left ${forces ? 'bg-[#ffc94d] text-[#0b1726]' : 'bg-white/10 hover:bg-white/20'}`}>Forces · models and usage</button>
           <p className="px-2 pb-1 pt-2 text-[11px] uppercase tracking-[0.2em] text-white/70">Go to</p>
