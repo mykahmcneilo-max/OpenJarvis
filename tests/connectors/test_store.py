@@ -592,3 +592,48 @@ def test_filter_only_listing_returns_matches_in_time_order(tmp_path):
     )
     assert [h.content for h in hits] == ["Gym event", "Dentist event"]
     assert store.retrieve("", top_k=10) == []
+
+
+# ---------------------------------------------------------------------------
+# Searches use their own read connection (iMessage search timeouts, 2026-11-22)
+# ---------------------------------------------------------------------------
+
+
+def test_retrieve_does_not_share_the_writer_connection(ks: KnowledgeStore) -> None:
+    """A sync batch still open on the writer must not leak into searches."""
+    import threading
+
+    _store(ks, content="sorry package jacket chocolates", source="imessage")
+    ks._conn.execute("BEGIN")
+    ks._conn.execute("DELETE FROM knowledge_chunks")
+    try:
+        found: list = []
+        t = threading.Thread(
+            target=lambda: found.extend(ks.retrieve("sorry package", top_k=3))
+        )
+        t.start()
+        t.join(timeout=10)
+        assert not t.is_alive(), "search blocked behind the open write"
+        assert [r.content for r in found] == ["sorry package jacket chocolates"]
+    finally:
+        ks._conn.rollback()
+
+
+def test_retrieve_sees_rows_committed_after_first_search(ks: KnowledgeStore) -> None:
+    _store(ks, content="first note about bowling", source="obsidian")
+    assert len(ks.retrieve("bowling")) == 1
+    _store(ks, content="second note about bowling", source="obsidian")
+    assert len(ks.retrieve("bowling")) == 2
+
+
+def test_retrieve_in_memory_store_still_works() -> None:
+    mem = KnowledgeStore(db_path=":memory:")
+    _store(mem, content="in memory bowling note", source="obsidian")
+    assert len(mem.retrieve("bowling")) == 1
+    mem.close()
+
+
+def test_knowledge_search_tool_allows_a_slow_large_index() -> None:
+    from openjarvis.tools.knowledge_search import KnowledgeSearchTool
+
+    assert KnowledgeSearchTool(store=None).spec.timeout_seconds >= 60
