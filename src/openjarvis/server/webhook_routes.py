@@ -45,13 +45,25 @@ def _save_inbound_media(channel, url: str) -> tuple[list[str], list[dict]]:
 
     from openjarvis.channels.sendblue import ALLOWED_MEDIA_TYPES
 
-    from openjarvis.channels.sendblue import AUDIO_MEDIA_TYPES
+    from openjarvis.channels.sendblue import AUDIO_MEDIA_TYPES, VIDEO_MEDIA_TYPES
 
     data, ctype = channel.fetch_media(url)
-    ext = ALLOWED_MEDIA_TYPES.get(ctype) or AUDIO_MEDIA_TYPES[ctype]
+    ext = (
+        ALLOWED_MEDIA_TYPES.get(ctype)
+        or AUDIO_MEDIA_TYPES.get(ctype)
+        or VIDEO_MEDIA_TYPES[ctype]
+    )
     media_id = uuid.uuid4().hex + ext
     path = _media_dir() / media_id
     path.write_bytes(data)
+    if ctype in VIDEO_MEDIA_TYPES:  # video: still frames + local transcript, read by the vision model
+        from openjarvis.server.video_watch import watch
+
+        digest = watch(path, _transcribe)
+        record = {"id": media_id, "type": ctype, "size": len(data), "kind": "video",
+                  "seconds": round(digest.seconds, 1), "frames": len(digest.frames),
+                  "note": digest.note()}
+        return digest.frames, [record]
     if ctype in AUDIO_MEDIA_TYPES:  # voice memo: transcribe locally, answer the words
         record = {"id": media_id, "type": ctype, "size": len(data), "kind": "audio",
                   "transcript": _transcribe(path)}
@@ -79,6 +91,12 @@ def _transcribe(path) -> str:
 
 
 _AUDIO_EXT = (".caf", ".m4a", ".mp3", ".aac", ".wav", ".amr", ".ogg", ".opus")
+
+
+def _looks_like_video(url: str) -> bool:
+    from urllib.parse import urlparse
+
+    return urlparse(url).path.lower().endswith((".mov", ".mp4", ".m4v", ".3gp", ".webm"))
 
 
 def _looks_like_audio(url: str) -> bool:
@@ -711,6 +729,11 @@ def create_webhook_router(
                 text_in = f"{content}\n{spoken}".strip()
             elif audio and not content.strip():
                 media_note = "[voice memo: I couldn't make out any words]"
+            video = [a for a in attachments if a.get("kind") == "video"]
+            if video:
+                from openjarvis.server.video_watch import default_question
+
+                text_in = f"{default_question(content)}\n\n{video[0]['note']}"
             if store is not None:
                 store.log_message(
                     from_number,
@@ -730,7 +753,11 @@ def create_webhook_router(
                             return  # the caption's reply covers the photo
                 if media_note and not text_in.strip():
                     why = media_note[1:-1].split(": ", 1)[-1]
-                    what = "voice memo" if audio or _looks_like_audio(media_url) else "photo"
+                    what = (
+                        "voice memo"
+                        if audio or _looks_like_audio(media_url)
+                        else "video" if _looks_like_video(media_url) else "photo"
+                    )
                     reply = {
                         "content": f"Your {what} didn't come through on my end "
                         f"({why}). Try sending it again?",

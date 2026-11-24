@@ -396,7 +396,12 @@ class ChannelBridge:
                 )
 
         query = content or _PHOTO_ONLY_PROMPT
-        if images:
+        if images and "[The user texted a video" in query:
+            query += (
+                "\n\n(The video's frames are attached as images and you can see "
+                "them. Answer about the video directly; don't say you can't watch videos.)"
+            )
+        elif images:
             # Small models otherwise claim they "can't see images" even while
             # describing the attached photo correctly.
             query = (

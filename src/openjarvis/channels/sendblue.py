@@ -46,6 +46,15 @@ ALLOWED_MEDIA_TYPES = {
     "image/heic": ".heic",
     "image/heif": ".heif",
 }
+# Videos (user, 2026-11-24): frames + transcript, watched locally (server/video_watch.py).
+VIDEO_MEDIA_TYPES = {
+    "video/quicktime": ".mov",
+    "video/mp4": ".mp4",
+    "video/x-m4v": ".m4v",
+    "video/3gpp": ".3gp",
+    "video/webm": ".webm",
+}
+MAX_VIDEO_BYTES = 100 * 1024 * 1024
 # Voice memos (user, 2026-11-24): transcribed locally with faster-whisper.
 AUDIO_MEDIA_TYPES = {
     "audio/x-caf": ".caf",
@@ -281,12 +290,17 @@ class SendBlueChannel(BaseChannel):
         with httpx.stream("GET", url, timeout=30.0, follow_redirects=True) as resp:
             resp.raise_for_status()
             ctype = resp.headers.get("content-type", "").split(";")[0].strip().lower()
-            if ctype not in ALLOWED_MEDIA_TYPES and ctype not in AUDIO_MEDIA_TYPES:
+            if (
+                ctype not in ALLOWED_MEDIA_TYPES
+                and ctype not in AUDIO_MEDIA_TYPES
+                and ctype not in VIDEO_MEDIA_TYPES
+            ):
                 raise ValueError(f"unsupported attachment type {ctype or 'unknown'}")
             data = bytearray()
             for chunk in resp.iter_bytes():
                 data.extend(chunk)
-                if len(data) > MAX_MEDIA_BYTES:
+                cap = MAX_VIDEO_BYTES if ctype in VIDEO_MEDIA_TYPES else MAX_MEDIA_BYTES
+                if len(data) > cap:
                     raise ValueError("attachment too large")
         return bytes(data), ctype
 
