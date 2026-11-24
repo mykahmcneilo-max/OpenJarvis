@@ -71,6 +71,13 @@ def test_short_real_answer_is_kept_when_everything_above_fails(calls):
     assert r["route"] == "local" and r["text"] == "Too short." and r["note"]
 
 
+def test_paid_default_cap_is_zero(monkeypatch):
+    from openjarvis.rudy import premium
+
+    monkeypatch.delenv("RUDY_PREMIUM_DAILY_USD", raising=False)
+    assert premium.daily_cap() == 0.0  # D-037: paid only when a cap is set on purpose
+
+
 def test_empty_question_rejected():
     with pytest.raises(ValueError):
         talk.ask("  ")

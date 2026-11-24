@@ -44,7 +44,8 @@ def test_report_merges_missions_dispatch_and_usage(tmp_path):
     cody = next(m for m in teams["command"]["members"] if m["name"] == "Cody.1")
     assert cody["missions"][0]["id"] == "T044"
     assert cody["missions"][0]["progress_pct"] is None
-    assert cody["usage"]["limit_pct_used"] == {"five_hour": 4.0, "weekly": 63.0}
+    lim = cody["usage"]["limit_pct_used"]
+    assert (lim["five_hour"], lim["weekly"]) == (4.0, 63.0) and "checked_at" in lim
     assert [task["id"] for task in data["backlog"]] == ["T045"]
     assert data["watch_last"].endswith("1 notes")
     assert "private prompt" not in json.dumps(data)

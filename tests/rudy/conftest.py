@@ -18,6 +18,9 @@ def _no_paid_calls(monkeypatch):
     def free_blocked(*a, **k):
         raise freecloud.FreeCloudUnavailable("blocked in tests")
 
+    # Premium tests exercise the cap logic with a $1 budget; the real default is $0 (D-037),
+    # pinned in test_talk.py. Calls still never leave the PC (_key is blocked below).
+    monkeypatch.setenv("RUDY_PREMIUM_DAILY_USD", "1.00")
     monkeypatch.setattr(company, "PREMIUM", blocked)
     monkeypatch.setattr(premium, "_key", blocked)
     monkeypatch.setattr(company, "FREE", free_blocked)

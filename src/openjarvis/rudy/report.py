@@ -51,6 +51,38 @@ def _mission(row: dict, goal: str) -> dict:
     }
 
 
+def _free_cloud_24h(state_dir: Path) -> dict | None:
+    """Free-cloud gateway calls in the last 24 h, from its own request log (read-only); None if unavailable."""
+    db = state_dir / "freellmapi-local" / "freellmapi.db"
+    if not db.is_file():
+        return None
+    try:
+        con = sqlite3.connect(db.as_uri() + "?mode=ro", uri=True, timeout=2)
+        try:
+            rows = con.execute(
+                "select platform, count(*), sum(status='success'), coalesce(sum(input_tokens),0)+coalesce(sum(output_tokens),0), "
+                "max(strftime('%s', created_at)) from requests where created_at >= datetime('now','-1 day') "
+                "and not (platform = 'custom' and model_id like 'rudy-local%') group by platform").fetchall()
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return None
+    by = {p: {"calls": n, "ok": int(ok or 0), "tokens": int(t or 0)} for p, n, ok, t, _ in rows}
+    last = max((float(r[4]) for r in rows if r[4]), default=None)
+    return {"calls": sum(v["calls"] for v in by.values()), "ok": sum(v["ok"] for v in by.values()),
+            "tokens": sum(v["tokens"] for v in by.values()), "by_provider": by, "last_call_at": last}
+
+
+def _paid_today() -> dict | None:
+    try:
+        from . import premium
+
+        day = premium.spent_today()
+        return {"usd": float(day.get("usd", 0.0)), "calls": int(day.get("calls", 0)), "cap_usd": premium.daily_cap()}
+    except Exception:
+        return None
+
+
 def _limits(status_board: str, duty: dict, surge: dict | None = None) -> dict:
     """Quota used per lead: duty.json, then the Status Board, then the watch officer's surge.json."""
     usage = {}
@@ -65,14 +97,21 @@ def _limits(status_board: str, duty: dict, surge: dict | None = None) -> dict:
             (line for line in status_board.splitlines() if line.startswith(f"| {label} limits |")),
             "",
         )
+        sample = surge.get("codex" if name == "cody" else "claude")
+        sample = sample if isinstance(sample, dict) else {}
         for key, period in (("five_hour", "5-hour"), ("weekly", "weekly")):
             match = re.search(rf"{period} ([0-9.]+)%", line)
             if limits[key] is None and match:
                 limits[key] = float(match[1])
-            sample = surge.get("codex" if name == "cody" else "claude")
-            value = sample.get(key) if isinstance(sample, dict) else None
+            value = sample.get(key)
             if limits[key] is None and isinstance(value, (int, float)) and not isinstance(value, bool):
                 limits[key] = float(value)
+        # When the reading was taken (epoch seconds), so the app can show its age instead of passing old numbers off as live.
+        checked = sample.get("checked_at", sample.get("checked"))
+        limits["checked_at"] = float(checked) if isinstance(checked, (int, float)) and not isinstance(checked, bool) else None
+        for key in ("resets_at", "weekly_resets_at"):
+            v = sample.get(key)
+            limits[key] = float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 else None
         usage[name] = limits
     return usage
 
@@ -201,6 +240,8 @@ def build_report(
             "premium_calls": None,
             "preview_premium_calls": 0,
             "limit_pct_used": limits,
+            "free_cloud_24h": _free_cloud_24h(state_dir),
+            "paid_today": _paid_today(),
             "watch_snapshot": next(
                 (line for line in status_board.splitlines() if line.startswith("Updated ")), None
             ),
