@@ -13,7 +13,10 @@ def answers(correct: set[str]):
     right = {"gold": "Au", "mars": "Mars", "ww2": "1945", "cell": "the mitochondria", "leap": "366",
              "mul": "391", "pct": "36", "speed": "72 km/h", "cm": "250", "prime": "No, 91 = 7 x 13",
              "syllog": "Yes", "apples": "5", "short": "Bo", "sum": "10", "split": "2", "alias": "4",
-             "rev": "s[::-1]", "bsearch": "O(log n)", "exact": "banana", "json": '{"name": "Ana", "age": 30}'}
+             "rev": "s[::-1]", "bsearch": "O(log n)", "exact": "banana", "json": '{"name": "Ana", "age": 30}',
+             "h_ball": "Not 10 cents.\nThe ball costs 5 cents.", "h_widget": "5 minutes", "h_sally": "1",
+             "h_days": "Friday", "h_sum35": "2418", "h_mod": "4", "h_rcount": "6", "h_fib": "55",
+             "h_comp": "[0, 9, 36, 81]", "h_count": "a 2"}
     q2id = {q: tid for tid, _, q, _ in scoreboard.TESTS}
 
     def ask(model, q):
@@ -24,9 +27,28 @@ def answers(correct: set[str]):
 
 def test_every_test_has_a_passing_reference_answer():
     _, right = answers(set())
-    for tid, _, _, check in scoreboard.TESTS:
-        assert scoreboard.grade(check, right[tid]), tid
-        assert not scoreboard.grade(check, "I am not sure, maybe 7"), tid
+    for tid, cat, _, check in scoreboard.TESTS:
+        assert scoreboard.grade(check, right[tid], final_only=cat == "hard"), tid
+        assert not scoreboard.grade(check, "I am not sure, maybe 7", final_only=cat == "hard"), tid
+
+
+def test_trick_question_needs_the_right_conclusion():
+    check = dict((t, c) for t, _, _, c in scoreboard.TESTS)["h_ball"]
+    wrong = "Maybe 5 cents? No.\nLet me think again.\nThe ball costs 10 cents."
+    assert not scoreboard.grade(check, wrong, final_only=True)
+
+
+def test_rate_limited_model_is_unreachable_not_dumb(monkeypatch):
+    import urllib.error
+
+    def limited(model, q):
+        raise urllib.error.HTTPError("u", 429, "rate limited", {}, None)
+    monkeypatch.setattr(scoreboard, "CLOUD_ASK", limited)
+    monkeypatch.setattr(scoreboard, "PACE_S", 0)
+    r = scoreboard.run_model("busy", "cloud")
+    assert r["reachable"] is False and r["answered"].startswith("0/")
+    board = {"finished_at": time.time(), "models": [r | {"score": 1.0}]}
+    assert scoreboard.best_cloud(board) == []  # never picked while unreachable
 
 
 def test_grading_is_strict_where_it_matters():

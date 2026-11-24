@@ -1,8 +1,10 @@
 """Model scoreboard: decide which model works best, with no votes (user, 2026-11-24).
 
 Nightly, every local Ollama model and the free-cloud gateway's best models answer the same
-20 questions that each have one checkable answer (facts, math, logic, reading code,
-following instructions). Grading is exact (regex / JSON checks): no judge model, no thumbs.
+30 questions that each have one checkable answer (facts, math, logic, reading code,
+following instructions, plus 10 harder trick/multi-step ones that count double and are graded
+on the final lines). Grading is exact (regex / JSON checks): no judge model, no thumbs.
+A model the gateway turns away (rate limit, outage) is marked unreachable, not scored as wrong.
 Live stats from talk_log.jsonl (how often each model had to hand a question up) are added.
 
 Results: ~/.openjarvis/rudy/scoreboard.json (read by freecloud.models_for to put the
@@ -64,17 +66,31 @@ TESTS: list[tuple[str, str, str, object]] = [
     ("bsearch", "code", "What is the time complexity of binary search in big-O notation?", r"log\s*\(?\s*n"),
     ("exact", "instructions", "Reply with exactly the word banana and nothing else.", lambda t: re.fullmatch(r"\W*banana\W*", t.strip(), re.I) is not None),
     ("json", "instructions", "Return only a JSON object with keys name and age for a 30 year old named Ana.", _json_ana),
+    # Harder set (worth double; graded on the final lines): separates strong models from fast ones.
+    ("h_ball", "hard", "A bat and a ball cost $1.10 in total. The bat costs $1.00 more than the ball. How many cents does the ball cost?", r"\b5\b|\$0?\.05\b"),
+    ("h_widget", "hard", "5 machines make 5 widgets in 5 minutes. How many minutes do 100 machines take to make 100 widgets?", r"\b5\b"),
+    ("h_sally", "hard", "Sally has 3 brothers. Each of her brothers has 2 sisters. How many sisters does Sally have?", r"\b(1|one)\b"),
+    ("h_days", "hard", "Today is Wednesday. What day of the week is it 100 days from today?", r"\bfriday\b"),
+    ("h_sum35", "hard", "What is the sum of all integers from 1 to 100 that are divisible by 3 or by 5?", r"\b2,?418\b"),
+    ("h_mod", "hard", "What is the remainder when 2 to the power 20 is divided by 7?", r"\b4\b"),
+    ("h_rcount", "hard", "How many times does the letter r appear in the text 'strawberry raspberry'?", r"\b(6|six)\b"),
+    ("h_fib", "hard", "What does this Python print?\ndef f(n):\n    return n if n < 2 else f(n - 1) + f(n - 2)\nprint(f(10))", r"\b55\b"),
+    ("h_comp", "hard", "What does this Python print?\nprint([i * i for i in range(10) if i % 3 == 0])", r"\[\s*0,\s*9,\s*36,\s*81\s*\]"),
+    ("h_count", "hard", "What does this Python print?\nd = {}\nfor w in 'a b a c b a'.split():\n    d[w] = d.get(w, 0) + 1\nprint(max(d, key=d.get), d['b'])", r"\ba 2\b"),
 ]
+HARD_WEIGHT = 2
 
 
-def grade(check, text: str) -> bool:
+def grade(check, text: str, final_only: bool = False) -> bool:
     text = (text or "").strip()
     text = re.sub(r"<think>.*?</think>", "", text, flags=re.S | re.I).strip()  # reasoning models
     if not text:
         return False
     if callable(check):
         return bool(check(text))
-    return re.search(check, text, re.I) is not None
+    if final_only:  # trick questions: the answer must be the conclusion, not a number mentioned on the way
+        text = "\n".join([ln for ln in text.splitlines() if ln.strip()][-2:])
+    return re.search(check, text.replace("**", ""), re.I) is not None
 
 
 # ---- callers (module-level so tests swap them) ----------------------------------------------
@@ -123,21 +139,32 @@ def run_model(model: str, where: str) -> dict:
     for tid, cat, q, check in TESTS:
         t0 = time.time()
         try:
-            ok = grade(check, ask(model, q))
+            text = ask(model, q)
         except (urllib.error.URLError, OSError, ValueError, KeyError, RuntimeError) as e:
-            ok, errors = False, errors + 1
+            # Turned away (rate limit, missing model, outage): not a wrong answer, just no answer.
+            errors += 1
             if isinstance(e, urllib.error.HTTPError) and e.code in (401, 403, 404) and errors >= 2:
                 break  # this model isn't usable; don't burn the rest of the run on it
+            if where == "cloud":
+                time.sleep(PACE_S)
+            continue
         times.append(time.time() - t0)
-        results[tid] = ok
+        results[tid] = grade(check, text, final_only=cat == "hard")
         if where == "cloud":
             time.sleep(PACE_S)
+    weight = {tid: HARD_WEIGHT if cat == "hard" else 1 for tid, cat, *_ in TESTS}
+    answered = sum(weight[t] for t in results)
+    total = sum(weight.values())
     by_cat: dict[str, list[bool]] = {}
     for tid, cat, *_ in TESTS:
-        by_cat.setdefault(cat, []).append(results.get(tid, False))
+        if tid in results:
+            by_cat.setdefault(cat, []).append(results[tid])
+    # Reachable = answered at least 70% of the (weighted) questions; otherwise it isn't ranked as a pick.
+    reachable = answered >= 0.7 * total
     return {
-        "model": model, "where": where,
-        "score": round(sum(results.values()) / len(TESTS), 3),
+        "model": model, "where": where, "reachable": reachable,
+        "score": round(sum(weight[t] for t, ok in results.items() if ok) / answered, 3) if answered else 0.0,
+        "answered": f"{len(results)}/{len(TESTS)}",
         "by_category": {c: round(sum(v) / len(v), 2) for c, v in by_cat.items()},
         "median_s": round(statistics.median(times), 2) if times else None,
         "errors": errors, "failed": sorted(t for t, ok in results.items() if not ok),
@@ -166,7 +193,10 @@ def live_stats() -> dict:
 
 
 def ranking(rows: list[dict]) -> list[dict]:
-    return sorted(rows, key=lambda r: (-r["score"], r["median_s"] if r["median_s"] is not None else 1e9))
+    """Reachable first; then score; then the hard set (strength); then speed."""
+    return sorted(rows, key=lambda r: (not r.get("reachable", True), -r["score"],
+                                       -r["by_category"].get("hard", 0),
+                                       r["median_s"] if r["median_s"] is not None else 1e9))
 
 
 def best_cloud(board: dict | None = None, category: str | None = None, min_score: float = 0.7, n: int = 4) -> list[str]:
@@ -178,9 +208,11 @@ def best_cloud(board: dict | None = None, category: str | None = None, min_score
             return []
     if time.time() - board.get("finished_at", 0) > 4 * 86400:
         return []  # stale board: fall back to the hand-picked order
-    rows = [r for r in board.get("models", []) if r["where"] == "cloud" and r["score"] >= min_score]
+    rows = [r for r in board.get("models", [])
+            if r["where"] == "cloud" and r["score"] >= min_score and r.get("reachable", True)]
     if category:
-        rows.sort(key=lambda r: (-r["by_category"].get(category, 0), -r["score"], r["median_s"] or 1e9))
+        rows.sort(key=lambda r: (-r["by_category"].get(category, 0), -r["by_category"].get("hard", 0),
+                                 -r["score"], r["median_s"] or 1e9))
     else:
         rows = ranking(rows)
     return [r["model"] for r in rows[:n]]
@@ -189,14 +221,16 @@ def best_cloud(board: dict | None = None, category: str | None = None, min_score
 def write_note(board: dict) -> None:
     lines = [f"# RUDY Model Scoreboard", "",
              f"Updated {time.strftime('%Y-%m-%d %H:%M', time.localtime(board['finished_at']))} · "
-             f"{len(TESTS)} auto-graded questions per model · no votes needed", "",
-             "| # | Model | Where | Score | Facts | Math | Logic | Code | Instr. | Median s |",
-             "|---|---|---|---|---|---|---|---|---|---|"]
+             f"{len(TESTS)} auto-graded questions per model (hard ones count double) · no votes needed", "",
+             "| # | Model | Where | Score | Hard | Facts | Math | Logic | Code | Instr. | Answered | Median s |",
+             "|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for i, r in enumerate(ranking(board["models"]), 1):
         c = r["by_category"]
-        lines.append(f"| {i} | {r['model']} | {r['where']} | {round(100 * r['score'])}% | "
-                     + " | ".join(f"{round(100 * c.get(k, 0))}%" for k in ("facts", "math", "logic", "code", "instructions"))
-                     + f" | {r['median_s']} |")
+        pct = lambda k: f"{round(100 * c[k])}%" if k in c else "–"  # noqa: E731
+        name = r["model"] if r.get("reachable", True) else f"{r['model']} (rate-limited/unreachable)"
+        lines.append(f"| {i} | {name} | {r['where']} | {round(100 * r['score'])}% | "
+                     + " | ".join(pct(k) for k in ("hard", "facts", "math", "logic", "code", "instructions"))
+                     + f" | {r.get('answered', '')} | {r['median_s']} |")
     lines += ["", "**Used automatically:** free-cloud calls now try the top scorers first "
               f"({', '.join(board.get('applied', [])) or 'none passed 70%'}).", ""]
     live = board.get("live") or {}
