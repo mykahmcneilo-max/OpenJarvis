@@ -346,6 +346,22 @@ class ChannelBridge:
                 text = f"{out['content']}\n\n{out['note']}".strip()
                 return _done(text, agent=out["agent"], model=out["model"])
 
+        # General texts climb RUDY's ladder (local -> free cloud -> paid within cap).
+        # Personal/private ones come back unhandled and Jarvis answers with its tools.
+        if not images and content:
+            from openjarvis.server import rudy_ladder
+
+            if rudy_ladder.enabled(channel_type):
+                prior = [
+                    {"role": m.get("role", "user"), "text": str(m.get("content", ""))}
+                    for m in history[:-1][-_HISTORY_TURNS:]
+                ]
+                ladder = rudy_ladder.ask(content, prior)
+                if ladder is not None:
+                    return _done(
+                        ladder["text"], agent="RUDY", model=str(ladder.get("model") or "")
+                    )
+
         if images:
             from openjarvis.agents.name_router import model_supports_vision
 
