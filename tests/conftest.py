@@ -385,3 +385,12 @@ def written_sidecar(sidecar_path: Path, sample_sidecar_payload: dict) -> Path:
 def _no_live_rudy_ladder(monkeypatch: pytest.MonkeyPatch) -> None:
     """Texts must never spawn the real RUDY ladder in tests; test_rudy_ladder opts back in."""
     monkeypatch.setenv("RUDY_TEXT_LADDER", "0")
+
+
+@pytest.fixture(autouse=True)
+def _isolated_text_assistant(monkeypatch: pytest.MonkeyPatch, tmp_path_factory) -> None:
+    """Text features never touch the real vault, state or phone in tests."""
+    base = tmp_path_factory.mktemp("text_assistant")
+    monkeypatch.setenv("JARVIS_TEXT_STATE", str(base / "state"))
+    monkeypatch.setenv("JARVIS_TEXT_VAULT", str(base / "Jarvis Notes"))
+    monkeypatch.setenv("JARVIS_TEXT_SCHEDULE", "0")

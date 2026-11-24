@@ -46,6 +46,20 @@ ALLOWED_MEDIA_TYPES = {
     "image/heic": ".heic",
     "image/heif": ".heif",
 }
+# Voice memos (user, 2026-11-24): transcribed locally with faster-whisper.
+AUDIO_MEDIA_TYPES = {
+    "audio/x-caf": ".caf",
+    "audio/caf": ".caf",
+    "audio/mp4": ".m4a",
+    "audio/x-m4a": ".m4a",
+    "audio/m4a": ".m4a",
+    "audio/aac": ".aac",
+    "audio/mpeg": ".mp3",
+    "audio/wav": ".wav",
+    "audio/x-wav": ".wav",
+    "audio/amr": ".amr",
+    "audio/ogg": ".ogg",
+}
 
 
 @ChannelRegistry.register("sendblue")
@@ -267,7 +281,7 @@ class SendBlueChannel(BaseChannel):
         with httpx.stream("GET", url, timeout=30.0, follow_redirects=True) as resp:
             resp.raise_for_status()
             ctype = resp.headers.get("content-type", "").split(";")[0].strip().lower()
-            if ctype not in ALLOWED_MEDIA_TYPES:
+            if ctype not in ALLOWED_MEDIA_TYPES and ctype not in AUDIO_MEDIA_TYPES:
                 raise ValueError(f"unsupported attachment type {ctype or 'unknown'}")
             data = bytearray()
             for chunk in resp.iter_bytes():

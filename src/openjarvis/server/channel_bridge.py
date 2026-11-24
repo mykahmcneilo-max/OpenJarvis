@@ -13,6 +13,8 @@ from openjarvis.server.session_store import SessionStore
 logger = logging.getLogger(__name__)
 
 _DEFAULT_MAX_LENGTH = 4000
+_TEXT_CHANNELS = frozenset({"sendblue", "imessage"})
+_LONG_TEXT = 700  # iMessage answers longer than this go to an Obsidian note
 _SMS_MAX_LENGTH = 1600
 
 # A photo sent with no words. Flyers and event screenshots get looked up.
@@ -172,6 +174,14 @@ class ChannelBridge:
 
         # Command routing
         stripped = content.strip()
+        if channel_type in _TEXT_CHANNELS and stripped and not images:
+            from openjarvis.server import text_assistant
+
+            quick = text_assistant.handle(stripped)
+            if quick is not None:  # reminders, remember, status, brief, yes/no: no model needed
+                self._session_store.append_message(sender_id, channel_type, "user", stripped)
+                self._session_store.append_message(sender_id, channel_type, "assistant", quick)
+                return {"content": quick, "agent": "Jarvis", "model": ""}
         if stripped.startswith("/") and not images:
             result = self._handle_command(sender_id, stripped, channel_type)
             if result is not None:
@@ -307,6 +317,17 @@ class ChannelBridge:
         context_str = "\n".join(context_lines)
 
         def _done(text: str, agent: str = "Jarvis", model: str = "") -> Dict[str, str]:
+            if channel_type in _TEXT_CHANNELS and len(text) > _LONG_TEXT:
+                from openjarvis.server import text_assistant
+
+                try:  # long answers live in the vault; the text gets a summary + link
+                    short = text_assistant.long_answer(content or "Photo", text)
+                    self._session_store.append_message(
+                        sender_id, channel_type, "assistant", text
+                    )
+                    return {"content": short, "agent": agent, "model": model}
+                except OSError:
+                    logger.warning("Could not save long answer to the vault")
             formatted = self._format_response(sender_id, channel_type, text, max_length)
             self._session_store.append_message(
                 sender_id, channel_type, "assistant", text
@@ -386,6 +407,12 @@ class ChannelBridge:
             )
         if context_str:
             query = f"Previous conversation:\n{context_str}\n\nCurrent message: {query}"
+        if channel_type in _TEXT_CHANNELS:  # local path only: facts never go up the cloud ladder
+            from openjarvis.server import text_assistant
+
+            remembered = text_assistant.facts_context()
+            if remembered:
+                query = f"{remembered}\n\n{query}"
 
         # Try DeepResearchAgent first
         if self._deep_research_agent is not None:
