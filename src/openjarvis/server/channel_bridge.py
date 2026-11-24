@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import time
 from typing import Any, Dict, List, Optional
 
@@ -182,6 +183,16 @@ class ChannelBridge:
                 self._session_store.append_message(sender_id, channel_type, "user", stripped)
                 self._session_store.append_message(sender_id, channel_type, "assistant", quick)
                 return {"content": quick, "agent": "Jarvis", "model": ""}
+            from openjarvis.server import video_watch
+
+            link = video_watch.find_link(stripped)
+            if link:  # YouTube/TikTok/Reels link: download, watch locally, answer from frames
+                watched = self._watch_link(stripped, link)
+                if isinstance(watched, str):
+                    self._session_store.append_message(sender_id, channel_type, "user", stripped)
+                    self._session_store.append_message(sender_id, channel_type, "assistant", watched)
+                    return {"content": watched, "agent": "Jarvis", "model": ""}
+                stripped, images = watched
         if stripped.startswith("/") and not images:
             result = self._handle_command(sender_id, stripped, channel_type)
             if result is not None:
@@ -231,6 +242,24 @@ class ChannelBridge:
 
         # Unknown command — fall through to chat
         return None
+
+    @staticmethod
+    def _watch_link(text: str, link: str):
+        """Return (question + video note, frames), or a short reply string when it can't be watched."""
+        from openjarvis.server import video_watch
+        from openjarvis.server.webhook_routes import _transcribe
+
+        question = video_watch.default_question(text.replace(link, " ").strip())
+        try:
+            digest = video_watch.from_link(link, _transcribe)
+        except ImportError:
+            return "I can't open video links yet: the downloader (yt-dlp) isn't installed."
+        except Exception as exc:
+            why = str(exc).split("\n")[0][:160] or type(exc).__name__
+            why = re.sub(r"^ERROR:\s*(\[[^\]]+\]\s*)?(\S+:\s*)?", "", why)
+            logger.warning("Video link failed: %s", type(exc).__name__)
+            return f"I couldn't open that video ({why}). If it's private or age-restricted, send the file instead."
+        return f"{question}\n\n{digest.note()}", digest.frames
 
     def _handle_more(self, sender_id: str, channel_type: str) -> str:
         session = self._session_store.get_or_create(sender_id, channel_type)
@@ -321,7 +350,8 @@ class ChannelBridge:
                 from openjarvis.server import text_assistant
 
                 try:  # long answers live in the vault; the text gets a summary + link
-                    short = text_assistant.long_answer(content or "Photo", text)
+                    asked = (content or "Photo").split("\n\n[The user")[0]  # drop the video note
+                    short = text_assistant.long_answer(asked, text)
                     self._session_store.append_message(
                         sender_id, channel_type, "assistant", text
                     )
@@ -387,8 +417,9 @@ class ChannelBridge:
             from openjarvis.agents.name_router import model_supports_vision
 
             if engine is None or not model_supports_vision(engine, default_model):
+                kind = "video" if "still frames from it in time order" in content else "photo"
                 return _done(
-                    "Got your photo, but the model I'm running on "
+                    f"Got your {kind}, but the model I'm running on "
                     f"({default_model or 'unknown'}) can't see images, so I "
                     "can't tell you what's in it. Switch to a vision model and "
                     "send it again.",
@@ -396,7 +427,7 @@ class ChannelBridge:
                 )
 
         query = content or _PHOTO_ONLY_PROMPT
-        if images and "[The user texted a video" in query:
+        if images and "still frames from it in time order" in query:
             query += (
                 "\n\n(The video's frames are attached as images and you can see "
                 "them. Answer about the video directly; don't say you can't watch videos.)"

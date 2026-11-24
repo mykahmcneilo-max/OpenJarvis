@@ -247,8 +247,12 @@ def obsidian_link(path: Path) -> str:
 
 def summarize(text: str, limit: int = 320) -> str:
     plain = re.sub(r"[#*_`>|]+", "", text)
-    first = next((p.strip() for p in re.split(r"\n\s*\n", plain) if p.strip()), plain.strip())
-    first = re.sub(r"\s+", " ", first)
+    paras = [re.sub(r"\s+", " ", p).strip() for p in re.split(r"\n\s*\n", plain) if p.strip()] or [plain.strip()]
+    first = paras[0]
+    for nxt in paras[1:]:  # "Here's what happens:" alone says nothing; keep going
+        if len(first) >= 120 and not first.endswith(":"):
+            break
+        first = f"{first} {nxt}"
     if len(first) <= limit:
         return first
     cut = first[:limit]
