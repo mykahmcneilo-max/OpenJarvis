@@ -65,6 +65,23 @@ def test_empty_answer_counts_as_failure(gateway):
     assert freecloud.chat("x", family="grok")["text"] == "fine"
 
 
+def test_discovers_keyed_cloud_models_and_skips_local(gateway, tmp_path):
+    con = sqlite3.connect(tmp_path / "freellmapi-local" / "freellmapi.db")
+    con.execute("create table api_keys (platform text, enabled int, status text)")
+    con.execute("create table models (model_id text, platform text, intelligence_rank int, enabled int)")
+    con.executemany("insert into api_keys values (?,?,?)", [("ovh", 1, "healthy"), ("aihorde", 1, "healthy"),
+                                                            ("custom", 1, "healthy"), ("groq", 1, "error")])
+    con.executemany("insert into models values (?,?,?,?)", [
+        ("Qwen3.8-27B", "ovh", 39, 1), ("gpt-oss-120b", "ovh", 83, 1), ("horde/x", "aihorde", 10, 1),
+        ("qwen3.5:9b", "custom", 1, 1), ("llama", "groq", 5, 1), ("off", "ovh", 1, 0)])
+    con.commit()
+    con.close()
+    found = freecloud.discovered()
+    assert set(found) == {"Qwen3.8-27B", "gpt-oss-120b", "horde/x"}
+    assert found[-1] == "horde/x"  # volunteer pool always last
+    assert "Qwen3.8-27B" in freecloud.models_for("deepseek")
+
+
 def test_off_switch(gateway, tmp_path, monkeypatch):
     gateway({})
     (tmp_path / "freecloud.off").write_text("")

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
 import time
 import urllib.error
@@ -36,6 +37,10 @@ FAMILY_MODELS = {
     "grok": ["gpt-oss-120b", "nemotron-3-ultra-550b"],  # security review
 }
 TAIL = ["free-router", "kilo-auto", "gpt-oss-20b"]
+
+
+# Safety classifiers, embedders and speech models can't do chat work.
+NOT_CHAT = re.compile(r"guard|embed|whisper|tts|rerank|moderation", re.I)
 
 
 class FreeCloudUnavailable(RuntimeError):
@@ -61,8 +66,37 @@ def _key() -> str:
     return row[0]
 
 
-def models_for(family: str) -> list[str]:
-    return list(dict.fromkeys(FAMILY_MODELS.get(family, []) + TAIL))
+def discovered() -> list[str]:
+    """Every free cloud model the gateway can serve right now (user, 2026-11-24: "use all of
+    them"): enabled models on platforms with a healthy key, local Ollama ('custom') excluded,
+    smartest first, volunteer AI Horde last (slow and flaky). Rotated every minute so load
+    and rate limits spread across all of them."""
+    db = OPS / "freellmapi-local" / "freellmapi.db"
+    try:
+        con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True, timeout=5)
+        try:
+            rows = con.execute(
+                "select m.model_id, m.platform, coalesce(m.intelligence_rank, 999) from models m"
+                " where m.enabled = 1 and m.platform != 'custom' and m.platform in"
+                " (select platform from api_keys where enabled = 1 and status = 'healthy')"
+            ).fetchall()
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return []
+    rows = [r for r in rows if not NOT_CHAT.search(r[0])]
+    fast = sorted((r for r in rows if r[1] != "aihorde"), key=lambda r: r[2])
+    horde = sorted((r for r in rows if r[1] == "aihorde"), key=lambda r: r[2])
+    ids = [r[0] for r in fast]
+    if ids:
+        k = int(time.time() // 60) % len(ids)
+        ids = ids[k:] + ids[:k]
+    return ids + [r[0] for r in horde]
+
+
+def models_for(family: str, limit: int = 8) -> list[str]:
+    """Family favourites, then the rotating pool of all discovered models (tries `limit`)."""
+    return list(dict.fromkeys(FAMILY_MODELS.get(family, []) + discovered() + TAIL))[:limit]
 
 
 def chat(
