@@ -28,6 +28,13 @@ def main(argv: list[str]) -> None:
             if once:
                 return
             history += [{"role": "user", "text": q}, {"role": "assistant", "text": r["text"]}]
+    if cmd == "text-json":  # iMessage bridge: JSON in on stdin (keeps text off the process list), JSON out
+        from .talk import for_text
+
+        body = json.loads(sys.stdin.buffer.read().decode("utf-8") or "{}")
+        hist = [h for h in body.get("history", [])[-6:] if isinstance(h, dict) and isinstance(h.get("text"), str)]
+        sys.stdout.buffer.write(json.dumps(for_text(str(body.get("text", "")), hist)).encode("utf-8"))
+        return
     if cmd == "report":
         from .report import build_report
 

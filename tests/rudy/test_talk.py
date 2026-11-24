@@ -81,3 +81,22 @@ def test_paid_default_cap_is_zero(monkeypatch):
 def test_empty_question_rejected():
     with pytest.raises(ValueError):
         talk.ask("  ")
+
+
+def test_texts_personal_and_private_stay_with_jarvis(calls):
+    assert talk.for_text("whats due this week")["handled"] is False
+    assert talk.for_text("what is my gpa")["reason"] == "private"
+    assert calls == []  # neither touched a model
+
+
+def test_text_general_question_uses_ladder_with_phone_style(calls, monkeypatch):
+    seen = []
+    monkeypatch.setattr(talk, "LOCAL", lambda p, **k: seen.append(p) or {"text": "Light scatters less up there.", "model": "q2"})
+    r = talk.for_text("why is space dark")
+    assert r["handled"] and r["route"] == "local-small" and "iMessage" in seen[0]
+    assert talk.difficulty("why is space dark") == 0  # style text never skews routing
+
+
+def test_text_falls_back_when_no_tier_answers(calls):
+    FREE_DOWN[0] = True
+    assert talk.for_text("why is space dark")["handled"] is False

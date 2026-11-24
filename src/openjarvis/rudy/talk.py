@@ -48,6 +48,12 @@ HARD = re.compile(
 CODE = re.compile(r"```|\bdef |\bclass |\bfunction\b|=>|;\s*$|\bimport\b|\bSELECT\b|Traceback", re.M)
 CURRENT = re.compile(r"\b(latest|today|this week|news|current(?:ly)?|price of|right now|2026)\b", re.I)
 PRIVATE = re.compile(r"\b(my (?:password|ssn|grades?|gpa|bank|address|health|medical)|private|secret)\b", re.I)
+# Texts about the user's own stuff need Jarvis's tools (vault, calendar, D2L, mail), so Jarvis keeps them.
+PERSONAL = re.compile(
+    r"\b(my|mine|remind|schedule|calendar|due|deadline|assignment|homework|class(?:es)?|"
+    r"email|inbox|text(?:ed)?|notes?|vault|obsidian|d2l|owl|kennesaw|ksu|rudy|jarvis|cody)\b", re.I)
+PHONE = ("(Answering by iMessage: plain text, short, no tables, headings or code fences; "
+         "keep code to a line or two.)\n")
 HEDGES = re.compile(r"^\s*(i'?m not sure|i don'?t know|i cannot|i can'?t|as an ai)", re.I)
 
 
@@ -80,7 +86,7 @@ def _prompt(question: str, history: list[dict] | None) -> str:
 
 
 def ask(question: str, history: list[dict] | None = None, *, private: bool | None = None,
-        max_tier: str = "paid", max_tokens: int = 800) -> dict:
+        max_tier: str = "paid", max_tokens: int = 800, style: str = "") -> dict:
     """Answer on the lowest tier that can. Returns text, route, model, usd and the trail tried."""
     question = (question or "").strip()
     if not question:
@@ -93,7 +99,7 @@ def ask(question: str, history: list[dict] | None = None, *, private: bool | Non
     start = {0: 0, 1: 1, 2: 2}[level]
     start = min(start, stop)
     family = "kimi" if CODE.search(question) or re.search(r"\bcode|program|bug\b", question, re.I) else "deepseek"
-    prompt = _prompt(question, history)
+    prompt = style + _prompt(question, history)  # style is added after routing so it can't skew it
     trail: list[dict] = []
     best: dict | None = None
     t0 = time.time()
@@ -151,3 +157,20 @@ def _log(out: dict) -> None:
             f.write(json.dumps(row) + "\n")
     except OSError:
         pass
+
+
+def for_text(question: str, history: list[dict] | None = None) -> dict:
+    """iMessage entry (user, 2026-11-24, "Texts use the ladder"). Jarvis already answers texts locally
+    with qwen3.5:9b plus the user's tools; general questions go up this ladder instead, so weak local
+    answers move to free cloud. Personal or private texts come back handled=False and Jarvis keeps them."""
+    q = (question or "").strip()
+    if not q:
+        return {"handled": False, "reason": "empty"}
+    if is_private(q):
+        return {"handled": False, "reason": "private"}
+    if PERSONAL.search(q):
+        return {"handled": False, "reason": "personal"}
+    r = ask(q, history, max_tokens=500, style=PHONE)
+    if r["route"] == "none" or not r["text"]:
+        return {"handled": False, "reason": "no tier answered"}
+    return {"handled": True, **r}
