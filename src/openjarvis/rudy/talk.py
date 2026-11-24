@@ -1,8 +1,9 @@
 """Talk to RUDY: answer a question on the cheapest tier that can handle it (user, 2026-11-24).
 
 Ladder, cheapest first, climbing only when a tier can't do the job:
-  1. local small   qwen2.5:7b   (Ollama, $0, private)
-  2. local strong  qwen3.5:9b   (Ollama, $0, private)
+  1. local         qwen3.5:9b   (Ollama, $0, private). Scoreboard 2026-11-24: 90%, 0.35s;
+                                 qwen2.5:7b was faster but only 75%, so talk skips it.
+  2. (local strong: same model today, so the rung is skipped rather than asked twice)
   3. free cloud    big free models through the FreeLLMAPI gateway ($0, redacted)
   4. paid          OpenRouter via premium.py, only within the daily cap
                    (RUDY_PREMIUM_DAILY_USD; $0 under D-037, so it is skipped today)
@@ -28,6 +29,8 @@ FREE = freecloud.chat
 PAID = premium.chat
 
 TIERS = ("local-small", "local", "free-cloud", "paid")
+# llm.LADDER level each local rung uses; equal levels are asked once (user, 2026-11-24).
+LOCAL_TIER = {"local-small": 2, "local": 2}
 ESCALATE = "ESCALATE"
 SYSTEM = (
     "You are RUDY, the user's assistant. Answer clearly and briefly.\n"
@@ -94,13 +97,16 @@ def ask(question: str, history: list[dict] | None = None, *, private: bool | Non
     trail: list[dict] = []
     best: dict | None = None
     t0 = time.time()
+    asked_local: set[int] = set()
     for i in range(start, stop + 1):
         tier = TIERS[i]
         try:
-            if tier == "local-small":
-                r = LOCAL(prompt, tier=1, system=SYSTEM, max_tokens=max_tokens)
-            elif tier == "local":
-                r = LOCAL(prompt, tier=2, system=SYSTEM, max_tokens=max_tokens)
+            if tier in LOCAL_TIER:
+                level_ = LOCAL_TIER[tier]
+                if level_ in asked_local:
+                    continue  # same model as the rung below; asking again won't help
+                asked_local.add(level_)
+                r = LOCAL(prompt, tier=level_, system=SYSTEM, max_tokens=max_tokens)
             elif tier == "free-cloud":
                 r = FREE(prompt, family=family, system=SYSTEM, max_tokens=max_tokens)
             else:

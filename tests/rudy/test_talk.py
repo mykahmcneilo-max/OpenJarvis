@@ -36,14 +36,14 @@ FREE_DOWN = [False]
 
 
 def test_easy_question_stays_on_small_local(calls):
-    LOCAL_REPLY[1] = "Paris."
+    LOCAL_REPLY[2] = "Paris."
     r = talk.ask("What is the capital of France?")
-    assert r["route"] == "local-small" and calls == ["local1"] and r["usd"] == 0
+    assert r["route"] == "local-small" and calls == ["local2"] and r["usd"] == 0
 
 
 def test_local_escalates_to_free_cloud(calls):
     r = talk.ask("What is the capital of France?")
-    assert calls == ["local1", "local2", "free"] and r["route"] == "free-cloud"
+    assert calls == ["local2", "free"] and r["route"] == "free-cloud"
 
 
 def test_hard_question_starts_at_free_cloud(calls):
@@ -55,13 +55,13 @@ def test_hard_question_starts_at_free_cloud(calls):
 def test_paid_tier_tried_last_and_cap_respected(calls):
     FREE_DOWN[0] = True
     r = talk.ask("What is the capital of France?")
-    assert calls == ["local1", "local2", "free", "paid"]
+    assert calls == ["local2", "free", "paid"]
     assert r["route"] == "none" and "cap" in r["text"]
 
 
 def test_private_never_leaves_the_pc(calls):
     r = talk.ask("what is my gpa going to be?")
-    assert r["private"] and calls == ["local1", "local2"] and "free" not in calls
+    assert r["private"] and calls == ["local2"] and "free" not in calls
 
 
 def test_short_real_answer_is_kept_when_everything_above_fails(calls):
