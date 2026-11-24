@@ -45,10 +45,11 @@ def _ok(text, model="m"):
 
 
 def test_falls_through_rate_limited_models_and_redacts(gateway):
-    sent = gateway({"gpt-oss-120b": 429, "qwen3.6-27b": _ok("sum(x*x for x in xs)", "Qwen3.6-27B")})
+    first, second, third = freecloud.FAMILY_MODELS["deepseek"][:3]
+    sent = gateway({first: 429, second: 429, third: _ok("sum(x*x for x in xs)", "GLM-5.2")})
     r = freecloud.chat("mail me at someone@example.com", family="deepseek")
-    assert r["route"] == "free-cloud" and r["usd"] == 0.0 and r["model"] == "Qwen3.6-27B"
-    assert r["tried"] == ["gpt-oss-120b HTTP 429"]
+    assert r["route"] == "free-cloud" and r["usd"] == 0.0 and r["model"] == "GLM-5.2"
+    assert r["tried"] == [f"{first} HTTP 429", f"{second} HTTP 429"]
     assert "someone@example.com" not in json.dumps(sent)
 
 

@@ -1,4 +1,5 @@
-"""CLI: python -m openjarvis.rudy run <playbook> key=value ... | map <dir> [<dir>...] | list | events <id> | report"""
+"""CLI: python -m openjarvis.rudy run <playbook> key=value ... | map <dir> [<dir>...] | list | events <id> | report
+| ask "question" (one answer) | chat (talk until "exit"), both local first, then free cloud, then paid."""
 
 from __future__ import annotations
 
@@ -12,6 +13,21 @@ from .store import Store
 
 def main(argv: list[str]) -> None:
     cmd = argv[0] if argv else "list"
+    if cmd in ("ask", "chat"):
+        from .talk import ask
+
+        history: list[dict] = []
+        once = " ".join(argv[1:]).strip()
+        while True:
+            q = once or input("you> ").strip()
+            if q.lower() in ("", "exit", "quit"):
+                return
+            r = ask(q, history)
+            usd = f", ${r['usd']:.4f}" if r["usd"] else ""
+            print(f"rudy> {r['text']}\n      [{r['route']} · {r['model']}{usd} · {r['seconds']}s]")
+            if once:
+                return
+            history += [{"role": "user", "text": q}, {"role": "assistant", "text": r["text"]}]
     if cmd == "report":
         from .report import build_report
 

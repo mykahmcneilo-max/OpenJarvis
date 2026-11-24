@@ -90,6 +90,25 @@ export async function sendRudyOrder(text: string, fetcher: typeof fetch = fetch)
   return response.json();
 }
 
+export type RudyReply = {
+  text: string; route: string; model: string | null; usd: number; seconds: number; private: boolean;
+  trail: { tier: string; ok: boolean; why: string; model?: string }[];
+};
+
+/** Talk to RUDY: local models first, then free cloud, then paid within the daily cap (POST /api/rudy/ask). */
+export async function askRudyModel(text: string, history: { role: string; text: string }[] = [], fetcher: typeof fetch = fetch): Promise<RudyReply> {
+  const session = await fetcher(`${apiRoot}/command/operator-token`, { ...requestOptions, signal: AbortSignal.timeout(8000) });
+  if (!session.ok) throw new Error(`Could not get the RUDY operator token (HTTP ${session.status}).`);
+  const { token } = await session.json();
+  if (typeof token !== 'string' || !token) throw new Error('RUDY returned an invalid operator token.');
+  const response = await fetcher(`${apiRoot}/rudy/ask`, {
+    ...requestOptions, signal: AbortSignal.timeout(240000), method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-RUDY-Token': token }, body: JSON.stringify({ text, history }),
+  });
+  if (!response.ok) throw new Error(`RUDY could not answer (HTTP ${response.status}).`);
+  return response.json();
+}
+
 /** The user approves a RUDY plan at its review gate; its parts start as real missions. */
 export async function approveRudyOrder(id: string, fetcher: typeof fetch = fetch): Promise<{ missions: string[] }> {
   const session = await fetcher(`${apiRoot}/command/operator-token`, { ...requestOptions, signal: AbortSignal.timeout(8000) });

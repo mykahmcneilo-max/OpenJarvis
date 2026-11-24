@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { approveRudyOrder, sendRudyOrder, type RudyMission, type RudyOrder } from '../../lib/rudy-feed';
+import { approveRudyOrder, askRudyModel, sendRudyOrder, type RudyMission, type RudyOrder, type RudyReply } from '../../lib/rudy-feed';
 import { departmentLabel } from './floor-layout';
 import { askRudy, askSuggestions, type RudyAnswer } from './ask-rudy';
 import { statusColor } from './world-layout';
@@ -8,7 +8,11 @@ import { ReplyBubbles, type Say } from './RudyReplyBubbles';
 // The Ask RUDY widget (D-031): a small bot in the corner of the Command view. Answers come from the
 // live mission feed; every mission it names is a button that opens that mission.
 
-type Turn = { id: number; q: string; a: RudyAnswer; order?: RudyOrder; working?: boolean; error?: string; started?: number; approving?: boolean };
+type Turn = { id: number; q: string; a: RudyAnswer; order?: RudyOrder; reply?: RudyReply; thinking?: boolean; working?: boolean; error?: string; started?: number; approving?: boolean };
+
+/** Plain words for where an answer came from (local first, then free cloud, then paid). */
+const ROUTE_LABEL: Record<string, string> = { 'local-small': 'local · small', local: 'local', 'free-cloud': 'free cloud', paid: 'paid', none: 'no tier' };
+export const routeTag = (r: RudyReply) => `${ROUTE_LABEL[r.route] ?? r.route}${r.model ? ` · ${r.model}` : ''}${r.usd ? ` · $${r.usd.toFixed(4)}` : ''} · ${r.seconds}s`;
 
 /** An order (not a question about missions) goes to RUDY's teams: no mission matched and it reads like a task. */
 const ORDER_VERBS = /^(please\s+)?(make|build|create|add|research|find|fix|review|send|expand|design|improve|update|change|remove|get|set|write|plan|prepare|draft|organize|organise|clean|test|ship|start|run|look into|figure out|give|put|move|turn)\b/i;
@@ -37,7 +41,9 @@ function BotIcon({ size = 22 }: { size?: number }) {
 
 /** What RUDY says for a turn (the text that becomes bubbles). */
 function replyText(turn: Turn): string {
-  return turn.working ? 'On it — briefing my officers…'
+  return turn.thinking ? 'Thinking… (trying my local models first)'
+    : turn.reply ? turn.reply.text
+    : turn.working ? 'On it — briefing my officers…'
     : turn.error ? `I couldn't reach my teams: ${turn.error}`
     : turn.order ? `Got it. ${turn.order.lead_rank ?? 'Lead'} ${turn.order.lead_name ?? turn.order.lead} owns this (${turn.order.id}). I split it into ${turn.order.aspects.length} parts: ${turn.order.aspects.map((x) => `${x.title} → ${x.owner}`).join('; ')}. Research starts with your TikTok saves, then peer review; nothing ships until it passes the review gate.`
     : turn.a.answer;
@@ -61,8 +67,17 @@ export function RudyAskWidget({ missions, onOpen, onOpenChange, openSignal = 0, 
     if (!q.trim()) return;
     const a = askRudy(q, missions);
     const order = isOrder(q, a);
-    setTurns((t) => [...t.slice(-5), { id: ++turnCounter, q: q.trim(), a, working: order }]);
+    const general = !order && !a.matches.length; // not about a mission: a real question for the model ladder
+    const id = ++turnCounter;
+    const history = turns.flatMap((x) => [{ role: 'user', text: x.q }, { role: 'assistant', text: x.reply?.text ?? x.a.answer }]);
+    setTurns((t) => [...t.slice(-5), { id, q: q.trim(), a, working: order, thinking: general }]);
     setText('');
+    if (general) {
+      askRudyModel(q.trim(), history)
+        .then((r) => setTurns((t) => t.map((x) => (x.id === id ? { ...x, thinking: false, reply: r } : x))))
+        .catch((e: Error) => setTurns((t) => t.map((x) => (x.id === id ? { ...x, thinking: false, error: e.message } : x))));
+      return;
+    }
     if (!order) return;
     sendRudyOrder(q.trim())
       .then((o) => setTurns((t) => t.map((x) => (x.q === q.trim() && x.working ? { ...x, working: false, order: o } : x))))
@@ -101,6 +116,7 @@ export function RudyAskWidget({ missions, onOpen, onOpenChange, openSignal = 0, 
           <div key={i} className="space-y-1.5">
             <p className="ml-10 rounded-2xl rounded-br-sm bg-[#0a84ff] px-3 py-2 text-right text-white">{turn.q}</p>
             <ReplyBubbles id={`${turn.id}-main`} text={replyText(turn)} icon={<BotIcon size={26} />} onSay={i === turns.length - 1 ? onSay : undefined} />
+            {turn.reply && <p className="ml-8 text-[10px] text-white/70" title={turn.reply.trail.map((s) => `${s.tier}: ${s.why}`).join(' → ')}>{routeTag(turn.reply)}</p>}
             {turn.order && turn.order.gate === 'pending' && turn.started === undefined && (
               <button type="button" disabled={turn.approving} onClick={() => approve(turn.order!.id)}
                 className="ml-8 rounded-full bg-[#34c759] px-4 py-1.5 text-sm font-semibold text-white hover:bg-[#2fb350] disabled:opacity-60">

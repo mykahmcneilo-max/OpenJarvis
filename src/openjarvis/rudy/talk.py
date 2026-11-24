@@ -1,0 +1,127 @@
+"""Talk to RUDY: answer a question on the cheapest tier that can handle it (user, 2026-11-24).
+
+Ladder, cheapest first, climbing only when a tier can't do the job:
+  1. local small   qwen2.5:7b   (Ollama, $0, private)
+  2. local strong  qwen3.5:9b   (Ollama, $0, private)
+  3. free cloud    big free models through the FreeLLMAPI gateway ($0, redacted)
+  4. paid          OpenRouter via premium.py, only within the daily cap
+                   (RUDY_PREMIUM_DAILY_USD; $0 under D-037, so it is skipped today)
+
+Where a question starts depends on a quick script estimate of how hard it is; each tier
+may also hand the question up by answering ESCALATE when it can't do it well. Questions
+marked private (or with private=True) never leave the PC. Swappable module-level callables
+(LOCAL, FREE, PAID) keep tests off the network.
+"""
+
+from __future__ import annotations
+
+import re
+import time
+
+from . import freecloud, llm, premium
+
+LOCAL = llm.chat
+FREE = freecloud.chat
+PAID = premium.chat
+
+TIERS = ("local-small", "local", "free-cloud", "paid")
+ESCALATE = "ESCALATE"
+SYSTEM = (
+    "You are RUDY, the user's assistant. Answer clearly and briefly.\n"
+    "If you cannot answer this well (it needs facts you don't know, current events, long or "
+    "tricky code, or deep multi-step reasoning beyond you), reply with exactly ESCALATE and "
+    "nothing else. Never guess just to avoid escalating."
+)
+
+HARD = re.compile(
+    r"\b(architect\w*|design|refactor|optimi[sz]e|prove|proof|derive|algorithm|complexity|"
+    r"trade-?offs?|compare|analy[sz]e|strategy|debug|stack ?trace|implement|write (?:a|the) "
+    r"(?:program|script|function|class|app)|step[- ]by[- ]step|plan|essay|research)\b",
+    re.I,
+)
+CODE = re.compile(r"```|\bdef |\bclass |\bfunction\b|=>|;\s*$|\bimport\b|\bSELECT\b|Traceback", re.M)
+CURRENT = re.compile(r"\b(latest|today|this week|news|current(?:ly)?|price of|right now|2026)\b", re.I)
+PRIVATE = re.compile(r"\b(my (?:password|ssn|grades?|gpa|bank|address|health|medical)|private|secret)\b", re.I)
+HEDGES = re.compile(r"^\s*(i'?m not sure|i don'?t know|i cannot|i can'?t|as an ai)", re.I)
+
+
+def difficulty(question: str) -> int:
+    """0 easy, 1 medium, 2 hard: decides which tier tries first."""
+    score = 0
+    words = len(question.split())
+    score += 1 if words > 60 else 0
+    score += 1 if words > 250 else 0
+    score += 1 if HARD.search(question) else 0
+    score += 1 if CODE.search(question) else 0
+    score += 1 if CURRENT.search(question) else 0
+    return min(2, score)
+
+
+def is_private(question: str) -> bool:
+    return bool(PRIVATE.search(question))
+
+
+def _weak(text: str, level: int) -> bool:
+    t = (text or "").strip()
+    if not t or t.upper().startswith(ESCALATE) or HEDGES.match(t):
+        return True
+    return level == 2 and len(t) < 40  # a hard question deserves more than a line
+
+
+def _prompt(question: str, history: list[dict] | None) -> str:
+    turns = [f"{h.get('role', 'user')}: {h.get('text', '')}" for h in (history or [])[-6:]]
+    return ("Conversation so far:\n" + "\n".join(turns) + "\n\nNew question: " if turns else "") + question
+
+
+def ask(question: str, history: list[dict] | None = None, *, private: bool | None = None,
+        max_tier: str = "paid", max_tokens: int = 800) -> dict:
+    """Answer on the lowest tier that can. Returns text, route, model, usd and the trail tried."""
+    question = (question or "").strip()
+    if not question:
+        raise ValueError("empty question")
+    level = difficulty(question)
+    private = is_private(question) if private is None else private
+    stop = TIERS.index(max_tier) if max_tier in TIERS else len(TIERS) - 1
+    if private:
+        stop = min(stop, 1)  # private questions never leave the PC
+    start = {0: 0, 1: 1, 2: 2}[level]
+    start = min(start, stop)
+    family = "kimi" if CODE.search(question) or re.search(r"\bcode|program|bug\b", question, re.I) else "deepseek"
+    prompt = _prompt(question, history)
+    trail: list[dict] = []
+    best: dict | None = None
+    t0 = time.time()
+    for i in range(start, stop + 1):
+        tier = TIERS[i]
+        try:
+            if tier == "local-small":
+                r = LOCAL(prompt, tier=1, system=SYSTEM, max_tokens=max_tokens)
+            elif tier == "local":
+                r = LOCAL(prompt, tier=2, system=SYSTEM, max_tokens=max_tokens)
+            elif tier == "free-cloud":
+                r = FREE(prompt, family=family, system=SYSTEM, max_tokens=max_tokens)
+            else:
+                r = PAID(prompt, family=family, system=SYSTEM, max_tokens=max_tokens)
+        except Exception as e:  # a tier being down/off just means: try the next one
+            trail.append({"tier": tier, "ok": False, "why": f"{type(e).__name__}: {str(e)[:120]}"})
+            continue
+        weak = _weak(r.get("text", ""), level)
+        trail.append({"tier": tier, "model": r.get("model"), "ok": not weak,
+                      "why": "escalated" if weak else "answered", "seconds": r.get("seconds")})
+        if not weak:
+            return _result(r, tier, level, private, trail, t0)
+        if (r.get("text") or "").strip() and not r["text"].strip().upper().startswith(ESCALATE):
+            best = best or {**r, "_tier": tier}  # keep a real-but-short answer as a fallback
+    if best:
+        return _result(best, best.pop("_tier"), level, private, trail, t0, note="best available; higher tiers unavailable")
+    return {"text": "I couldn't get an answer from any tier right now: "
+            + "; ".join(f"{t['tier']}: {t['why']}" for t in trail),
+            "route": "none", "model": None, "tier": None, "difficulty": level, "private": private,
+            "usd": 0.0, "trail": trail, "seconds": round(time.time() - t0, 2)}
+
+
+def _result(r: dict, tier: str, level: int, private: bool, trail: list, t0: float, note: str = "") -> dict:
+    return {"text": r.get("text", "").strip(), "route": tier, "model": r.get("model"),
+            "tier": TIERS.index(tier), "difficulty": level, "private": private,
+            "usd": float(r.get("usd") or 0.0), "trail": trail, "note": note,
+            "seconds": round(time.time() - t0, 2)}

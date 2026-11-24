@@ -31,8 +31,9 @@ OPS = Path(os.environ.get("RUDY_OPS", Path.home() / ".openjarvis" / "rudy"))
 
 # Best fit first for each premium family, then the shared tail.
 FAMILY_MODELS = {
-    "kimi": ["qwen3.5-397b", "nemotron-3-ultra-550b"],  # strongest coders
-    "deepseek": ["gpt-oss-120b", "qwen3.6-27b"],  # fast code drafts
+    # Kimi K3.1 / DeepSeek-V4-Pro / GLM-5.2 answered in the 2026-11-24 all-model test.
+    "kimi": ["moonshotaikimi-k3.1-pro", "qwen3.5-397b", "nemotron-3-ultra-550b"],  # strongest coders
+    "deepseek": ["deepseek-aideepseek-v4-pro-0813", "gpt-oss-120b", "zai-orgglm-5.2"],  # general + code drafts
     "gemini": ["nemotron-3-ultra-550b", "qwen3.5-397b"],  # planning, grading
     "grok": ["gpt-oss-120b", "nemotron-3-ultra-550b"],  # security review
 }
