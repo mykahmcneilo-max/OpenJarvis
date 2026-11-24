@@ -15,11 +15,14 @@ marked private (or with private=True) never leave the PC. Swappable module-level
 
 from __future__ import annotations
 
+import json
 import re
 import time
 
 from . import freecloud, llm, premium
+from .scoreboard import TALK_LOG
 
+LOG = TALK_LOG
 LOCAL = llm.chat
 FREE = freecloud.chat
 PAID = premium.chat
@@ -114,14 +117,31 @@ def ask(question: str, history: list[dict] | None = None, *, private: bool | Non
             best = best or {**r, "_tier": tier}  # keep a real-but-short answer as a fallback
     if best:
         return _result(best, best.pop("_tier"), level, private, trail, t0, note="best available; higher tiers unavailable")
-    return {"text": "I couldn't get an answer from any tier right now: "
-            + "; ".join(f"{t['tier']}: {t['why']}" for t in trail),
-            "route": "none", "model": None, "tier": None, "difficulty": level, "private": private,
-            "usd": 0.0, "trail": trail, "seconds": round(time.time() - t0, 2)}
+    out = {"text": "I couldn't get an answer from any tier right now: "
+           + "; ".join(f"{t['tier']}: {t['why']}" for t in trail),
+           "route": "none", "model": None, "tier": None, "difficulty": level, "private": private,
+           "usd": 0.0, "trail": trail, "seconds": round(time.time() - t0, 2)}
+    _log(out)
+    return out
 
 
 def _result(r: dict, tier: str, level: int, private: bool, trail: list, t0: float, note: str = "") -> dict:
-    return {"text": r.get("text", "").strip(), "route": tier, "model": r.get("model"),
-            "tier": TIERS.index(tier), "difficulty": level, "private": private,
-            "usd": float(r.get("usd") or 0.0), "trail": trail, "note": note,
-            "seconds": round(time.time() - t0, 2)}
+    out = {"text": r.get("text", "").strip(), "route": tier, "model": r.get("model"),
+           "tier": TIERS.index(tier), "difficulty": level, "private": private,
+           "usd": float(r.get("usd") or 0.0), "trail": trail, "note": note,
+           "seconds": round(time.time() - t0, 2)}
+    _log(out)
+    return out
+
+
+def _log(out: dict) -> None:
+    """Outcome only (never the question or answer text) for the scoreboard's live stats."""
+    row = {"at": round(time.time()), "route": out["route"], "model": out["model"], "difficulty": out["difficulty"],
+           "private": out["private"], "usd": out["usd"], "seconds": out["seconds"],
+           "trail": [{k: s.get(k) for k in ("tier", "model", "ok", "why")} for s in out["trail"]]}
+    try:
+        LOG.parent.mkdir(parents=True, exist_ok=True)
+        with LOG.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(row) + "\n")
+    except OSError:
+        pass

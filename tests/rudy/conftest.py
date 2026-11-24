@@ -8,6 +8,15 @@ from openjarvis.rudy import company, freecloud, pipeline, premium
 
 
 @pytest.fixture(autouse=True)
+def _no_live_scoreboard(monkeypatch, tmp_path):
+    """Tests never read the real nightly scoreboard or write the real talk log."""
+    from openjarvis.rudy import talk
+
+    monkeypatch.setattr(freecloud, "SCORED", lambda family: [])
+    monkeypatch.setattr(talk, "LOG", tmp_path / "talk_log.jsonl")
+
+
+@pytest.fixture(autouse=True)
 def _no_paid_calls(monkeypatch):
     """Tests never reach OpenRouter or the free cloud gateway: premium seats fall back to
     the (faked) local models unless a test swaps in its own PREMIUM or FREE."""

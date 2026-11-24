@@ -95,9 +95,25 @@ def discovered() -> list[str]:
     return ids + [r[0] for r in horde]
 
 
+FAMILY_CATEGORY = {"kimi": "code", "grok": "code", "gemini": "logic", "deepseek": None}
+
+
+def scored(family: str) -> list[str]:
+    """Top free models from the nightly scoreboard for this kind of work ([] if none or stale)."""
+    try:
+        from .scoreboard import best_cloud
+
+        return best_cloud(category=FAMILY_CATEGORY.get(family))
+    except Exception:
+        return []
+
+
 def models_for(family: str, limit: int = 8) -> list[str]:
-    """Family favourites, then the rotating pool of all discovered models (tries `limit`)."""
-    return list(dict.fromkeys(FAMILY_MODELS.get(family, []) + discovered() + TAIL))[:limit]
+    """Scoreboard winners, then family favourites, then the rotating pool of all discovered models."""
+    return list(dict.fromkeys(SCORED(family) + FAMILY_MODELS.get(family, []) + discovered() + TAIL))[:limit]
+
+
+SCORED = scored  # module-level so tests can swap it
 
 
 def chat(
