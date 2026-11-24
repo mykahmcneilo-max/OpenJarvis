@@ -23,10 +23,11 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-from . import llm, org, premium
+from . import freecloud, llm, org, premium
 
 CHAT: Callable[..., dict] = llm.chat  # tests swap this out
-PREMIUM: Callable[..., dict] = premium.chat  # tier 3 (OpenRouter), falls back to CHAT
+PREMIUM: Callable[..., dict] = premium.chat  # tier 3 (OpenRouter), falls back to FREE
+FREE: Callable[..., dict] = freecloud.chat  # free cloud via FreeLLMAPI, falls back to CHAT
 NL = chr(10)
 
 
@@ -233,6 +234,21 @@ class Job:
             except premium.PremiumUnavailable as e:
                 self.rec["premium_fallback"] = str(e)[:120]
                 r = None
+            if r is None:  # same cleared seats, free models (D-037 keeps paid at $0)
+                try:
+                    r = FREE(
+                        prompt,
+                        family=self.seat["engine"].split(":", 1)[1],
+                        system=system,
+                        max_tokens=max_tokens,
+                        json_mode=json_mode,
+                    )
+                    self.rec["free_cloud_calls"] = self.rec.get("free_cloud_calls", 0) + 1
+                    self.rec["free_cloud_model"] = r.get("model")
+                    self.rec.pop("free_cloud_fallback", None)
+                except freecloud.FreeCloudUnavailable as e:
+                    self.rec["free_cloud_fallback"] = str(e)[:120]
+                    r = None
         if r is None:
             r = CHAT(
                 prompt,

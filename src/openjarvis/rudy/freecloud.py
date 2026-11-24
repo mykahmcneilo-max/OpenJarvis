@@ -1,0 +1,119 @@
+"""Free cloud tier: large free models through the local FreeLLMAPI gateway (user, 2026-11-24).
+
+Used by the seats already cleared for outside models (the premium seats, D-024), while the
+paid OpenRouter budget is $0 (D-037). Order per call: premium (if any budget) -> free
+cloud -> local Ollama.
+
+- Gateway: http://127.0.0.1:31416 (OpenAI-compatible), key read from its own database.
+- Providers behind it (tested 2026-11-24): OVH (gpt-oss-120b/20b, Qwen3.5-397B, Qwen3.6-27B)
+  and Kilo (Nemotron-3 Ultra 550B, OpenRouter free, kilo-auto). OVH rate-limits quickly
+  (HTTP 429), so every call walks a model list until one answers.
+- Privacy: the same redaction as premium (emails, phone numbers, key-like strings).
+- Off switch: env RUDY_FREECLOUD=0 or the file ~/.openjarvis/rudy/freecloud.off.
+Fails closed: any problem raises FreeCloudUnavailable and the caller falls back to local.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+from .premium import redact
+
+URL = os.environ.get("RUDY_FREECLOUD_URL", "http://127.0.0.1:31416")
+OPS = Path(os.environ.get("RUDY_OPS", Path.home() / ".openjarvis" / "rudy"))
+
+# Best fit first for each premium family, then the shared tail.
+FAMILY_MODELS = {
+    "kimi": ["qwen3.5-397b", "nemotron-3-ultra-550b"],  # strongest coders
+    "deepseek": ["gpt-oss-120b", "qwen3.6-27b"],  # fast code drafts
+    "gemini": ["nemotron-3-ultra-550b", "qwen3.5-397b"],  # planning, grading
+    "grok": ["gpt-oss-120b", "nemotron-3-ultra-550b"],  # security review
+}
+TAIL = ["free-router", "kilo-auto", "gpt-oss-20b"]
+
+
+class FreeCloudUnavailable(RuntimeError):
+    pass
+
+
+def enabled() -> bool:
+    return os.environ.get("RUDY_FREECLOUD", "1") != "0" and not (OPS / "freecloud.off").exists()
+
+
+def _key() -> str:
+    db = OPS / "freellmapi-local" / "freellmapi.db"
+    try:
+        con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True, timeout=5)
+        try:
+            row = con.execute("select value from settings where key='unified_api_key'").fetchone()
+        finally:
+            con.close()
+    except sqlite3.Error as e:
+        raise FreeCloudUnavailable(f"gateway key unreadable ({type(e).__name__})") from None
+    if not row or not row[0]:
+        raise FreeCloudUnavailable("no gateway key")
+    return row[0]
+
+
+def models_for(family: str) -> list[str]:
+    return list(dict.fromkeys(FAMILY_MODELS.get(family, []) + TAIL))
+
+
+def chat(
+    prompt: str,
+    *,
+    family: str = "deepseek",
+    system: str = "",
+    max_tokens: int = 600,
+    json_mode: bool = False,
+    timeout: int = 90,
+) -> dict:
+    if not enabled():
+        raise FreeCloudUnavailable("free cloud switched off")
+    key = _key()
+    messages = ([{"role": "system", "content": redact(system)}] if system else []) + [
+        {"role": "user", "content": redact(prompt)}
+    ]
+    tried = []
+    for model in models_for(family):
+        body = {"model": model, "messages": messages, "max_tokens": max_tokens + 512, "temperature": 0.2}
+        if json_mode:
+            body["response_format"] = {"type": "json_object"}
+        req = urllib.request.Request(
+            URL + "/v1/chat/completions",
+            data=json.dumps(body).encode(),
+            headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"},
+        )
+        t0 = time.time()
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                d = json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            tried.append(f"{model} HTTP {e.code}")
+            continue
+        except (urllib.error.URLError, TimeoutError, ValueError, OSError) as e:
+            tried.append(f"{model} {type(e).__name__}")
+            continue
+        text = ((d.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
+        if not text.strip():
+            tried.append(f"{model} empty")
+            continue
+        u = d.get("usage") or {}
+        return {
+            "text": text,
+            "model": d.get("model") or model,
+            "route": "free-cloud",
+            "tier": 3,
+            "in_tokens": u.get("prompt_tokens", 0),
+            "out_tokens": u.get("completion_tokens", 0),
+            "usd": 0.0,
+            "seconds": round(time.time() - t0, 2),
+            "tried": tried,
+        }
+    raise FreeCloudUnavailable("; ".join(tried)[:300] or "no models")

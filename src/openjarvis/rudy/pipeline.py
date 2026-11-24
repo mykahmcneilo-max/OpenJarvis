@@ -35,10 +35,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from . import llm, mission, org, premium, rank
+from . import freecloud, llm, mission, org, premium, rank
 
 CHAT: Callable[..., dict] = llm.chat
 PREMIUM: Callable[..., dict] = premium.chat
+FREE: Callable[..., dict] = freecloud.chat
 
 
 def _no_web(query: str) -> list[dict]:
@@ -293,24 +294,28 @@ class Run:
         max_tokens = max(200, st["budget"]["tokens"] // 2)
         r = None
         if level == 3:
+            family = "kimi" if self.kind.name == "bugfix" else "gemini"
             try:
                 if premium.spent_today()["usd"] >= premium.daily_cap():
                     raise premium.PremiumUnavailable("daily premium cap reached")
-                family = "kimi" if self.kind.name == "bugfix" else "gemini"
                 r = PREMIUM(prompt, family=family, system=system, max_tokens=max_tokens)
                 self.m["usage"]["premium_usd"] = round(self.m["usage"]["premium_usd"] + float(r.get("usd") or 0), 6)
             except premium.PremiumUnavailable as e:
                 st["premium_fallback"] = str(e)[:120]
-                level = 2
+                try:  # free cloud before dropping to local (D-037 keeps paid at $0)
+                    r = FREE(prompt, family=family, system=system, max_tokens=max_tokens)
+                except freecloud.FreeCloudUnavailable as fe:
+                    st["free_cloud_fallback"] = str(fe)[:120]
+                    level = 2
         if r is None:
             try:
                 r = CHAT(prompt, tier=min(level, 2), system=system, max_tokens=max_tokens)
             except (OSError, ConnectionError, TimeoutError, ValueError) as e:
                 st["model_error"] = type(e).__name__
                 return None
-        used_level = 3 if r.get("route") == "premium" else min(level, 2)
+        used_level = 3 if r.get("route") in ("premium", "free-cloud") else min(level, 2)
         tin, tout = int(r.get("in_tokens", 0) or 0), int(r.get("out_tokens", 0) or 0)
-        st["route"] = "premium" if used_level == 3 else f"local{used_level}"
+        st["route"] = r.get("route") if used_level == 3 else f"local{used_level}"
         st["model"] = r.get("model")
         st["level"] = used_level
         st["used"]["tokens"] = tin + tout
