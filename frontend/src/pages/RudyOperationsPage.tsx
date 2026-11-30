@@ -7,6 +7,7 @@ import { useRudyFeed, type RudyMission, type RudyOrg, type RudyReport } from '..
 import { RudyReportCards } from './RudyCommandPage';
 import { StudioPage } from './StudioPage';
 
+const JarvisMenuButtons = lazy(() => import('../components/Jarvis/JarvisPanels').then((m) => ({ default: m.JarvisMenuButtons })));
 const JarvisDock = lazy(() => import('../components/Jarvis/JarvisPanels').then((m) => ({ default: m.JarvisDock })));
 const RudyWorld3D = lazy(() => import('../components/Rudy/RudyWorld3D'));
 
@@ -81,7 +82,8 @@ export function RudyMissionBoard({ view, missions }: { view: View; missions: Rud
                 <RudyWorld3D missions={missions} selectedId={selectedId} onSelect={setSelectedId}
                   onStationSelect={selectStation} onUnavailable={useFlatFloor} immersive
                   detail={selected ? <RudyMissionInspector mission={selected} operator={false} /> : undefined}
-                  onCloseDetail={() => setSelectedId(null)} />
+                  onCloseDetail={() => setSelectedId(null)}
+                  menuExtra={view === 'command' ? <Suspense fallback={null}><JarvisMenuButtons /></Suspense> : undefined} />
               </Suspense>
             )}
             <ul aria-label="Worker status legend" className={`${rudyMuted} flex flex-wrap gap-x-4 gap-y-1 px-2 py-1`}>

@@ -307,9 +307,9 @@ function readMode(): Mode {
 
 const toggle = 'pointer-events-auto rounded-md px-2.5 py-1 font-mono text-[11px] tracking-widest transition-colors';
 
-export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, onUnavailable, immersive = false, detail, onCloseDetail }: {
+export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, onUnavailable, immersive = false, detail, onCloseDetail, menuExtra }: {
   /** Full details for the selected bot, shown as a glass sheet inside the world (immersive mode). */
-  detail?: ReactNode; onCloseDetail?: () => void;
+  detail?: ReactNode; onCloseDetail?: () => void; menuExtra?: ReactNode;
   /** Command home screen: the world fills the window, no app sidebar; everything else lives in the glass menu. */
   immersive?: boolean;
   missions: RudyMission[];
@@ -424,7 +424,7 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
           {menuOpen ? '✕ Close' : '☰ Menu'}
         </button>
         {menuOpen && <nav id="rudy-glass-menu" aria-label="Command menu"
-          className="rudy-reveal pointer-events-auto w-60 space-y-1 rounded-3xl border border-white/30 bg-[#0b1726]/55 p-3 text-sm text-white shadow-2xl backdrop-blur-2xl">
+          className="rudy-reveal pointer-events-auto max-h-[calc(100vh-7rem)] w-60 space-y-1 overflow-y-auto rounded-3xl border border-white/30 bg-[#0b1726]/55 p-3 text-sm text-white shadow-2xl backdrop-blur-2xl">
           <p className="px-2 pb-1 text-[11px] uppercase tracking-[0.2em] text-white/70">View</p>
           <div role="group" aria-label="3D view" className="flex gap-1">
             {(['field', 'cutaway'] as const).map((m) => (
@@ -443,6 +443,7 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
             <button key={to} type="button" onClick={() => { setMenuOpen(false); setFull(false); navigate(to); }}
               className="w-full rounded-xl bg-white/10 px-3 py-2 text-left hover:bg-white/20">{label}</button>
           ))}
+          {menuExtra && <><p className="px-2 pb-1 pt-2 text-[11px] uppercase tracking-[0.2em] text-white/70">Jarvis</p>{menuExtra}</>}
           {!immersive && <button type="button" aria-pressed={full} onClick={() => setFull((v) => !v)} aria-label={full ? 'Exit full window (Esc)' : 'Open full window'}
             className="w-full rounded-xl bg-white/10 px-3 py-2 text-left hover:bg-white/20">{full ? 'Exit full window' : 'Open full window'}</button>}
         </nav>}

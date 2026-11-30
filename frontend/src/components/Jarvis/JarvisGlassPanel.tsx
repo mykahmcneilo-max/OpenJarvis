@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 /** Frosted-glass panel, same look as the RUDY Ask widget: translucent over the world, blurred. */
@@ -16,8 +17,8 @@ export function JarvisGlassPanel({ title, onClose, children, wide = false }: {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
-  return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/30 p-4" onMouseDown={(event) => {
+  const dialog = (
+    <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/30 p-4" onMouseDown={(event) => {
       if (event.target === event.currentTarget) onClose();
     }}>
       <section role="dialog" aria-label={title}
@@ -32,4 +33,6 @@ export function JarvisGlassPanel({ title, onClose, children, wide = false }: {
       </section>
     </div>
   );
+  // Portal to <body>: the immersive 3D world is a fixed z-9999 layer and its blurred menu would trap a fixed child.
+  return typeof document === 'undefined' ? dialog : createPortal(dialog, document.body);
 }

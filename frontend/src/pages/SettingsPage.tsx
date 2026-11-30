@@ -848,6 +848,7 @@ export function SettingsPage() {
           <Section title="RUDY General">
             <SettingRow label="Route General orders to Jarvis" description="Off keeps RUDY's own plan pipeline. On sends orders to the Jarvis agent; anything that sends something outward still waits in the approval bell">
               <button
+                type="button" role="switch" aria-label="Route General orders to Jarvis" aria-checked={settings.general.useJarvis}
                 onClick={() => { updateSettings({ general: { useJarvis: !settings.general.useJarvis } }); showSaved(); }}
                 className="relative w-11 h-6 rounded-full transition-colors cursor-pointer"
                 style={{ background: settings.general.useJarvis ? 'var(--color-accent)' : 'var(--color-bg-tertiary)' }}

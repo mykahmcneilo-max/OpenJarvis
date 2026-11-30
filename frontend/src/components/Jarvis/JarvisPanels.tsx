@@ -127,9 +127,34 @@ function PagePanel({ children }: { children: ReactNode }) {
   return <div className="h-[75vh] overflow-y-auto bg-[var(--color-bg)] text-[var(--color-text)]">{children}</div>;
 }
 
+const OPEN_EVENT = 'jarvis-open-panel';
+/** Ask the mounted JarvisDock to open a panel (used by the 3D world's glass menu, which sits above the page). */
+export function openJarvisPanel(id: JarvisPanelId) {
+  window.dispatchEvent(new CustomEvent<JarvisPanelId>(OPEN_EVENT, { detail: id }));
+}
+
+/** Menu-style list of the same entry points, for the glass menu inside the immersive world. */
+export function JarvisMenuButtons({ onPick }: { onPick?: () => void }) {
+  return (
+    <div role="group" aria-label="Jarvis panels" className="space-y-1">
+      {buttons.map(({ id, label, icon: Icon }) => (
+        <button key={id} type="button" onClick={() => { openJarvisPanel(id); onPick?.(); }} aria-haspopup="dialog"
+          className="flex w-full items-center gap-2 rounded-xl bg-white/10 px-3 py-2 text-left hover:bg-white/20">
+          <Icon size={14} aria-hidden="true" />{label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function JarvisDock() {
   const [open, setOpen] = useState<JarvisPanelId | null>(null);
   const close = () => setOpen(null);
+  useEffect(() => {
+    const on = (event: Event) => setOpen((event as CustomEvent<JarvisPanelId>).detail);
+    window.addEventListener(OPEN_EVENT, on);
+    return () => window.removeEventListener(OPEN_EVENT, on);
+  }, []);
   return (
     <>
       <nav aria-label="Jarvis panels" className="flex flex-wrap gap-2">
