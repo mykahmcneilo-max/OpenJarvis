@@ -845,6 +845,20 @@ export function SettingsPage() {
           </Section>
 
           {/* Speech */}
+          <Section title="RUDY General">
+            <SettingRow label="Route General orders to Jarvis" description="Off keeps RUDY's own plan pipeline. On sends orders to the Jarvis agent; anything that sends something outward still waits in the approval bell">
+              <button
+                onClick={() => { updateSettings({ general: { useJarvis: !settings.general.useJarvis } }); showSaved(); }}
+                className="relative w-11 h-6 rounded-full transition-colors cursor-pointer"
+                style={{ background: settings.general.useJarvis ? 'var(--color-accent)' : 'var(--color-bg-tertiary)' }}
+              >
+                <span
+                  className="absolute top-0.5 left-0.5 w-5 h-5 rounded-full transition-transform bg-white"
+                  style={{ transform: settings.general.useJarvis ? 'translateX(20px)' : 'translateX(0)', boxShadow: '0 1px 3px rgba(0,0,0,0.2)' }}
+                />
+              </button>
+            </SettingRow>
+          </Section>
           <Section title="Speech">
             <SettingRow label="Speech-to-Text" description="Enable microphone input for voice dictation">
               <button

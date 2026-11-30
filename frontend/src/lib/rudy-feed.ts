@@ -150,6 +150,68 @@ export async function approveRudyOrder(id: string, fetcher: typeof fetch = fetch
   return response.json();
 }
 
+/** `general.useJarvis` (settings, default off): when on, General's orders go to the Jarvis agent instead of RUDY's plan pipeline. */
+export function generalUsesJarvis(): boolean {
+  try {
+    const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem('openjarvis-settings');
+    return raw ? JSON.parse(raw)?.general?.useJarvis === true : false;
+  } catch {
+    return false;
+  }
+}
+
+export type JarvisGeneralReply = {
+  id: string;
+  /** pending = waiting in the ApprovalBell; auto/approved = ran; denied = the user said no. */
+  gate: 'auto' | 'pending' | 'approved' | 'denied' | string;
+  answer?: string | null;
+  approval_id?: string;
+};
+
+async function operatorToken(fetcher: typeof fetch): Promise<string> {
+  const session = await fetcher(`${rudyApiRoot()}/command/operator-token`, { ...requestOptions, headers: rudyHeaders(), signal: AbortSignal.timeout(8000) });
+  if (!session.ok) throw new Error(`Could not get the RUDY operator token (HTTP ${session.status}).`);
+  const { token } = await session.json();
+  if (typeof token !== 'string' || !token) throw new Error('RUDY returned an invalid operator token.');
+  return token;
+}
+
+/** General hands an order to the Jarvis agent (POST /rudy/general). Returns a mission id; outbound orders come back `pending`. */
+export async function sendJarvisGeneral(text: string, fetcher: typeof fetch = fetch): Promise<JarvisGeneralReply> {
+  const token = await operatorToken(fetcher);
+  const response = await fetcher(`${rudyApiRoot()}/rudy/general`, {
+    ...requestOptions, signal: AbortSignal.timeout(120000), method: 'POST',
+    headers: rudyHeaders({ 'Content-Type': 'application/json', 'X-RUDY-Token': token }), body: JSON.stringify({ text }),
+  });
+  if (!response.ok) throw new Error(`Jarvis could not take the order (HTTP ${response.status}).`);
+  return response.json();
+}
+
+/** Run a waiting order once its ApprovalBell action was approved (still `pending` until then). */
+export async function continueJarvisGeneral(id: string, fetcher: typeof fetch = fetch): Promise<JarvisGeneralReply> {
+  const token = await operatorToken(fetcher);
+  const response = await fetcher(`${rudyApiRoot()}/rudy/general/${encodeURIComponent(id)}/continue`, {
+    ...requestOptions, signal: AbortSignal.timeout(120000), method: 'POST',
+    headers: rudyHeaders({ 'Content-Type': 'application/json', 'X-RUDY-Token': token }), body: '{}',
+  });
+  if (!response.ok) throw new Error(`Jarvis could not continue the order (HTTP ${response.status}).`);
+  return response.json();
+}
+
+/** Poll `continue` until the user decides in the ApprovalBell (or attempts run out, leaving it `pending`). */
+export async function awaitJarvisGeneral(
+  id: string, fetcher: typeof fetch = fetch, opts: { intervalMs?: number; attempts?: number } = {},
+): Promise<JarvisGeneralReply> {
+  const { intervalMs = 4000, attempts = 60 } = opts;
+  let last: JarvisGeneralReply = { id, gate: 'pending' };
+  for (let i = 0; i < attempts; i += 1) {
+    last = await continueJarvisGeneral(id, fetcher);
+    if (last.gate !== 'pending') return last;
+    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+  }
+  return last;
+}
+
 export function useRudyFeed<T>(endpoint: Endpoint | null, interval: number | null = 10000): RudyFeed<T> {
   const [snapshot, setSnapshot] = useState<{ endpoint: Endpoint; feed: RudyFeed<T> }>();
   useEffect(() => {

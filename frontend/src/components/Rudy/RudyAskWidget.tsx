@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { approveRudyOrder, sendRudyOrder, type RudyMission, type RudyOrder } from '../../lib/rudy-feed';
+import { approveRudyOrder, awaitJarvisGeneral, generalUsesJarvis, sendJarvisGeneral, sendRudyOrder, type JarvisGeneralReply, type RudyMission, type RudyOrder } from '../../lib/rudy-feed';
 import { departmentLabel } from './floor-layout';
 import { askRudy, askSuggestions, type RudyAnswer } from './ask-rudy';
 import { statusColor } from './world-layout';
@@ -8,7 +8,7 @@ import { ReplyBubbles, type Say } from './RudyReplyBubbles';
 // The Ask RUDY widget (D-031): a small bot in the corner of the Command view. Answers come from the
 // live mission feed; every mission it names is a button that opens that mission.
 
-type Turn = { id: number; q: string; a: RudyAnswer; order?: RudyOrder; working?: boolean; error?: string; started?: number; approving?: boolean };
+type Turn = { id: number; q: string; a: RudyAnswer; order?: RudyOrder; jarvis?: JarvisGeneralReply; working?: boolean; error?: string; started?: number; approving?: boolean };
 
 /** An order (not a question about missions) goes to RUDY's teams: no mission matched and it reads like a task. */
 const ORDER_VERBS = /^(please\s+)?(make|build|create|add|research|find|fix|review|send|expand|design|improve|update|change|remove|get|set|write|plan|prepare|draft|organize|organise|clean|test|ship|start|run|look into|figure out|give|put|move|turn)\b/i;
@@ -39,8 +39,16 @@ function BotIcon({ size = 22 }: { size?: number }) {
 function replyText(turn: Turn): string {
   return turn.working ? 'On it — briefing my officers…'
     : turn.error ? `I couldn't reach my teams: ${turn.error}`
+    : turn.jarvis ? jarvisReplyText(turn.jarvis)
     : turn.order ? `Got it. ${turn.order.lead_rank ?? 'Lead'} ${turn.order.lead_name ?? turn.order.lead} owns this (${turn.order.id}). I split it into ${turn.order.aspects.length} parts: ${turn.order.aspects.map((x) => `${x.title} → ${x.owner}`).join('; ')}. Research starts with your TikTok saves, then peer review; nothing ships until it passes the review gate.`
     : turn.a.answer;
+}
+
+/** The Jarvis route's reply (setting `general.useJarvis`): the answer, or where to approve it. */
+export function jarvisReplyText(j: JarvisGeneralReply): string {
+  if (j.gate === 'pending') return `That sends something outward, so it waits for you. Approve it in the approval bell (mission ${j.id}) and I will run it.`;
+  if (j.gate === 'denied') return `Understood, I did not run it (mission ${j.id}).`;
+  return `${j.answer?.trim() || 'Done.'} (mission ${j.id})`;
 }
 
 let turnCounter = 0;
@@ -64,6 +72,17 @@ export function RudyAskWidget({ missions, onOpen, onOpenChange, openSignal = 0, 
     setTurns((t) => [...t.slice(-5), { id: ++turnCounter, q: q.trim(), a, working: order }]);
     setText('');
     if (!order) return;
+    if (generalUsesJarvis()) {
+      const key = q.trim();
+      const settle = (j: JarvisGeneralReply) => setTurns((t) => t.map((x) => (x.q === key && (x.working || x.jarvis?.id === j.id) ? { ...x, working: false, jarvis: j } : x)));
+      sendJarvisGeneral(key)
+        .then((j) => {
+          settle(j);
+          if (j.gate === 'pending') awaitJarvisGeneral(j.id).then(settle).catch((e: Error) => setTurns((t) => t.map((x) => (x.jarvis?.id === j.id ? { ...x, error: e.message } : x))));
+        })
+        .catch((e: Error) => setTurns((t) => t.map((x) => (x.q === key && x.working ? { ...x, working: false, error: e.message } : x))));
+      return;
+    }
     sendRudyOrder(q.trim())
       .then((o) => setTurns((t) => t.map((x) => (x.q === q.trim() && x.working ? { ...x, working: false, order: o } : x))))
       .catch((e: Error) => setTurns((t) => t.map((x) => (x.q === q.trim() && x.working ? { ...x, working: false, error: e.message } : x))));
@@ -108,7 +127,7 @@ export function RudyAskWidget({ missions, onOpen, onOpenChange, openSignal = 0, 
               </button>)}
             {turn.started !== undefined && <ReplyBubbles id={`${turn.id}-go`} icon={<BotIcon size={26} />} onSay={i === turns.length - 1 ? onSay : undefined}
               text={`Approved. ${turn.started} missions started — watch the soldiers head out on the map. Results land in Obsidian under Agents/Pipeline/${turn.order?.id}.`} />}
-            {turn.a.matches.length > 0 && !turn.order && !turn.working && !turn.error && <ul className="space-y-1">
+            {turn.a.matches.length > 0 && !turn.order && !turn.jarvis && !turn.working && !turn.error && <ul className="space-y-1">
               {turn.a.matches.map((m) => (
                 <li key={m.id}>
                   <button type="button" onClick={() => onOpen(m.id)}

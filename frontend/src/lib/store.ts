@@ -138,6 +138,8 @@ interface Settings {
   voiceAutoplay: boolean;
   // IANA time zone for dates in answers; '' = this device's zone.
   timeZone: string;
+  // Merge phase 7: General routes orders to the Jarvis agent instead of RUDY's plan pipeline. Off = old behavior.
+  general: { useJarvis: boolean };
 }
 
 function loadSettings(): Settings {
@@ -154,11 +156,13 @@ function loadSettings(): Settings {
     voiceOutputEnabled: false,
     voiceAutoplay: false,
     timeZone: '',
+    general: { useJarvis: false },
   };
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return defaults;
-    return { ...defaults, ...JSON.parse(raw) };
+    const saved = JSON.parse(raw);
+    return { ...defaults, ...saved, general: { ...defaults.general, ...(saved?.general ?? {}) } };
   } catch {
     return defaults;
   }
