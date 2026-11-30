@@ -18,7 +18,8 @@ from starlette.responses import PlainTextResponse
 logger = logging.getLogger(__name__)
 
 # Seconds before a single "still on it" note is texted for a slow reply.
-_SLOW_REPLY_SECONDS = 90
+# Quick "on it" when an answer is slow (user, 2026-11-24); fast local replies never trigger it.
+_SLOW_REPLY_SECONDS = float(os.environ.get("JARVIS_TEXT_ACK_SECONDS", "10"))
 # iMessage sends a photo and its caption as two webhooks. A photo with no
 # text waits this long for the caption so the pair gets ONE reply.
 _CAPTION_WAIT_SECONDS = 15.0
@@ -44,11 +45,64 @@ def _save_inbound_media(channel, url: str) -> tuple[list[str], list[dict]]:
 
     from openjarvis.channels.sendblue import ALLOWED_MEDIA_TYPES
 
+    from openjarvis.channels.sendblue import AUDIO_MEDIA_TYPES, VIDEO_MEDIA_TYPES
+
     data, ctype = channel.fetch_media(url)
-    media_id = uuid.uuid4().hex + ALLOWED_MEDIA_TYPES[ctype]
-    (_media_dir() / media_id).write_bytes(data)
+    ext = (
+        ALLOWED_MEDIA_TYPES.get(ctype)
+        or AUDIO_MEDIA_TYPES.get(ctype)
+        or VIDEO_MEDIA_TYPES[ctype]
+    )
+    media_id = uuid.uuid4().hex + ext
+    path = _media_dir() / media_id
+    path.write_bytes(data)
+    if ctype in VIDEO_MEDIA_TYPES:  # video: still frames + local transcript, read by the vision model
+        from openjarvis.server.video_watch import watch
+
+        digest = watch(path, _transcribe)
+        record = {"id": media_id, "type": ctype, "size": len(data), "kind": "video",
+                  "seconds": round(digest.seconds, 1), "frames": len(digest.frames),
+                  "note": digest.note()}
+        return digest.frames, [record]
+    if ctype in AUDIO_MEDIA_TYPES:  # voice memo: transcribe locally, answer the words
+        record = {"id": media_id, "type": ctype, "size": len(data), "kind": "audio",
+                  "transcript": _transcribe(path)}
+        return [], [record]
     record = {"id": media_id, "type": ctype, "size": len(data), "kind": "image"}
     return [base64.b64encode(data).decode("ascii")], [record]
+
+
+_WHISPER = None
+
+
+def _transcribe(path) -> str:
+    """Local faster-whisper (never leaves the PC). Model: JARVIS_WHISPER_MODEL (small)."""
+    global _WHISPER
+    from openjarvis.speech.faster_whisper import FasterWhisperBackend
+
+    if _WHISPER is None:
+        # CPU by default: this PC's CUDA install lacks cuBLAS 12, and short memos are fast on CPU.
+        _WHISPER = FasterWhisperBackend(
+            model_size=os.environ.get("JARVIS_WHISPER_MODEL", "small"),
+            device=os.environ.get("JARVIS_WHISPER_DEVICE", "cpu"),
+        )
+    result = _WHISPER.transcribe(path.read_bytes(), format=path.suffix.lstrip("."))
+    return (getattr(result, "text", "") or "").strip()
+
+
+_AUDIO_EXT = (".caf", ".m4a", ".mp3", ".aac", ".wav", ".amr", ".ogg", ".opus")
+
+
+def _looks_like_video(url: str) -> bool:
+    from urllib.parse import urlparse
+
+    return urlparse(url).path.lower().endswith((".mov", ".mp4", ".m4v", ".3gp", ".webm"))
+
+
+def _looks_like_audio(url: str) -> bool:
+    from urllib.parse import urlparse
+
+    return urlparse(url).path.lower().endswith(_AUDIO_EXT)
 
 
 def _track_delivery(channel, store, row_id: int, handle: str) -> None:
@@ -618,7 +672,7 @@ def create_webhook_router(
             caption_for = photos.pop(from_number, None)
             if caption_for is not None:
                 caption_for["claimed"].set()
-            if media_url and not content.strip():
+            if media_url and not content.strip() and not _looks_like_audio(media_url):
                 my_photo = photos[from_number] = {
                     "images": [],
                     "ready": _pair_th.Event(),
@@ -641,7 +695,7 @@ def create_webhook_router(
 
             def _send_reminders() -> None:
                 if not done_event.wait(_SLOW_REPLY_SECONDS) and reply_channel:
-                    reply_channel.send(from_number, "still on it, one sec")
+                    reply_channel.send(from_number, "On it, give me a sec.")
 
             reminder = threading.Thread(target=_send_reminders, daemon=True)
             reminder.start()
@@ -667,12 +721,25 @@ def create_webhook_router(
                 if my_photo is not None:
                     my_photo["images"] = images
                     my_photo["ready"].set()
+            # Voice memo: its local transcript becomes the message text.
+            text_in = content
+            audio = [a for a in attachments if a.get("kind") == "audio"]
+            spoken = " ".join(a.get("transcript", "") for a in audio).strip()
+            if spoken:
+                text_in = f"{content}\n{spoken}".strip()
+            elif audio and not content.strip():
+                media_note = "[voice memo: I couldn't make out any words]"
+            video = [a for a in attachments if a.get("kind") == "video"]
+            if video:
+                from openjarvis.server.video_watch import default_question
+
+                text_in = f"{default_question(content)}\n\n{video[0]['note']}"
             if store is not None:
                 store.log_message(
                     from_number,
                     "sendblue",
                     "user",
-                    (content + (f"\n{media_note}" if media_note else "")).strip(),
+                    (text_in + (f"\n{media_note}" if media_note else "")).strip(),
                     attachments=attachments,
                 )
 
@@ -684,22 +751,27 @@ def create_webhook_router(
                             photos.pop(from_number)
                         if my_photo["claimed"].is_set():
                             return  # the caption's reply covers the photo
-                if media_note and not content.strip():
+                if media_note and not text_in.strip():
                     why = media_note[1:-1].split(": ", 1)[-1]
+                    what = (
+                        "voice memo"
+                        if audio or _looks_like_audio(media_url)
+                        else "video" if _looks_like_video(media_url) else "photo"
+                    )
                     reply = {
-                        "content": "Your photo didn't come through on my end "
+                        "content": f"Your {what} didn't come through on my end "
                         f"({why}). Try sending it again?",
                         "agent": "Jarvis",
                         "model": "",
                     }
                 elif hasattr(active_bridge, "respond"):
                     reply = active_bridge.respond(
-                        from_number, content, "sendblue", images=images
+                        from_number, text_in, "sendblue", images=images
                     )
                 else:
                     reply = {
                         "content": active_bridge.handle_incoming(
-                            from_number, content, "sendblue"
+                            from_number, text_in, "sendblue"
                         ),
                         "agent": "Jarvis",
                         "model": "",

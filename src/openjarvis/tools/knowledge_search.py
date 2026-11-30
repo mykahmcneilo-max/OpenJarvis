@@ -91,6 +91,9 @@ class KnowledgeSearchTool(BaseTool):
                 "required": ["query"],
             },
             category="knowledge",
+            # The live index is ~2.5 GB; the 30 s default cut off slow
+            # searches mid-query (iMessage replies, 2026-11-22).
+            timeout_seconds=60.0,
         )
 
     def execute(self, **params: Any) -> ToolResult:

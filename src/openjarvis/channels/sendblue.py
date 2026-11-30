@@ -46,6 +46,29 @@ ALLOWED_MEDIA_TYPES = {
     "image/heic": ".heic",
     "image/heif": ".heif",
 }
+# Videos (user, 2026-11-24): frames + transcript, watched locally (server/video_watch.py).
+VIDEO_MEDIA_TYPES = {
+    "video/quicktime": ".mov",
+    "video/mp4": ".mp4",
+    "video/x-m4v": ".m4v",
+    "video/3gpp": ".3gp",
+    "video/webm": ".webm",
+}
+MAX_VIDEO_BYTES = 100 * 1024 * 1024
+# Voice memos (user, 2026-11-24): transcribed locally with faster-whisper.
+AUDIO_MEDIA_TYPES = {
+    "audio/x-caf": ".caf",
+    "audio/caf": ".caf",
+    "audio/mp4": ".m4a",
+    "audio/x-m4a": ".m4a",
+    "audio/m4a": ".m4a",
+    "audio/aac": ".aac",
+    "audio/mpeg": ".mp3",
+    "audio/wav": ".wav",
+    "audio/x-wav": ".wav",
+    "audio/amr": ".amr",
+    "audio/ogg": ".ogg",
+}
 
 
 @ChannelRegistry.register("sendblue")
@@ -267,12 +290,17 @@ class SendBlueChannel(BaseChannel):
         with httpx.stream("GET", url, timeout=30.0, follow_redirects=True) as resp:
             resp.raise_for_status()
             ctype = resp.headers.get("content-type", "").split(";")[0].strip().lower()
-            if ctype not in ALLOWED_MEDIA_TYPES:
+            if (
+                ctype not in ALLOWED_MEDIA_TYPES
+                and ctype not in AUDIO_MEDIA_TYPES
+                and ctype not in VIDEO_MEDIA_TYPES
+            ):
                 raise ValueError(f"unsupported attachment type {ctype or 'unknown'}")
             data = bytearray()
             for chunk in resp.iter_bytes():
                 data.extend(chunk)
-                if len(data) > MAX_MEDIA_BYTES:
+                cap = MAX_VIDEO_BYTES if ctype in VIDEO_MEDIA_TYPES else MAX_MEDIA_BYTES
+                if len(data) > cap:
                     raise ValueError("attachment too large")
         return bytes(data), ctype
 
@@ -353,15 +381,23 @@ class SendBlueChannel(BaseChannel):
     def _publish_sent(self, channel: str, content: str, conversation_id: str) -> None:
         """Publish a CHANNEL_MESSAGE_SENT event on the bus."""
         if self._bus is not None:
-            self._bus.publish(
-                EventType.CHANNEL_MESSAGE_SENT,
-                {
-                    "channel": "sendblue",
-                    "recipient": channel,
-                    "content": content,
-                    "conversation_id": conversation_id,
-                },
-            )
+            # Subscribers can be slow (they may call a local model); publish off the
+            # caller's thread so a send returns as soon as SendBlue accepts it.
+            import threading
+
+            threading.Thread(
+                target=self._bus.publish,
+                args=(
+                    EventType.CHANNEL_MESSAGE_SENT,
+                    {
+                        "channel": "sendblue",
+                        "recipient": channel,
+                        "content": content,
+                        "conversation_id": conversation_id,
+                    },
+                ),
+                daemon=True,
+            ).start()
 
 
 __all__ = ["SendBlueChannel"]

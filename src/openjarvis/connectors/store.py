@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+import threading
 import time
 import uuid
 from datetime import datetime, timezone
@@ -171,7 +172,29 @@ class KnowledgeStore(MemoryBackend):
 
         self._conn = sqlite3.connect(self._db_path, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
+        # Searches get one read-only connection per thread, so a long sync
+        # write on ``self._conn`` can't make them wait (WAL readers never
+        # block on the writer). An in-memory DB can't be reopened, so it
+        # keeps the single connection.
+        self._readers = threading.local()
+        self._reader_conns: List[sqlite3.Connection] = []
+        self._reader_lock = threading.Lock()
         self._setup()
+
+    def _read_conn(self) -> sqlite3.Connection:
+        """This thread's read-only connection (the writer for :memory:)."""
+        if self._db_path == ":memory:":
+            return self._conn
+        conn = getattr(self._readers, "conn", None)
+        if conn is None:
+            uri = f"{Path(self._db_path).resolve().as_uri()}?mode=ro"
+            conn = sqlite3.connect(uri, uri=True, check_same_thread=False)
+            conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA busy_timeout=5000;")
+            self._readers.conn = conn
+            with self._reader_lock:
+                self._reader_conns.append(conn)
+        return conn
 
     def __enter__(self) -> "KnowledgeStore":
         return self
@@ -422,7 +445,7 @@ class KnowledgeStore(MemoryBackend):
                 ORDER BY kc.timestamp ASC
                 LIMIT ?
             """
-            rows = self._conn.execute(listing_sql, params + [top_k]).fetchall()
+            rows = self._read_conn().execute(listing_sql, params + [top_k]).fetchall()
             return self._rows_to_results(rows)
 
         # Always exclude tombstoned rows.
@@ -447,7 +470,11 @@ class KnowledgeStore(MemoryBackend):
         """
 
         try:
-            rows = self._conn.execute(sql, [fts_query] + params + [top_k]).fetchall()
+            rows = (
+                self._read_conn()
+                .execute(sql, [fts_query] + params + [top_k])
+                .fetchall()
+            )
         except sqlite3.OperationalError as exc:
             # Only malformed FTS expressions are empty searches. Other SQLite
             # failures must reach callers rather than masquerade as no matches.
@@ -619,11 +646,14 @@ class KnowledgeStore(MemoryBackend):
         return [r[0] for r in rows]
 
     def close(self) -> None:
-        """Close the underlying SQLite connection."""
-        try:
-            self._conn.close()
-        except Exception:
-            pass
+        """Close the writer and every per-thread read connection."""
+        with self._reader_lock:
+            conns, self._reader_conns = self._reader_conns, []
+        for conn in [*conns, self._conn]:
+            try:
+                conn.close()
+            except Exception:
+                pass
 
 
 __all__ = ["KnowledgeStore"]

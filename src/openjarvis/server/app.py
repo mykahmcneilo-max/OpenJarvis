@@ -33,6 +33,25 @@ _MANAGED_SHUTDOWN_GRACE_SECONDS = 0.25
 _MANAGED_SHUTDOWN_DRAIN_SECONDS = 10.0
 
 
+def _start_text_scheduler(app: FastAPI, channel: Any) -> None:
+    """Reminders, morning brief and evening wrap-up by iMessage (owner number only)."""
+    if getattr(app.state, "text_scheduler", None) is not None:
+        return
+    from openjarvis.server.notify_routes import _owner_numbers
+    from openjarvis.server.text_assistant import TextScheduler
+
+    def _send(text: str) -> bool:
+        ok = False
+        for number in _owner_numbers():
+            try:
+                ok = bool(channel.send_message(number, text).get("ok")) or ok
+            except Exception:
+                logger.warning("text scheduler send failed")
+        return ok
+
+    app.state.text_scheduler = TextScheduler(_send).start()
+
+
 def _restore_sendblue_bindings(app: FastAPI) -> None:
     """Restore SendBlue channel bindings from the database on startup.
 
@@ -127,6 +146,7 @@ def _restore_sendblue_bindings(app: FastAPI) -> None:
                         agent_manager=mgr,
                         deep_research_agent=dr_agent,
                     )
+                _start_text_scheduler(app, sb)
 
                 logger.info(
                     "Restored SendBlue channel binding: %s",

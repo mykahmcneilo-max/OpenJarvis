@@ -25,6 +25,9 @@ _LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost"}
 class NotifyBody(BaseModel):
     text: str
     link: Optional[str] = None
+    # Optional yes/no question id: the owner's next "yes"/"no" text is recorded for it
+    # in ~/.openjarvis/text_assistant/answers.jsonl (user, 2026-11-24).
+    ask: Optional[str] = None
 
 
 def _owner_numbers() -> List[str]:
@@ -83,6 +86,10 @@ def create_notify_router() -> APIRouter:
             except Exception:
                 res = {"ok": False}
             ok = ok or bool(res.get("ok"))
+        if ok and body.ask:
+            from openjarvis.server import text_assistant
+
+            text_assistant.open_ask(body.ask.strip()[:40], body.text.strip())
         return {"sent": ok, "detail": "sent" if ok else "SendBlue send failed"}
 
     return router
