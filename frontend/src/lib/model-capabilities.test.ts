@@ -16,4 +16,12 @@ describe('isEmbedOnlyModel', () => {
   it.each(['qwen3.5:4b', 'codegemma:7b'])('keeps %s available for chat', (modelId) => {
     expect(isEmbedOnlyModel(modelId)).toBe(false);
   });
+
+  it('handles an empty string', () => {
+    expect(isEmbedOnlyModel('')).toBe(false);
+  });
+
+  it('handles a string with only spaces', () => {
+    expect(isEmbedOnlyModel('   ')).toBe(false);
+  });
 });

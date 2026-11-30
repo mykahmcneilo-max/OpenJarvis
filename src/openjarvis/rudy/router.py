@@ -29,7 +29,7 @@ from typing import Callable
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 
-from . import pipeline, rank
+from . import pipeline, rank, talk
 from .intelligence import build_intelligence
 from .org import seats
 from .playbooks import BLOCKED_DEMO_REASON, PLAYBOOKS, _due_answer
@@ -46,7 +46,7 @@ TOKEN_ROUTE = "/command/operator-token"
 # Prefix-relative twins of the standalone server's /api-prefixed patterns (used by make_guard).
 _REL_MUTATION = re.compile(
     r"/missions/[0-9a-f]{12}/(?:cancel|retry)|/rudy/request(?:/RM-[0-9]{8}-[0-9]{3}/approve)?"
-    r"|/rudy/general(?:/[0-9a-f]{12}/continue)?"
+    r"|/rudy/general(?:/[0-9a-f]{12}/continue)?|/rudy/ask"
 )
 _REL_READS = {"/missions", "/report", "/org", "/studio", "/intelligence"}
 _LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
@@ -370,6 +370,18 @@ def rudy_request(body: dict) -> dict:
     return {"id": m["id"], "kind": m["kind"], "lead": m["lead"], "lead_rank": lead.get("rank"), "lead_name": lead.get("name"),
             "aspects": [{"id": a["id"], "title": a["title"], "owner": a["owner"]} for a in m["aspects"]],
             "teams": m["teams"], "gate": m["review_gate"]["status"]}
+
+
+@_routes.post("/rudy/ask")
+def rudy_ask(body: dict) -> dict:
+    """Talk to RUDY (user, 2026-11-24): local first, then free cloud, then paid within the daily cap."""
+    text = body.get("text")
+    if not isinstance(text, str) or not text.strip() or len(text) > 8000:
+        raise HTTPException(400, "text must be 1-8000 characters")
+    history = body.get("history") if isinstance(body.get("history"), list) else []
+    history = [h for h in history[-6:] if isinstance(h, dict) and isinstance(h.get("text"), str)]
+    private = body.get("private") if isinstance(body.get("private"), bool) else None
+    return talk.ask(text, history, private=private)
 
 
 @_routes.post("/rudy/request/{rid}/approve")

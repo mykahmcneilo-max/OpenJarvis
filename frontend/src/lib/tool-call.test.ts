@@ -19,4 +19,13 @@ describe('serializeToolCallArguments', () => {
     expect(serializeToolCallArguments(null)).toBe('');
     expect(serializeToolCallArguments(undefined)).toBe('');
   });
+
+  it('serializes numbers', () => {
+    expect(serializeToolCallArguments(123)).toBe('123');
+  });
+
+  it('serializes booleans', () => {
+    expect(serializeToolCallArguments(true)).toBe('true');
+    expect(serializeToolCallArguments(false)).toBe('false');
+  });
 });

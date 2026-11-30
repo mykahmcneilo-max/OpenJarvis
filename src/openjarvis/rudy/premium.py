@@ -7,7 +7,7 @@ PremiumUnavailable and the caller falls back to the local models.
 
 - Key: OPENROUTER_API_KEY from the environment, else the Windows user environment
   (processes started before the key was saved still find it). Never logged.
-- Cap: RUDY_PREMIUM_DAILY_USD (default $1.00/day), tracked from OpenRouter's reported
+- Cap: RUDY_PREMIUM_DAILY_USD (default $0/day since D-037; was $1.00), tracked from OpenRouter's reported
   cost in premium_ledger.json; the key itself also has a hard limit at OpenRouter.
 - Privacy: emails, phone numbers and key-like strings are redacted before sending.
 """
@@ -75,9 +75,10 @@ def _key() -> str:
 
 def daily_cap() -> float:
     try:
-        return float(os.environ.get("RUDY_PREMIUM_DAILY_USD", "1.00"))
+        # Default $0 (D-037, user 2026-11-24 "Keep it at $0"): paid runs only when a cap is set on purpose.
+        return float(os.environ.get("RUDY_PREMIUM_DAILY_USD", "0"))
     except ValueError:
-        return 1.0
+        return 0.0
 
 
 def ledger_path() -> Path:

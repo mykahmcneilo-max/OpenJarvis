@@ -65,4 +65,22 @@ describe('chat engine telemetry', () => {
     expect(resolveChatEngine({ selectedModel: 'gpt-5' })).toBe('cloud');
     expect(resolveChatEngine({ selectedModel: 'qwen3:8b' })).toBe('ollama');
   });
+
+  it('returns undefined when no telemetry data is present', () => {
+    expect(
+      engineFromCompletionChunk({
+        choices: [{ finish_reason: 'stop' }],
+      }),
+    ).toBeUndefined();
+  });
+
+  it('handles empty strings for routed and server engines', () => {
+    expect(
+      resolveChatEngine({
+        routedEngine: '',
+        serverEngine: '',
+        selectedModel: 'qwen3:8b',
+      }),
+    ).toBe('ollama');
+  });
 });

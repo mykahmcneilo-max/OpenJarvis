@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useRudyFeed } from '../../lib/rudy-feed';
-import { buildForces, type ForceTeam } from './forces';
+import { buildForces, readingAge, type ForceTeam } from './forces';
 
 // FORCES drawer (D-031): every model and tool at work, the units it powers and its real usage.
 
@@ -18,8 +18,13 @@ function Meter({ label, pct }: { label: string; pct: number | null }) {
   );
 }
 
+type FreeCloud = { calls: number; ok: number; tokens: number; by_provider: Record<string, { calls: number; ok: number }>; last_call_at: number | null };
+type Paid = { usd: number; calls: number; cap_usd: number };
+
 export function RudyForces({ onClose }: { onClose: () => void }) {
-  const report = useRudyFeed<{ teams: ForceTeam[] }>('report', 15000);
+  const report = useRudyFeed<{ teams: ForceTeam[]; usage?: { free_cloud_24h?: FreeCloud | null; paid_today?: Paid | null } }>('report', 15000);
+  const free = report.data?.usage?.free_cloud_24h;
+  const paid = report.data?.usage?.paid_today;
   const forces = useMemo(() => buildForces(report.data?.teams ?? []), [report.data]);
   return (
     <section aria-label="Allied forces: models and tools" onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}
@@ -31,13 +36,40 @@ export function RudyForces({ onClose }: { onClose: () => void }) {
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
         {!report.data && <p className="text-[#7fd8ff]">{report.unavailable ? 'Report unavailable.' : 'Loading forces…'}</p>}
         {report.unavailable && report.data && <p className="text-[#ffb347]">Offline: showing the last report.</p>}
+        {report.data && <article className="rounded-lg border border-[#38e1ff]/20 p-2">
+          <div className="flex items-baseline justify-between gap-2">
+            <h3 className="text-sm font-semibold">Free cloud</h3>
+            <span className="text-[10px] text-[#7fd8ff]">FreeLLMAPI gateway · $0</span>
+          </div>
+          {free ? <>
+            <p className="mt-1">{free.ok}/{free.calls} calls answered · {free.tokens.toLocaleString()} tokens · last 24 h</p>
+            <p className="mt-1 text-[#9cc7e0]">{Object.entries(free.by_provider).sort((a, b) => b[1].calls - a[1].calls).map(([p, v]) => `${p} ${v.calls}`).join(' · ') || 'no calls yet'}</p>
+            <p className="text-[10px] text-[#7fd8ff]">{free.last_call_at ? `last call ${readingAge(free.last_call_at).text.replace(/^as of |^stale · measured /, '')}` : 'no calls in 24 h'}</p>
+          </> : <p className="mt-1 text-[#4d6a85]">unreported (gateway log unavailable)</p>}
+        </article>}
+        {report.data && <article className="rounded-lg border border-[#38e1ff]/20 p-2">
+          <div className="flex items-baseline justify-between gap-2">
+            <h3 className="text-sm font-semibold">Paid (OpenRouter)</h3>
+            <span className="text-[10px] text-[#7fd8ff]">{paid ? `cap $${paid.cap_usd.toFixed(2)}/day` : 'capped'}</span>
+          </div>
+          {paid ? <p className="mt-1">${paid.usd.toFixed(4)} today · {paid.calls} calls{paid.cap_usd === 0 ? ' · off by your choice' : ''}</p>
+            : <p className="mt-1 text-[#4d6a85]">unreported</p>}
+        </article>}
         {forces.map((f) => (
           <article key={f.id} className="rounded-lg border border-[#38e1ff]/20 p-2">
             <div className="flex items-baseline justify-between gap-2">
               <h3 className="text-sm font-semibold">{f.label}</h3>
               <span className="text-[10px] text-[#7fd8ff]">{f.engine}</span>
             </div>
-            {(f.id === 'claude' || f.id === 'codex') && <div className="mt-1 space-y-0.5"><Meter label="5 h" pct={f.fiveHour} /><Meter label="week" pct={f.weekly} /></div>}
+            {(f.id === 'claude' || f.id === 'codex') && (() => {
+              const age = readingAge(f.checkedAt);
+              return <div className={`mt-1 space-y-0.5 ${age.stale ? 'opacity-60' : ''}`}>
+                <Meter label="5 h" pct={f.fiveHour} /><Meter label="week" pct={f.weekly} />
+                <p className={`text-[10px] ${age.stale ? 'text-[#ffb347]' : 'text-[#7fd8ff]'}`}>
+                  {age.text}{f.weekly !== null && f.weekly >= 97 && f.weeklyResetsAt ? ` · back ${new Date(f.weeklyResetsAt * 1000).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}` : ''}
+                </p>
+              </div>;
+            })()}
             {f.tokens !== null && <p className="mt-1">{f.tokens.toLocaleString()} local tokens · {f.premiumCalls ?? 0} premium calls</p>}
             <p className="mt-1 text-[#9cc7e0]">{f.units.length} unit{f.units.length === 1 ? '' : 's'}: {f.units.map((u) => u.name).join(', ')}</p>
           </article>

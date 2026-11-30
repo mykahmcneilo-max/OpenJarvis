@@ -42,7 +42,7 @@ HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
 ORIGINS = {f"http://{h}" for h in HOSTS}
 COMMAND_READS = {"/api/missions", "/api/report", "/api/org", "/api/studio", "/api/intelligence"}
 COMMAND_INSPECTION = re.compile(r"/api/(?:missions|diagnose)/[0-9a-f]{12}")
-COMMAND_MUTATION = re.compile(r"/api/missions/[0-9a-f]{12}/(?:cancel|retry)|/api/rudy/request(?:/RM-[0-9]{8}-[0-9]{3}/approve)?|/api/rudy/general(?:/[0-9a-f]{12}/continue)?")  # + RUDY orders from the desktop chat
+COMMAND_MUTATION = re.compile(r"/api/missions/[0-9a-f]{12}/(?:cancel|retry)|/api/rudy/request(?:/RM-[0-9]{8}-[0-9]{3}/approve)?|/api/rudy/general(?:/[0-9a-f]{12}/continue)?|/api/rudy/ask")  # + RUDY orders from the desktop chat
 COMMAND_TOKEN_PATH = "/api" + _router.TOKEN_ROUTE
 UI = Path(__file__).with_name("ui.html")
 
