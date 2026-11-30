@@ -46,6 +46,7 @@ TOKEN_ROUTE = "/command/operator-token"
 # Prefix-relative twins of the standalone server's /api-prefixed patterns (used by make_guard).
 _REL_MUTATION = re.compile(
     r"/missions/[0-9a-f]{12}/(?:cancel|retry)|/rudy/request(?:/RM-[0-9]{8}-[0-9]{3}/approve)?"
+    r"|/rudy/general(?:/[0-9a-f]{12}/continue)?"
 )
 _REL_READS = {"/missions", "/report", "/org", "/studio", "/intelligence"}
 _LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
@@ -393,6 +394,103 @@ def rudy_request_approve(rid: str) -> dict:
         _enqueue(mid)
         ids.append(mid)
     return {"id": rid, "status": "executing", "missions": ids}
+
+
+GENERAL_PLAYBOOK = "jarvis.general"
+GENERAL_SYSTEM = "You are Jarvis, the user's local assistant. Answer the General's order directly and briefly."
+
+
+_OUTBOUND_VERBS = re.compile(
+    r"\b(?:send|email|e-mail|text|imessage|message|dm|reply|forward|post|publish|tweet|submit|"
+    r"call|pay|buy|purchase|order|book|delete|unsubscribe|sign\s?up)\b",
+    re.I,
+)
+
+
+def _general_is_outbound(text: str) -> bool:
+    """Pipeline's outbound kind, plus any order that names an outward action (fail closed)."""
+    return pipeline.KINDS[pipeline.classify(text)].outbound or _OUTBOUND_VERBS.search(text) is not None
+
+
+def _general_run(request: Request, st: Store, mid: str, text: str) -> str:
+    """Run one General order on the Jarvis engine and record the outcome on its mission."""
+    engine = getattr(request.app.state, "engine", None)
+    model = getattr(request.app.state, "model", "")
+    if engine is None:
+        st.update(mid, status="blocked", result={"blocker": "Jarvis engine is not available here"})
+        st.event(mid, "blocked", GENERAL_PLAYBOOK, {"reason": "no engine"})
+        raise HTTPException(503, "Jarvis engine is not available on this server")
+    st.update(mid, status="working")
+    try:
+        out = engine.generate(
+            [{"role": "system", "content": GENERAL_SYSTEM}, {"role": "user", "content": text}],
+            model=model,
+        )
+    except Exception as e:  # noqa: BLE001 - the order must end in a visible state
+        st.update(mid, status="blocked", result={"blocker": f"Jarvis engine failed: {type(e).__name__}"})
+        st.event(mid, "blocked", GENERAL_PLAYBOOK, {"reason": type(e).__name__})
+        raise HTTPException(502, "Jarvis engine failed") from None
+    answer = str((out or {}).get("content", "")).strip()
+    st.update(mid, status="done", result={"jarvis_result": {"answer": answer}})
+    st.event(mid, "done", GENERAL_PLAYBOOK, {"chars": len(answer)})
+    return answer
+
+
+@_routes.post("/rudy/general")
+def rudy_general(body: dict, request: Request) -> dict:
+    """General routes an order to the Jarvis agent (``general.useJarvis``).
+
+    Non-outbound orders run at once (the auto-approve rule). Outbound-looking orders wait as an
+    ApprovalStore action, so the ApprovalBell asks the user; nothing runs until it is approved.
+    """
+    text = body.get("text")
+    if not isinstance(text, str) or not text.strip() or len(text) > 2000:
+        raise HTTPException(400, "text must be 1-2000 characters")
+    text = text.strip()
+    outbound = _general_is_outbound(text)
+    st = _store()
+    with closing(st.db):
+        mid = st.create(
+            GENERAL_PLAYBOOK, {"text": text, "outbound": outbound},
+            department=PLAYBOOKS[GENERAL_PLAYBOOK]["department"], worker=PLAYBOOKS[GENERAL_PLAYBOOK]["worker"],
+        )
+        if outbound:
+            from openjarvis.server.approval_routes import _get_store
+
+            action = _get_store().queue_action(
+                "rudy_general", f"General order (outbound): {text[:140]}",
+                {"mission": mid, "text": text}, "rudy.general.outbound", "ask",
+            )
+            st.update(mid, status="waiting", result={"approval_id": action.id})
+            st.event(mid, "waiting", GENERAL_PLAYBOOK, {"approval_id": action.id})
+            return {"id": mid, "gate": "pending", "approval_id": action.id}
+        answer = _general_run(request, st, mid, text)
+    return {"id": mid, "gate": "auto", "answer": answer}
+
+
+@_routes.post("/rudy/general/{mid}/continue")
+def rudy_general_continue(mid: str, request: Request) -> dict:
+    """Run a waiting General order once its ApprovalBell action was approved."""
+    st = _store()
+    with closing(st.db):
+        m = _get_mission(st, mid)
+        if m["playbook"] != GENERAL_PLAYBOOK:
+            raise HTTPException(400, "not a Jarvis General order")
+        if m["status"] != "waiting":
+            return {"id": mid, "gate": m["status"], "answer": (m.get("result") or {}).get("jarvis_result", {}).get("answer")}
+        from openjarvis.server.approval_routes import _get_store
+
+        action = _get_store().get_action((m.get("result") or {}).get("approval_id", ""))
+        if action is None:
+            raise HTTPException(404, "approval not found")
+        if action.status == "denied":
+            st.update(mid, status="cancelled")
+            st.event(mid, "cancelled", GENERAL_PLAYBOOK, {"reason": "denied"})
+            return {"id": mid, "gate": "denied"}
+        if action.status != "approved":
+            return {"id": mid, "gate": "pending", "approval_id": action.id}
+        answer = _general_run(request, st, mid, m["input"]["text"])
+    return {"id": mid, "gate": "approved", "answer": answer}
 
 
 @_routes.get("/missions/{mid}/fallbacks")
