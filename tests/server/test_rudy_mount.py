@@ -94,8 +94,20 @@ def test_on_registers_startup_background_and_logs_no_mount_error(monkeypatch, tm
 
     started = []
     monkeypatch.setattr(rudy_router, "ensure_background", lambda: started.append(1))
+    monkeypatch.setenv("RUDY_JARVIS_BACKGROUND", "1")
     with caplog.at_level("WARNING"):
         with _client(_app(True, monkeypatch, tmp_path)) as c:
             assert c.get("/v1/rudy/missions").status_code == 200
     assert started == [1]
     assert "not mounted" not in caplog.text
+
+
+def test_on_leaves_background_to_standalone_by_default(monkeypatch, tmp_path):
+    from openjarvis.rudy import router as rudy_router
+
+    started = []
+    monkeypatch.setattr(rudy_router, "ensure_background", lambda: started.append(1))
+    monkeypatch.delenv("RUDY_JARVIS_BACKGROUND", raising=False)
+    with _client(_app(True, monkeypatch, tmp_path)) as c:
+        assert c.get("/v1/rudy/missions").status_code == 200
+    assert started == []

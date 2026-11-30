@@ -204,7 +204,16 @@ def _mount_rudy(app: FastAPI, config=None) -> None:
             rudy_router.create_rudy_router(guard=rudy_router.make_guard(prefix)),
             prefix=prefix,
         )
-        app.on_event("startup")(rudy_router.ensure_background)
+        # Phase 8: the standalone :8765 server still owns the worker and the
+        # auto-approve loop on the shared RUDY_HOME; a second copy here would
+        # claim the same jobs. Opt in with RUDY_JARVIS_BACKGROUND=1 (phase 9).
+        def _rudy_startup() -> None:
+            if os.environ.get("RUDY_JARVIS_BACKGROUND", "0") == "1":
+                rudy_router.ensure_background()
+            else:
+                logger.info("RUDY background left to the standalone server")
+
+        app.on_event("startup")(_rudy_startup)
         logger.info("RUDY API mounted at %s", prefix)
     except Exception as exc:  # never take Jarvis down for the optional router
         logger.warning("RUDY router not mounted: %s", exc)
