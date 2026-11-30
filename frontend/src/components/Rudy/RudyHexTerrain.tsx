@@ -94,7 +94,7 @@ function roadSegments(structures: Structure[]): Vec2Pair[] {
 }
 
 /** Pure: which decorations go where, island by island. Scatter stays inland and clear of stations and roads. */
-export function islandPieces(structures: Structure[]): Piece[] {
+export function islandPieces(structures: Structure[], keepClear: [number, number, number][] = []): Piece[] {
   const out: Piece[] = [];
   const roads = roadSegments(structures);
   ISLANDS.forEach((isl, k) => {
@@ -111,7 +111,7 @@ export function islandPieces(structures: Structure[]): Piece[] {
         const key = `${k}:${q},${r}`;
         const nearStation = structures.some((s) => Math.hypot(s.pos[0] - x, s.pos[1] - z) < (s.kind === 'command' ? 6 : 6.5));
         const onRoute = Math.hypot(hx, hz) < 3 || roads.some(([p, e]) => distToSegment(x, z, p[0], p[1], e[0], e[1]) < 2.4);
-        if (nearStation || onRoute) continue;
+        if (nearStation || onRoute || keepClear.some(([kx, kz, kr]) => Math.hypot(kx - x, kz - z) < kr + 1.2)) continue;
         const rot = Math.floor(n * 6) * (Math.PI / 3);
         const deco = (url: string, t = look.deco) => out.push({ key: key + 'd', url, x, z, rot, y: TILE_TOP, scale: HEX_S, tint: [t[0] * (0.9 + n * 0.2), t[1] * (0.9 + n * 0.2), t[2] * (0.9 + n * 0.2)] });
         look.props(n, deco);
@@ -171,8 +171,8 @@ function InstancedPart({ part, pieces }: { part: { geometry: THREE.BufferGeometr
   return <instancedMesh ref={ref} args={[part.geometry, part.material, pieces.length]} castShadow receiveShadow frustumCulled={false} />;
 }
 
-export function RudyHexTerrain({ structures }: { structures: Structure[] }) {
-  const pieces = useMemo(() => islandPieces(structures), [structures]);
+export function RudyHexTerrain({ structures, keepClear }: { structures: Structure[]; keepClear?: [number, number, number][] }) {
+  const pieces = useMemo(() => islandPieces(structures, keepClear), [structures, keepClear]);
   const groups = useMemo(() => {
     const g = new Map<string, { url: string; flat: boolean; list: Piece[] }>();
     for (const p of pieces) {

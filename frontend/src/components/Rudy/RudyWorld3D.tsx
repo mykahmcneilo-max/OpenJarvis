@@ -27,7 +27,10 @@ import { ContactShadow } from './RudyContactShadow';
 import { labelY, terrainHeightAt, useTopY } from './grounding-react';
 import { RudyProgress } from './RudyProgress';
 import { RudyGlbAgent } from './RudyGlbAgent';
-import { BIOMES, BIOME_IDS, islandById, placeStations, type BiomeId } from './biome-layout';
+import { BIOMES, BIOME_IDS, ISLANDS, cityBuildings, islandById, placeStations, type BiomeId } from './biome-layout';
+import { isLand, shoreT, type IslandKey } from './island-shape';
+import { buildTowns } from './town-layout';
+import { RudyTownFolk } from './RudyTownFolk';
 import { RudyBridges } from './RudyBridges';
 import { PIER_POS } from './harbor-layout';
 import { RudyCity } from './RudyCity';
@@ -44,7 +47,6 @@ import { buildWorld, officerFor, statusColor, type Structure, type Unit } from '
 // (default) and the Field HQ map. Same props as RudyFloor so the page can swap them.
 
 type Mode = 'cutaway' | 'field';
-const MODE_KEY = 'rudy.command.view';
 
 function Building({ s }: { s: Structure }) {
   switch (s.kind) {
@@ -132,18 +134,39 @@ function StructureView({ s, hovered, onHover, onPick, onFly }: {
   );
 }
 
-/** Soldiers and bots read about twice as big as the first draft so they are easy to see and click. */
-const UNIT_SCALE = 1.9;
+/** Soldiers and bots read big enough to see and click from the battle-map camera, and they work: working units run a
+ *  haul loop (build at the station, carry a crate to a drop spot, come back), the rest stroll about their station. */
+const UNIT_SCALE = 3.2;
+const WALK_SPEED = 5.2;
 const SCRATCH = new THREE.Vector3(); // reused every frame instead of a clone per unit per frame
+const CRATE_GEO = new THREE.BoxGeometry(0.9, 0.7, 0.9);
+const CRATE_MAT = new THREE.MeshStandardMaterial({ color: '#b98c55', roughness: 0.8 });
+
+/** Where a working unit drops its crate: about 9 units from its post toward its island's middle, fanned by its id. */
+function errandSpot(pos: [number, number], id: string): [number, number] {
+  let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
+  const isl = ISLANDS.reduce((best, i) => Math.hypot(i.center[0] - pos[0], i.center[1] - pos[1]) < Math.hypot(best.center[0] - pos[0], best.center[1] - pos[1]) ? i : best, ISLANDS[0]);
+  const base = Math.atan2(isl.center[1] - pos[1], isl.center[0] - pos[0]) + ((h % 7) - 3) * 0.28;
+  for (const len of [9, 6, 3.5]) {
+    const p: [number, number] = [pos[0] + Math.cos(base) * len, pos[1] + Math.sin(base) * len];
+    if (isLand(p[0], p[1]) && shoreT(isl.spec, p[0], p[1]) < 0.8) return p;
+  }
+  return [pos[0] + 2, pos[1]];
+}
+
+type Act = 'walk' | 'work' | 'wait' | 'idle';
 
 function UnitView({ unit, officer, selected, onHover, onPick, reduced }: {
   unit: Unit; officer?: boolean; selected: boolean; onHover: (h: Hover) => void; onPick: () => void; reduced: boolean;
 }) {
   const root = useRef<THREE.Group>(null);
+  const crate = useRef<THREE.Mesh>(null);
   const rig = useAgentRig();
-  const [walking, setWalking] = useState(false);
+  const [act, setAct] = useState<Act>('wait');
   const [tx, tz] = unit.pos;
   const target = useMemo(() => new THREE.Vector3(tx, terrainHeightAt(tx, tz), tz), [tx, tz]);
+  const spot = useMemo(() => { const [x, z] = errandSpot([tx, tz], unit.id); return new THREE.Vector3(x, terrainHeightAt(x, z), z); }, [tx, tz, unit.id]);
+  const loop = useRef({ phase: 0, left: 2 + (unit.id.charCodeAt(unit.id.length - 1) % 5) * 0.6, goal: target.clone() });
   // Place once on mount; later status changes walk the unit to its new spot instead of jumping.
   useLayoutEffect(() => {
     const g = root.current;
@@ -155,18 +178,34 @@ function UnitView({ unit, officer, selected, onHover, onPick, reduced }: {
   // A stuck mission just waits on the map: no alarm colour or pose (troubleshooting lives elsewhere).
   const status = unit.mission.status === 'blocked' ? 'waiting' : unit.mission.status;
   const color = officer ? GOLD : statusColor(status);
-  const pose = status === 'working' ? 'work' : 'idle';
+  const working = status === 'working';
+  const pose = working ? 'work' : 'idle';
+  useEffect(() => { loop.current.phase = 0; loop.current.goal.copy(target); }, [working, target]);
   useFrame(({ clock }, dt) => {
     const g = root.current;
     if (!g) return;
     const t = clock.elapsedTime + (unit.id.charCodeAt(0) % 10);
-    const delta = SCRATCH.copy(target).sub(g.position);
+    const L = loop.current;
+    // Phases: 0 at post, 1 carry out, 2 drop at the spot, 3 walk back. Non-workers stroll 0 -> 1 -> 3 without a crate.
+    if (!officer && !reduced && status !== 'done' && status !== 'cancelled') {
+      const arrived = SCRATCH.copy(L.goal).sub(g.position).length() < 0.3;
+      if (L.phase === 0 || L.phase === 2) { if (arrived) L.left -= dt; }
+      else if (arrived) { L.phase = L.phase === 1 ? 2 : 0; L.left = L.phase === 2 ? 1.6 : 3 + (unit.id.charCodeAt(0) % 4); }
+      if ((L.phase === 0 || L.phase === 2) && L.left <= 0) {
+        if (L.phase === 0) { L.phase = 1; L.goal.copy(working ? spot : SCRATCH.set((target.x + spot.x) / 2, target.y, (target.z + spot.z) / 2)); }
+        else { L.phase = 3; L.goal.copy(target); }
+      }
+      if (L.phase === 3 && arrived) { L.phase = 0; L.left = (working ? 3 : 6) + (unit.id.charCodeAt(0) % 4); }
+    } else L.goal.copy(target);
+    const delta = SCRATCH.copy(L.goal).sub(g.position);
     const dist = delta.length();
     const moving = dist > 0.05 && !reduced;
-    if (moving !== walking) setWalking(moving);
+    const next: Act = moving ? 'walk' : officer ? 'idle' : working ? 'work' : 'wait';
+    if (next !== act) setAct(next);
+    if (crate.current) crate.current.visible = !officer && working && moving && L.phase === 1;
     if (moving) {
-      g.position.add(delta.multiplyScalar(Math.min(1, (3.2 * dt) / dist)));
-      g.rotation.y = Math.atan2(target.x - g.position.x, target.z - g.position.z);
+      g.position.add(delta.multiplyScalar(Math.min(1, (WALK_SPEED * dt) / dist)));
+      g.rotation.y = Math.atan2(L.goal.x - g.position.x, L.goal.z - g.position.z);
     } else g.rotation.y += (unit.facing - g.rotation.y) * Math.min(1, dt * 4);
     animateAgent(rig, t, moving, officer ? 'review' : pose, reduced);
   });
@@ -175,10 +214,11 @@ function UnitView({ unit, officer, selected, onHover, onPick, reduced }: {
       onPointerOver={(e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); onHover({ kind: 'unit', id: unit.id }); }}
       onPointerOut={() => onHover(null)}
       onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onPick(); }}>
-      <mesh geometry={HIT_GEO} material={HIT_MAT} position={[0, 1.5, 0]} dispose={null} />
+      <mesh geometry={HIT_GEO} material={HIT_MAT} position={[0, 1.5, 0]} scale={UNIT_SCALE / 1.9} dispose={null} />
+      <mesh ref={crate} geometry={CRATE_GEO} material={CRATE_MAT} position={[0, UNIT_SCALE * 0.62, UNIT_SCALE * 0.28]} scale={UNIT_SCALE / 1.9} visible={false} castShadow dispose={null} />
       <ContactShadow radius={(officer ? 0.7 : 0.6) * UNIT_SCALE} />
       <Suspense fallback={<group scale={UNIT_SCALE}><AgentBody rig={rig} color={color} officer={officer} selected={selected} /></group>}>
-        <RudyGlbAgent clip={walking ? 'walk' : officer ? 'idle' : pose === 'work' ? 'work' : 'wait'}
+        <RudyGlbAgent clip={act === 'walk' ? 'walk' : act === 'work' ? 'work' : act === 'idle' ? 'idle' : 'wait'}
           tint={teamColor[teamFor(officerFor(unit.station))]} scale={(officer ? 0.8 : 0.72) * UNIT_SCALE} officer={officer} />
       </Suspense>
     </group>
@@ -190,7 +230,7 @@ const HIT_MAT = new THREE.MeshBasicMaterial({ visible: false });
 const noop = () => undefined;
 
 /** Default camera: high and back enough to frame all five islands and the bridges between them. */
-const HOME_CAM: [number, number, number] = [0, 320, 300];
+const HOME_CAM: [number, number, number] = [0, 285, 265];
 
 /** One plain-words banner per island so the map says what each region is for. */
 function Biomes() {
@@ -219,7 +259,7 @@ function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, se
     const at = new Map(w.structures.map((s) => [s.id, s.pos]));
     const spread = (u: Unit): Unit => {
       const [sx, sz] = at.get(u.station) ?? [0, 0];
-      const k = u.station === 'hq' ? 2.6 : 2.3;
+      const k = u.station === 'hq' ? 3.2 : 2.9;
       return { ...u, pos: [sx + (u.pos[0] - sx) * k, sz + (u.pos[1] - sz) * k] };
     };
     const units = w.units.map(spread);
@@ -245,6 +285,21 @@ function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, se
     { id: 'harbor', label: 'Harbor', kind: 'camp' as const, pos: PIER_POS, officer: '', active: 0 },
     ...landmarks().map((l) => ({ id: l.id, label: l.kind, kind: 'camp' as const, pos: l.pos, officer: '', active: 0 }))],
   [world.structures, allies.embassies]);
+  // The towns: streets and houses on every island, kept clear of stations, landmarks, embassies and the KayKit city ring.
+  const town = useMemo(() => buildTowns(
+    world.structures.map((st) => st.pos), landmarks().map((l) => l.pos),
+    [...allies.embassies.map((e) => e.pos), GENERAL_POS, PIER_POS, ...cityBuildings().map((b) => b.pos)]),
+  [world.structures, allies.embassies]);
+  const workingBy = useMemo(() => {
+    const out: Partial<Record<IslandKey, number>> = {};
+    for (const u of world.units) {
+      if (u.mission.status !== 'working') continue;
+      const isl = ISLANDS.reduce((b, i) => (Math.hypot(i.center[0] - u.pos[0], i.center[1] - u.pos[1]) < Math.hypot(b.center[0] - u.pos[0], b.center[1] - u.pos[1]) ? i : b));
+      out[isl.id as IslandKey] = (out[isl.id as IslandKey] ?? 0) + 1;
+    }
+    return out;
+  }, [world.units]);
+  const clearAll = useMemo(() => ({ structures: terrainClear, keep: town.keepClear }), [terrainClear, town]);
   return (
     <>
       <color attach="background" args={['#a9cfe6']} />
@@ -257,15 +312,16 @@ function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, se
         shadow-bias={-0.0004} shadow-camera-left={-180} shadow-camera-right={180} shadow-camera-top={180} shadow-camera-bottom={-180} />
       <directionalLight position={[26, 14, -18]} intensity={0.35 + sky.light * 0.25} color="#a9c8ff" />
       <Suspense fallback={<mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow><circleGeometry args={[30, 6]} /><meshStandardMaterial color="#6f9a4c" /></mesh>}>
-        <RudyHexTerrain structures={terrainClear} />
+        <RudyHexTerrain structures={clearAll.structures} keepClear={clearAll.keep} />
       </Suspense>
       <Suspense fallback={null}>
         <RudyBaseDressing structures={world.structures} />
       </Suspense>
       <Biomes />
       <RudyBridges />
-      <RudyCulture />
+      <RudyCulture extra={town.prims} />
       <RudyCity reduced={reduced} />
+      <RudyTownFolk streets={town.streets} working={workingBy} reduced={reduced} />
       <RudyMarch structures={world.structures} reduced={reduced} />
       <RudyEmbassies embassies={allies.embassies} lines={allies.lines} reduced={reduced} onHover={() => undefined} />
       <RudyHarbor ships={ships} reduced={reduced} onHover={setHover} onPick={onSelect} />
@@ -298,11 +354,8 @@ function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, se
 }
 
 function readMode(): Mode {
-  try {
-    return window.localStorage.getItem(MODE_KEY) === 'cutaway' ? 'cutaway' : 'field';
-  } catch {
-    return 'field';
-  }
+  // The cutaway "Spire" view is retired: the world map is the only view (a stored 'cutaway' is ignored).
+  return 'field';
 }
 
 const toggle = 'pointer-events-auto rounded-md px-2.5 py-1 font-mono text-[11px] tracking-widest transition-colors';
@@ -319,7 +372,7 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
   onUnavailable: () => void;
 }) {
   const [hover, setHover] = useState<Hover>(null);
-  const [mode, setMode] = useState<Mode>(readMode);
+  const [mode] = useState<Mode>(readMode);
   const [focus, setFocus] = useState<Focus>(null);
   const [forces, setForces] = useState(false);
   const [progress, setProgress] = useState(false);
@@ -359,17 +412,6 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
   }, [missions]);
   const fly = (at: [number, number, number]) => setFocus((f) => ({ at, n: (f?.n ?? 0) + 1 }));
 
-  function choose(next: Mode) {
-    setMode(next);
-    setHover(null);
-    setFocus(null);
-    try {
-      window.localStorage.setItem(MODE_KEY, next);
-    } catch {
-      /* per-viewer convenience only */
-    }
-  }
-
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     // One Esc dismisses the keyboard inspector and leaves full window together.
     if (event.key === 'Escape' && (progress || keyInspect || menuOpen || (full && !immersive))) {
@@ -388,7 +430,7 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
   const view = (
     <div className={`${full ? 'fixed inset-0 z-[9999] h-screen' : 'relative h-[min(72vh,52rem)] min-h-[30rem] rounded-lg'} w-full overflow-hidden bg-[#050b14] outline-none focus-visible:ring-2 focus-visible:ring-[#38e1ff]`}
       tabIndex={0} role="application" onKeyDown={onKeyDown} onPointerMove={() => keyInspect && setKeyInspect(false)}
-      aria-label={`RUDY Command, ${mode === 'cutaway' ? 'cutaway spire' : 'field map'} 3D view. Use the left and right arrow keys to step through workers; the worker list button shows every worker as text.`}>
+      aria-label={`RUDY Command, ${mode === 'cutaway' ? 'field map' : 'field map'} 3D view. Use the left and right arrow keys to step through workers; the worker list button shows every worker as text.`}>
       <Canvas key={mode} shadows={mode === 'field' ? 'soft' : false} dpr={[1, 1.5]} frameloop={visible ? 'always' : 'never'}
         camera={mode === 'cutaway'
           ? { position: cutCam.position, fov: cutCam.fov, near: 0.5, far: 300 }
@@ -411,7 +453,7 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
       {progress && <RudyProgress missions={missions} onOpenMission={onSelect} onClose={() => setProgress(false)} />}
       {forces && <RudyForces onClose={() => setForces(false)} />}
       <div className="pointer-events-none absolute left-3 top-3 rounded-full border border-white/35 bg-[#0b1726]/40 px-4 py-1.5 text-sm font-semibold text-white shadow-lg backdrop-blur-xl">
-        {mode === 'cutaway' ? 'COMMAND SPIRE' : 'BATTLE MAP'} · {shown.length} of {missions.length} missions shown
+        {mode === 'cutaway' ? 'BATTLE MAP' : 'BATTLE MAP'} · {shown.length} of {missions.length} missions shown
       </div>
       {detail && <aside aria-label="Selected bot" tabIndex={0} className="rudy-reveal pointer-events-auto absolute bottom-4 left-3 top-24 z-10 w-[24rem] max-w-[calc(100%-1.5rem)] overflow-y-auto rounded-3xl shadow-2xl">
         {onCloseDetail && <button type="button" onClick={onCloseDetail} aria-label="Close details" className="sticky top-2 z-10 float-right m-2 rounded-full bg-[#0b1726]/80 px-2.5 py-1 text-sm text-white hover:bg-[#0b1726]">✕</button>}
@@ -425,15 +467,6 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
         </button>
         {menuOpen && <nav id="rudy-glass-menu" aria-label="Command menu"
           className="rudy-reveal pointer-events-auto w-60 space-y-1 rounded-3xl border border-white/30 bg-[#0b1726]/55 p-3 text-sm text-white shadow-2xl backdrop-blur-2xl">
-          <p className="px-2 pb-1 text-[11px] uppercase tracking-[0.2em] text-white/70">View</p>
-          <div role="group" aria-label="3D view" className="flex gap-1">
-            {(['field', 'cutaway'] as const).map((m) => (
-              <button key={m} type="button" aria-pressed={mode === m} onClick={() => choose(m)}
-                className={`flex-1 rounded-xl px-2 py-1.5 ${mode === m ? 'bg-white text-[#0b1726]' : 'bg-white/10 hover:bg-white/20'}`}>
-                {m === 'cutaway' ? 'Spire' : 'World map'}
-              </button>
-            ))}
-          </div>
           <button type="button" aria-pressed={progress} onClick={() => { setProgress((v) => !v); setMenuOpen(false); }}
             className={`w-full rounded-xl px-3 py-2 text-left ${progress ? 'bg-[#4cd0a0] text-[#0b1726]' : 'bg-white/10 hover:bg-white/20'}`}>Progress · what is done and what bots can do</button>
           <button type="button" aria-pressed={forces} onClick={() => setForces((v) => !v)}

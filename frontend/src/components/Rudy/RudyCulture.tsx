@@ -36,8 +36,8 @@ function Batch({ shape, prims, mat }: { shape: Shape; prims: WorldPrim[]; mat: T
   return <instancedMesh ref={ref} args={[geo, mat, prims.length]} castShadow receiveShadow frustumCulled={false} />;
 }
 
-export function RudyCulture() {
-  const prims = useMemo(() => landmarks().flatMap(landmarkPrims), []);
+export function RudyCulture({ extra }: { extra?: WorldPrim[] }) {
+  const prims = useMemo(() => [...landmarks().flatMap(landmarkPrims), ...(extra ?? [])], [extra]);
   const mat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.8, metalness: 0.05 }), []);
   useEffect(() => () => mat.dispose(), [mat]);
   return <>{SHAPES.map((s) => <Batch key={s} shape={s} prims={prims.filter((p) => p.g === s)} mat={mat} />)}</>;
