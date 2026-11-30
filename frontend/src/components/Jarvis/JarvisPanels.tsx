@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { Activity, Brain, Cable, MessageSquare } from 'lucide-react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { Activity, BarChart3, Bot, Brain, Cable, Database, MessageSquare, ScrollText, Settings } from 'lucide-react';
 import { ChatArea } from '../Chat/ChatArea';
 import {
   checkHealth, fetchManagedAgents, getMemoryStats, searchMemory,
@@ -7,15 +7,26 @@ import {
 } from '../../lib/api';
 import { listConnectors } from '../../lib/connectors-api';
 import type { ConnectorInfo } from '../../types/connectors';
+import { SettingsPage } from '../../pages/SettingsPage';
+import { AgentsPage } from '../../pages/AgentsPage';
+import { LogsPage } from '../../pages/LogsPage';
+import { DataSourcesPage } from '../../pages/DataSourcesPage';
+import { DashboardPage } from '../../pages/DashboardPage';
 import { glassControl, glassMuted, JarvisGlassPanel } from './JarvisGlassPanel';
 
-export type JarvisPanelId = 'chat' | 'connectors' | 'status' | 'memory';
+export type JarvisPanelId = 'chat' | 'connectors' | 'status' | 'memory'
+  | 'settings' | 'agents' | 'logs' | 'datasources' | 'dashboard';
 
 const buttons: { id: JarvisPanelId; label: string; icon: typeof Brain }[] = [
   { id: 'chat', label: 'Jarvis chat', icon: MessageSquare },
   { id: 'connectors', label: 'Connectors', icon: Cable },
   { id: 'status', label: 'Status', icon: Activity },
   { id: 'memory', label: 'Memory', icon: Brain },
+  { id: 'settings', label: 'Settings', icon: Settings },
+  { id: 'agents', label: 'Agents', icon: Bot },
+  { id: 'logs', label: 'Logs', icon: ScrollText },
+  { id: 'datasources', label: 'Data Sources', icon: Database },
+  { id: 'dashboard', label: 'Dashboard', icon: BarChart3 },
 ];
 
 function useLoad<T>(load: () => Promise<T>) {
@@ -111,6 +122,11 @@ export function MemoryPanel() {
   );
 }
 
+/** Existing app pages keep their own (light) theme, so they sit on a solid sheet inside the glass frame. */
+function PagePanel({ children }: { children: ReactNode }) {
+  return <div className="h-[75vh] overflow-y-auto bg-[var(--color-bg)] text-[var(--color-text)]">{children}</div>;
+}
+
 export function JarvisDock() {
   const [open, setOpen] = useState<JarvisPanelId | null>(null);
   const close = () => setOpen(null);
@@ -132,6 +148,11 @@ export function JarvisDock() {
       {open === 'connectors' && <JarvisGlassPanel title="Connectors" onClose={close}><ConnectorsPanel /></JarvisGlassPanel>}
       {open === 'status' && <JarvisGlassPanel title="Status" onClose={close}><StatusPanel /></JarvisGlassPanel>}
       {open === 'memory' && <JarvisGlassPanel title="Memory" onClose={close}><MemoryPanel /></JarvisGlassPanel>}
+      {open === 'settings' && <JarvisGlassPanel title="Settings" onClose={close} wide><PagePanel><SettingsPage /></PagePanel></JarvisGlassPanel>}
+      {open === 'agents' && <JarvisGlassPanel title="Agents" onClose={close} wide><PagePanel><AgentsPage /></PagePanel></JarvisGlassPanel>}
+      {open === 'logs' && <JarvisGlassPanel title="Logs" onClose={close} wide><PagePanel><LogsPage /></PagePanel></JarvisGlassPanel>}
+      {open === 'datasources' && <JarvisGlassPanel title="Data Sources" onClose={close} wide><PagePanel><DataSourcesPage /></PagePanel></JarvisGlassPanel>}
+      {open === 'dashboard' && <JarvisGlassPanel title="Dashboard" onClose={close} wide><PagePanel><DashboardPage /></PagePanel></JarvisGlassPanel>}
     </>
   );
 }
