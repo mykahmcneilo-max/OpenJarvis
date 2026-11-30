@@ -3,7 +3,7 @@
 
 import { Suspense, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import type * as THREE from 'three';
+import { BoxGeometry, MeshStandardMaterial, type Group } from 'three';
 import { cityBuildings } from './biome-layout';
 import { ContactShadow } from './RudyContactShadow';
 import { RudyGlbAgent } from './RudyGlbAgent';
@@ -11,9 +11,11 @@ import { KayModel, teamColor } from './RudyKayKit';
 
 const PATROLS = 8;
 const PATROL_R = 11.5;
+const CRATE_GEO = new BoxGeometry(0.9, 0.7, 0.9);
+const CRATE_MAT = new MeshStandardMaterial({ color: '#b98c55', roughness: 0.8 });
 
 function Patrol({ i, reduced }: { i: number; reduced: boolean }) {
-  const g = useRef<THREE.Group>(null);
+  const g = useRef<Group>(null);
   useFrame(({ clock }) => {
     const o = g.current; if (!o) return;
     const a = (i / PATROLS) * Math.PI * 2 + (reduced ? 0 : clock.elapsedTime * 0.1);
@@ -22,8 +24,9 @@ function Patrol({ i, reduced }: { i: number; reduced: boolean }) {
   });
   return (
     <group ref={g}>
-      <ContactShadow radius={0.9} />
-      <Suspense fallback={null}><RudyGlbAgent clip={reduced ? 'idle' : 'walk'} tint={teamColor.blue} scale={1.3} /></Suspense>
+      <ContactShadow radius={1.6} />
+      {i % 2 === 0 && <mesh geometry={CRATE_GEO} material={CRATE_MAT} position={[0, 2.0, 0.75]} scale={1.5} castShadow dispose={null} />}
+      <Suspense fallback={null}><RudyGlbAgent clip={reduced ? 'idle' : 'walk'} tint={teamColor.blue} scale={2.4} /></Suspense>
     </group>
   );
 }
