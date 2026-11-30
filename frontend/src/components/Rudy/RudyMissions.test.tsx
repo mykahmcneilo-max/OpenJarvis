@@ -47,9 +47,9 @@ describe('RUDY Missions', () => {
       .mockResolvedValueOnce(Response.json({ token: 'test-token' }))
       .mockResolvedValueOnce(Response.json({ ok: true }));
     await expect(runMissionAction(mission.id, 'retry', 'done', vi.fn(), fetcher)).resolves.toBe(true);
-    expect(fetcher.mock.calls[0]?.[0]).toMatch(/\/api\/command\/operator-token$/);
+    expect(fetcher.mock.calls[0]?.[0]).toMatch(/\/v1\/rudy\/command\/operator-token$/);
     expect(fetcher.mock.calls[1]).toEqual([
-      'http://127.0.0.1:8765/api/missions/abcdef012345/retry',
+      'http://127.0.0.1:8000/v1/rudy/missions/abcdef012345/retry',
       expect.objectContaining({
         method: 'POST', body: '{"resolve":"done"}',
         headers: { 'Content-Type': 'application/json', 'X-RUDY-Token': 'test-token' },

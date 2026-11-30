@@ -33,7 +33,7 @@ export type RudyReport = {
 export type RudyOrg = { seats: { branch: string; department: string }[] };
 export type RudyFeed<T> = { data?: T; unavailable?: boolean };
 type Endpoint = 'missions' | 'report' | 'org' | 'intelligence' | `missions/${string}` | `diagnose/${string}`;
-export const RUDY_DEFAULT_API_ROOT = 'http://127.0.0.1:8765/api';
+export const RUDY_DEFAULT_API_ROOT = 'http://127.0.0.1:8000/v1/rudy';
 const LOOPBACK_ROOT = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d{1,5})?(\/[A-Za-z0-9_\-./]*)?$/;
 
 /** Accept only a loopback http(s) URL; anything else (remote host, other scheme, junk) is ignored. */
@@ -44,7 +44,7 @@ export function normalizeRudyApiRoot(value: unknown): string | null {
 }
 
 /**
- * Where the RUDY feed lives. Default stays the standalone server (:8765/api) until cutover.
+ * Where the RUDY feed lives. Default is the merged Jarvis server (:8000/v1/rudy) since phase 9; the standalone :8765 server is retired.
  * Override with `rudyApiRoot` in the `openjarvis-settings` localStorage entry or VITE_RUDY_API_ROOT,
  * e.g. `http://127.0.0.1:8000/v1/rudy` for the merged Jarvis server. Loopback only.
  */

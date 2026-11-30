@@ -77,7 +77,7 @@ describe('Desktop Studio', () => {
     fetchMock.mockResolvedValueOnce(Response.json(full));
     const render = await openStudio();
 
-    expect(fetchMock).toHaveBeenCalledWith('http://127.0.0.1:8765/api/studio', {
+    expect(fetchMock).toHaveBeenCalledWith('http://127.0.0.1:8000/v1/rudy/studio', {
       cache: 'no-store', credentials: 'omit', headers: {}, redirect: 'error', signal: expect.any(AbortSignal),
     });
     const html = render();

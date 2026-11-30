@@ -8,10 +8,10 @@ function stubSettings(value: string | null) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('rudyApiRoot', () => {
-  it('defaults to the standalone :8765 server', () => {
+  it('defaults to the merged Jarvis server', () => {
     stubSettings(null);
-    expect(rudyApiRoot()).toBe('http://127.0.0.1:8765/api');
-    expect(RUDY_DEFAULT_API_ROOT).toBe('http://127.0.0.1:8765/api');
+    expect(rudyApiRoot()).toBe('http://127.0.0.1:8000/v1/rudy');
+    expect(RUDY_DEFAULT_API_ROOT).toBe('http://127.0.0.1:8000/v1/rudy');
   });
 
   it('uses the merged /v1/rudy root from settings and trims trailing slashes', () => {
@@ -48,7 +48,7 @@ describe('rudyHeaders (Jarvis api key)', () => {
     const { rudyHeaders } = await import('./rudy-feed');
     stubSettings(JSON.stringify({ apiKey: 'k-test' }));
     expect(rudyHeaders({ A: '1' }, merged)).toEqual({ A: '1', Authorization: 'Bearer k-test' });
-    expect(rudyHeaders({ A: '1' }, RUDY_DEFAULT_API_ROOT)).toEqual({ A: '1' });
+    expect(rudyHeaders({ A: '1' }, 'http://127.0.0.1:8765/api')).toEqual({ A: '1' });
   });
   it('adds nothing without a key', async () => {
     const { rudyHeaders } = await import('./rudy-feed');
