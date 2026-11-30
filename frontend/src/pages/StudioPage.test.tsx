@@ -78,7 +78,7 @@ describe('Desktop Studio', () => {
     const render = await openStudio();
 
     expect(fetchMock).toHaveBeenCalledWith('http://127.0.0.1:8765/api/studio', {
-      cache: 'no-store', credentials: 'omit', redirect: 'error', signal: expect.any(AbortSignal),
+      cache: 'no-store', credentials: 'omit', headers: {}, redirect: 'error', signal: expect.any(AbortSignal),
     });
     const html = render();
     expect(html).toContain('Desktop Studio · building RUDY Command v1.0.0');

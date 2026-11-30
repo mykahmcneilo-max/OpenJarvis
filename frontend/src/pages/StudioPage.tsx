@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { rudyApiRoot } from '../lib/rudy-feed';
+import { rudyApiRoot, rudyHeaders } from '../lib/rudy-feed';
 
 const STAGES = [
   ['inspire', 'Inspire'],
@@ -60,6 +60,7 @@ export function startStudioPolling(update: (feed: StudioFeed) => void) {
         credentials: 'omit',
         redirect: 'error',
         cache: 'no-store',
+        headers: rudyHeaders(),
         signal: request.signal,
       });
       if (!active) return;

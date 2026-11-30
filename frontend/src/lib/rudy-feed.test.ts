@@ -41,3 +41,29 @@ describe('rudyApiRoot', () => {
     expect(urls[1]).toBe('http://127.0.0.1:8011/v1/rudy/missions/abc/retry');
   });
 });
+
+describe('rudyHeaders (Jarvis api key)', () => {
+  const merged = 'http://127.0.0.1:8000/v1/rudy';
+  it('adds the Bearer key only for the merged server', async () => {
+    const { rudyHeaders } = await import('./rudy-feed');
+    stubSettings(JSON.stringify({ apiKey: 'k-test' }));
+    expect(rudyHeaders({ A: '1' }, merged)).toEqual({ A: '1', Authorization: 'Bearer k-test' });
+    expect(rudyHeaders({ A: '1' }, RUDY_DEFAULT_API_ROOT)).toEqual({ A: '1' });
+  });
+  it('adds nothing without a key', async () => {
+    const { rudyHeaders } = await import('./rudy-feed');
+    stubSettings(null);
+    expect(rudyHeaders({}, merged)).toEqual({});
+  });
+  it('sends Bearer plus operator token on merged mutations', async () => {
+    stubSettings(JSON.stringify({ apiKey: 'k-test', rudyApiRoot: merged }));
+    const seen: Record<string, string>[] = [];
+    const fetcher = vi.fn(async (_url: string, init?: RequestInit) => {
+      seen.push(init?.headers as Record<string, string>);
+      return { ok: true, status: 200, json: async () => ({ token: 't' }) } as Response;
+    });
+    await runMissionAction('abc', 'retry', undefined, () => true, fetcher as unknown as typeof fetch);
+    expect(seen[0].Authorization).toBe('Bearer k-test');
+    expect(seen[1]).toMatchObject({ Authorization: 'Bearer k-test', 'X-RUDY-Token': 't' });
+  });
+});

@@ -7,6 +7,7 @@ import { useRudyFeed, type RudyMission, type RudyOrg, type RudyReport } from '..
 import { RudyReportCards } from './RudyCommandPage';
 import { StudioPage } from './StudioPage';
 
+const JarvisDock = lazy(() => import('../components/Jarvis/JarvisPanels').then((m) => ({ default: m.JarvisDock })));
 const RudyWorld3D = lazy(() => import('../components/Rudy/RudyWorld3D'));
 
 type View = 'command' | 'missions' | 'intelligence';
@@ -146,6 +147,7 @@ export function RudyOperationsPage({ view }: { view: View }) {
           <h1 className="text-2xl font-semibold tracking-tight">{titles[view]}</h1>
           <p role="status" className={rudyMuted}>{feedStatus}</p>
         </header>
+        {view === 'command' && <Suspense fallback={null}><JarvisDock /></Suspense>}
         {view === 'intelligence' && <RudyIntelligence />}
         {missions.data && !visible.length && <p className={rudyMuted}>
           {view === 'intelligence' ? 'No intelligence missions reported.' : 'No missions yet.'}

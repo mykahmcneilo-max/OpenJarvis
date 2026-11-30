@@ -56,6 +56,31 @@ export function rudyApiRoot(): string {
   } catch { /* unreadable settings: use the default */ }
   return normalizeRudyApiRoot(import.meta.env?.VITE_RUDY_API_ROOT) ?? RUDY_DEFAULT_API_ROOT;
 }
+
+/** True when the RUDY root is the merged Jarvis server (/v1/rudy), which sits behind Jarvis's optional api_key. */
+export function isMergedRudyRoot(root: string = rudyApiRoot()): boolean {
+  return /\/v1\/rudy$/.test(root);
+}
+
+/** Same sources as api.ts getApiKey (kept local so the feed does not pull in the app store). */
+function jarvisApiKey(): string {
+  try {
+    const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem('openjarvis-settings');
+    const fromSettings = raw ? JSON.parse(raw)?.apiKey : null;
+    if (fromSettings) return String(fromSettings);
+  } catch { /* unreadable settings: fall through to the build-time key */ }
+  return String(import.meta.env?.VITE_JARVIS_API_KEY || import.meta.env?.VITE_OPENJARVIS_API_KEY || '');
+}
+
+/**
+ * Headers for RUDY calls. The Jarvis Bearer key (settings `apiKey`, or VITE_JARVIS_API_KEY at build time)
+ * is added only for the merged server. The standalone :8765 server never sees it, so its CORS rules and
+ * requests are unchanged, and with no key set nothing is added at all.
+ */
+export function rudyHeaders(extra: Record<string, string> = {}, root: string = rudyApiRoot()): Record<string, string> {
+  const key = isMergedRudyRoot(root) ? jarvisApiKey() : '';
+  return key ? { ...extra, Authorization: `Bearer ${key}` } : { ...extra };
+}
 const requestOptions = { credentials: 'omit', redirect: 'error', cache: 'no-store' } as const;
 
 /** Keep the previous value when a refetch returned identical data, so memo chains downstream do not rebuild the 3D world every poll. */
@@ -77,7 +102,7 @@ export async function runMissionAction(
 ): Promise<boolean> {
   if (action === 'cancel' && !confirm('Cancel this mission?')) return false;
   const session = await fetcher(`${rudyApiRoot()}/command/operator-token`, {
-    ...requestOptions, signal: AbortSignal.timeout(8000),
+    ...requestOptions, headers: rudyHeaders(), signal: AbortSignal.timeout(8000),
   });
   if (!session.ok) throw new Error(`Could not get the RUDY operator token (HTTP ${session.status}).`);
   const { token } = await session.json();
@@ -86,7 +111,7 @@ export async function runMissionAction(
     ...requestOptions,
     signal: AbortSignal.timeout(8000),
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-RUDY-Token': token },
+    headers: rudyHeaders({ 'Content-Type': 'application/json', 'X-RUDY-Token': token }),
     body: JSON.stringify(resolve ? { resolve } : {}),
   });
   if (!response.ok) throw new Error(`RUDY rejected the action (HTTP ${response.status}).`);
@@ -100,13 +125,13 @@ export type RudyOrder = {
 
 /** RUDY as the hub: hand an order to the chain of command (POST /api/rudy/request, operator token). */
 export async function sendRudyOrder(text: string, fetcher: typeof fetch = fetch): Promise<RudyOrder> {
-  const session = await fetcher(`${rudyApiRoot()}/command/operator-token`, { ...requestOptions, signal: AbortSignal.timeout(8000) });
+  const session = await fetcher(`${rudyApiRoot()}/command/operator-token`, { ...requestOptions, headers: rudyHeaders(), signal: AbortSignal.timeout(8000) });
   if (!session.ok) throw new Error(`Could not get the RUDY operator token (HTTP ${session.status}).`);
   const { token } = await session.json();
   if (typeof token !== 'string' || !token) throw new Error('RUDY returned an invalid operator token.');
   const response = await fetcher(`${rudyApiRoot()}/rudy/request`, {
     ...requestOptions, signal: AbortSignal.timeout(15000), method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-RUDY-Token': token }, body: JSON.stringify({ text }),
+    headers: rudyHeaders({ 'Content-Type': 'application/json', 'X-RUDY-Token': token }), body: JSON.stringify({ text }),
   });
   if (!response.ok) throw new Error(`RUDY's teams could not take it (HTTP ${response.status}).`);
   return response.json();
@@ -114,12 +139,12 @@ export async function sendRudyOrder(text: string, fetcher: typeof fetch = fetch)
 
 /** The user approves a RUDY plan at its review gate; its parts start as real missions. */
 export async function approveRudyOrder(id: string, fetcher: typeof fetch = fetch): Promise<{ missions: string[] }> {
-  const session = await fetcher(`${rudyApiRoot()}/command/operator-token`, { ...requestOptions, signal: AbortSignal.timeout(8000) });
+  const session = await fetcher(`${rudyApiRoot()}/command/operator-token`, { ...requestOptions, headers: rudyHeaders(), signal: AbortSignal.timeout(8000) });
   if (!session.ok) throw new Error(`Could not get the RUDY operator token (HTTP ${session.status}).`);
   const { token } = await session.json();
   const response = await fetcher(`${rudyApiRoot()}/rudy/request/${encodeURIComponent(id)}/approve`, {
     ...requestOptions, signal: AbortSignal.timeout(15000), method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-RUDY-Token': token }, body: '{}',
+    headers: rudyHeaders({ 'Content-Type': 'application/json', 'X-RUDY-Token': token }), body: '{}',
   });
   if (!response.ok) throw new Error(`RUDY could not start the plan (HTTP ${response.status}).`);
   return response.json();
@@ -146,6 +171,7 @@ export function useRudyFeed<T>(endpoint: Endpoint | null, interval: number | nul
       try {
         const response = await fetch(`${rudyApiRoot()}/${endpoint}`, {
           ...requestOptions,
+          headers: rudyHeaders(),
           signal: request.signal,
         });
         if (endpoint === 'org' && response.status === 404) {

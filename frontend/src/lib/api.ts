@@ -93,6 +93,10 @@ export const getApiKey = (): string => {
   if (import.meta.env.VITE_OPENJARVIS_API_KEY) {
     return import.meta.env.VITE_OPENJARVIS_API_KEY as string;
   }
+  // Merged RUDY Command build: same key, friendlier name. Never commit a value.
+  if (import.meta.env.VITE_JARVIS_API_KEY) {
+    return import.meta.env.VITE_JARVIS_API_KEY as string;
+  }
   return '';
 };
 

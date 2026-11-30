@@ -1,0 +1,137 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { Activity, Brain, Cable, MessageSquare } from 'lucide-react';
+import { ChatArea } from '../Chat/ChatArea';
+import {
+  checkHealth, fetchManagedAgents, getMemoryStats, searchMemory,
+  type MemorySearchResult, type MemoryStats,
+} from '../../lib/api';
+import { listConnectors } from '../../lib/connectors-api';
+import type { ConnectorInfo } from '../../types/connectors';
+import { glassControl, glassMuted, JarvisGlassPanel } from './JarvisGlassPanel';
+
+export type JarvisPanelId = 'chat' | 'connectors' | 'status' | 'memory';
+
+const buttons: { id: JarvisPanelId; label: string; icon: typeof Brain }[] = [
+  { id: 'chat', label: 'Jarvis chat', icon: MessageSquare },
+  { id: 'connectors', label: 'Connectors', icon: Cable },
+  { id: 'status', label: 'Status', icon: Activity },
+  { id: 'memory', label: 'Memory', icon: Brain },
+];
+
+function useLoad<T>(load: () => Promise<T>) {
+  const [state, setState] = useState<{ data?: T; error?: boolean }>({});
+  useEffect(() => {
+    let active = true;
+    load().then((data) => active && setState({ data })).catch(() => active && setState({ error: true }));
+    return () => { active = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return state;
+}
+
+export function ConnectorsPanel() {
+  const { data, error } = useLoad<ConnectorInfo[]>(listConnectors);
+  if (error) return <p className={`${glassMuted} p-5`}>Connectors are not available right now.</p>;
+  if (!data) return <p className={`${glassMuted} p-5`}>Loading connectors…</p>;
+  if (!data.length) return <p className={`${glassMuted} p-5`}>No connectors set up yet.</p>;
+  return (
+    <ul aria-label="Connectors" className="divide-y divide-white/15">
+      {data.map((c) => (
+        <li key={c.connector_id} className="flex items-center justify-between gap-3 px-5 py-3">
+          <span className="font-medium">{c.display_name}</span>
+          <span className={glassMuted}>
+            {c.connected ? `Connected${c.documents ? ` · ${c.documents} documents` : ''}` : 'Not connected'}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+type StatusData = { online: boolean; agents: number | null; memory: MemoryStats | null };
+
+async function loadStatus(): Promise<StatusData> {
+  const online = await checkHealth().catch(() => false);
+  const [agents, memory] = await Promise.all([
+    fetchManagedAgents().then((list) => list.filter((a) => a.status === 'running').length).catch(() => null),
+    getMemoryStats().catch(() => null),
+  ]);
+  return { online, agents, memory };
+}
+
+/** Plain health summary. Raw errors, traces and diagnostics stay on the full Settings and Logs pages. */
+export function StatusPanel() {
+  const { data, error } = useLoad(loadStatus);
+  if (error) return <p className={`${glassMuted} p-5`}>Status is not available right now.</p>;
+  if (!data) return <p className={`${glassMuted} p-5`}>Checking Jarvis…</p>;
+  const rows: [string, string][] = [
+    ['Jarvis', data.online ? 'Online' : 'Offline'],
+    ['Agents running', data.agents === null ? 'Unknown' : String(data.agents)],
+    ['Memory entries', data.memory ? String(data.memory.entries) : 'Unknown'],
+  ];
+  return (
+    <dl aria-label="Jarvis status" className="divide-y divide-white/15">
+      {rows.map(([name, value]) => (
+        <div key={name} className="flex justify-between px-5 py-3">
+          <dt className={glassMuted}>{name}</dt><dd className="font-medium">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export function MemoryPanel() {
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState<MemorySearchResult[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  async function search(event: FormEvent) {
+    event.preventDefault();
+    if (!query.trim()) return;
+    setFailed(false);
+    try { setResults(await searchMemory(query.trim(), 8)); } catch { setFailed(true); setResults(null); }
+  }
+  return (
+    <div className="space-y-3 p-5">
+      <form onSubmit={search} className="flex gap-2">
+        <input aria-label="Search memory" value={query} onChange={(event) => setQuery(event.target.value)}
+          placeholder="Search what Jarvis remembers"
+          className="min-w-0 flex-1 rounded-lg border border-white/30 bg-white/10 px-3 py-1.5 text-sm text-white placeholder:text-white/50" />
+        <button type="submit" className={glassControl}>Search</button>
+      </form>
+      {failed && <p className={glassMuted}>Memory search is not available right now.</p>}
+      {results && !results.length && <p className={glassMuted}>Nothing found.</p>}
+      {results && results.length > 0 && (
+        <ul aria-label="Memory results" className="space-y-2">
+          {results.map((r, i) => (
+            <li key={i} className="rounded-xl border border-white/20 bg-white/10 p-3 text-sm">{r.content}</li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+export function JarvisDock() {
+  const [open, setOpen] = useState<JarvisPanelId | null>(null);
+  const close = () => setOpen(null);
+  return (
+    <>
+      <nav aria-label="Jarvis panels" className="flex flex-wrap gap-2">
+        {buttons.map(({ id, label, icon: Icon }) => (
+          <button key={id} type="button" onClick={() => setOpen(id)} aria-haspopup="dialog"
+            className="flex items-center gap-2 rounded-full border border-white/35 bg-white/15 px-4 py-1.5 text-sm font-semibold text-white shadow-lg backdrop-blur-xl hover:bg-white/25 focus-visible:outline-2 focus-visible:outline-[#ffd76a]">
+            <Icon size={15} aria-hidden="true" />{label}
+          </button>
+        ))}
+      </nav>
+      {open === 'chat' && (
+        <JarvisGlassPanel title="Jarvis chat" onClose={close} wide>
+          <div className="h-[70vh]"><ChatArea /></div>
+        </JarvisGlassPanel>
+      )}
+      {open === 'connectors' && <JarvisGlassPanel title="Connectors" onClose={close}><ConnectorsPanel /></JarvisGlassPanel>}
+      {open === 'status' && <JarvisGlassPanel title="Status" onClose={close}><StatusPanel /></JarvisGlassPanel>}
+      {open === 'memory' && <JarvisGlassPanel title="Memory" onClose={close}><MemoryPanel /></JarvisGlassPanel>}
+    </>
+  );
+}
