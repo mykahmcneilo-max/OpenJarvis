@@ -18,8 +18,9 @@ export function AppRoutes({ rudyBuild = RUDY_BUILD }: { rudyBuild?: boolean }) {
       <Route element={<Layout />}>
         <Route index element={rudyBuild ? command : <ChatPage />} />
         {rudyBuild && <>
-          <Route path="missions" element={<RudyOperationsPage view="missions" />} />
-          <Route path="intelligence" element={<RudyOperationsPage view="intelligence" />} />
+          {/* No dashboards (user, 2026-12-04): everything runs from the office world, so these open it too. */}
+          <Route path="missions" element={command} />
+          <Route path="intelligence" element={command} />
           <Route path="chat" element={<ChatPage />} />
         </>}
         <Route path="dashboard" element={<DashboardPage />} />

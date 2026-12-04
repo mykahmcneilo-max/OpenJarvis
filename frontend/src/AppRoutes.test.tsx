@@ -28,8 +28,8 @@ function route(path: string, rudyBuild: boolean) {
 
 describe('desktop routes', () => {
   it.each([
-    ['/', 'command'], ['/rudy', 'command'], ['/missions', 'missions'],
-    ['/intelligence', 'intelligence'], ['/settings', 'Settings'], ['/chat', 'OpenJarvis chat'],
+    ['/', 'command'], ['/rudy', 'command'], ['/missions', 'command'],
+    ['/intelligence', 'command'], ['/settings', 'Settings'], ['/chat', 'OpenJarvis chat'],
     ['/dashboard', 'Dashboard'], ['/data-sources', 'Data Sources'], ['/agents', 'Agents'],
     ['/logs', 'Logs'], ['/get-started', 'Get Started'],
   ])('renders %s in a RUDY build', (path, view) => {

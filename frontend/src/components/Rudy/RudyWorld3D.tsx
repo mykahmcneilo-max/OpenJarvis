@@ -83,7 +83,7 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
 
   if (!supported) return null;
   const view = (
-    <div className={`${full ? 'fixed inset-0 z-[9999] h-screen' : 'relative h-[min(72vh,52rem)] min-h-[30rem] rounded-lg'} w-full overflow-hidden bg-[#2a201b] outline-none focus-visible:ring-2 focus-visible:ring-[#38e1ff]`}
+    <div className={`${full ? 'fixed inset-0 z-[9999] h-screen' : 'relative h-[min(72vh,52rem)] min-h-[30rem] rounded-lg'} w-full overflow-hidden bg-[#111216] outline-none focus-visible:ring-2 focus-visible:ring-[#38e1ff]`}
       tabIndex={0} role="application" onKeyDown={onKeyDown} onPointerMove={() => keyInspect && setKeyInspect(false)}
       aria-label="RUDY Office 3D view: every bot at its desk, bots that need a yes in Approvals, idle bots in the Lounge. Use the left and right arrow keys to step through workers; the worker list button shows every worker as text.">
       <Canvas key={mode} shadows="soft" dpr={[1, 1.75]} frameloop={visible ? 'always' : 'never'}
@@ -100,29 +100,28 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
       {progress && <RudyProgress missions={missions} onOpenMission={onSelect} onClose={() => setProgress(false)} />}
       {forces && <RudyForces onClose={() => setForces(false)} />}
       <OfficeChip missions={shown} total={missions.length} />
-      {detail && <aside aria-label="Selected bot" tabIndex={0} className="rudy-reveal pointer-events-auto absolute bottom-4 left-3 top-24 z-10 w-[24rem] max-w-[calc(100%-1.5rem)] overflow-y-auto rounded-3xl shadow-2xl">
-        {onCloseDetail && <button type="button" onClick={onCloseDetail} aria-label="Close details" className="sticky top-2 z-10 float-right m-2 rounded-full bg-[#0b1726]/80 px-2.5 py-1 text-sm text-white hover:bg-[#0b1726]">✕</button>}
+      {detail && <aside aria-label="Selected bot" tabIndex={0} className="rudy-reveal pointer-events-auto absolute bottom-4 left-3 top-20 z-10 w-[24rem] max-w-[calc(100%-1.5rem)] overflow-y-auto rounded-3xl border border-white/10 bg-[#18191e]/90 text-white shadow-[0_20px_60px_rgba(0,0,0,0.55)] backdrop-blur-2xl">
+        {onCloseDetail && <button type="button" onClick={onCloseDetail} aria-label="Close details" className="sticky top-2 z-10 float-right m-2 rounded-full border border-white/15 bg-[#24252b] px-2.5 py-1 text-sm text-white hover:bg-[#30323a]">✕</button>}
         {detail}
       </aside>}
       {/* Glass drop-down (user: "no sidebars, just the world, a glass drop-down at the side with all the stuff"). */}
-      <div className="pointer-events-none absolute right-3 top-12 flex flex-col items-end gap-2">
+      <div className="pointer-events-none absolute right-3 top-3 flex flex-col items-end gap-2">
         <button type="button" aria-expanded={menuOpen} aria-controls="rudy-glass-menu" onClick={() => setMenuOpen((v) => !v)}
-          className="pointer-events-auto rounded-2xl border border-white/30 bg-white/15 px-3 py-1.5 text-sm font-semibold text-white shadow-lg backdrop-blur-xl hover:bg-white/25">
+          className="pointer-events-auto rounded-full border border-white/15 bg-[#18191e]/90 px-4 py-2 text-sm font-semibold text-white shadow-[0_8px_24px_rgba(0,0,0,0.45)] backdrop-blur-xl hover:bg-[#24252b]">
           {menuOpen ? '✕ Close' : '☰ Menu'}
         </button>
         {menuOpen && <nav id="rudy-glass-menu" aria-label="Command menu"
-          className="rudy-reveal pointer-events-auto w-60 space-y-1 rounded-3xl border border-white/30 bg-[#0b1726]/55 p-3 text-sm text-white shadow-2xl backdrop-blur-2xl">
+          className="rudy-reveal pointer-events-auto w-64 space-y-1 rounded-3xl border border-white/10 bg-[#18191e]/92 p-2 text-sm text-white shadow-[0_20px_60px_rgba(0,0,0,0.55)] backdrop-blur-2xl">
           <button type="button" aria-pressed={progress} onClick={() => { setProgress((v) => !v); setMenuOpen(false); }}
-            className={`w-full rounded-xl px-3 py-2 text-left ${progress ? 'bg-[#4cd0a0] text-[#0b1726]' : 'bg-white/10 hover:bg-white/20'}`}>Progress · what is done and what bots can do</button>
+            className={`flex w-full items-center gap-2 rounded-2xl px-3 py-2 text-left ${progress ? 'bg-white text-[#111216]' : 'hover:bg-white/10'}`}><i className="size-2 shrink-0 rounded-full bg-[#6ff3ff]" />Who's on what · progress</button>
           <button type="button" aria-pressed={forces} onClick={() => setForces((v) => !v)}
-            className={`w-full rounded-xl px-3 py-2 text-left ${forces ? 'bg-[#ffc94d] text-[#0b1726]' : 'bg-white/10 hover:bg-white/20'}`}>Forces · models and usage</button>
-          <p className="px-2 pb-1 pt-2 text-[11px] uppercase tracking-[0.2em] text-white/70">Go to</p>
-          {([['Missions', '/missions'], ['Intelligence', '/intelligence'], ['Settings', '/settings']] as const).map(([label, to]) => (
-            <button key={to} type="button" onClick={() => { setMenuOpen(false); setFull(false); navigate(to); }}
-              className="w-full rounded-xl bg-white/10 px-3 py-2 text-left hover:bg-white/20">{label}</button>
-          ))}
+            className={`flex w-full items-center gap-2 rounded-2xl px-3 py-2 text-left ${forces ? 'bg-white text-[#111216]' : 'hover:bg-white/10'}`}><i className="size-2 shrink-0 rounded-full bg-[#ffb347]" />Models and usage</button>
+          {/* No dashboard pages (user, 2026-12-04): only Settings leaves the office. */}
+          <div className="my-1 h-px bg-white/10" />
+          <button type="button" onClick={() => { setMenuOpen(false); setFull(false); navigate('/settings'); }}
+            className="flex w-full items-center gap-2 rounded-2xl px-3 py-2 text-left text-white/75 hover:bg-white/10"><i className="size-2 shrink-0 rounded-full bg-white/40" />Settings</button>
           {!immersive && <button type="button" aria-pressed={full} onClick={() => setFull((v) => !v)} aria-label={full ? 'Exit full window (Esc)' : 'Open full window'}
-            className="w-full rounded-xl bg-white/10 px-3 py-2 text-left hover:bg-white/20">{full ? 'Exit full window' : 'Open full window'}</button>}
+            className="w-full rounded-2xl px-3 py-2 text-left hover:bg-white/10">{full ? 'Exit full window' : 'Open full window'}</button>}
         </nav>}
       </div>
     </div>
@@ -130,20 +129,21 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
   return full ? createPortal(view, document.body) : view;
 }
 
-/** Glass status chip, top left: what the office is doing right now. */
+/** Status pill, top left, like the "Projects · Tue 17:48" chip in the reference office. */
 function OfficeChip({ missions, total }: { missions: RudyMission[]; total: number }) {
   const count = (pred: (s: string) => boolean) => missions.filter((m) => pred(m.status)).length;
   const working = count((s) => s === 'working');
   const waiting = count((s) => s === 'waiting' || s === 'blocked' || s === 'reviewing');
   const idle = count((s) => s === 'queued');
+  const now = new Date().toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+  const pill = 'flex items-center gap-1.5 rounded-full border border-white/10 bg-[#18191e]/90 px-3 py-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.45)] backdrop-blur-xl';
   return (
-    <div className="pointer-events-none absolute left-3 top-3 flex items-center gap-3 rounded-2xl border border-white/40 bg-white/15 px-4 py-2 text-white shadow-[0_8px_30px_rgba(20,10,4,0.35)] backdrop-blur-xl">
-      <span className="font-serif text-base tracking-wide">RUDY Office</span>
-      <span className="h-4 w-px bg-white/40" />
-      <span className="flex items-center gap-1.5 text-xs"><i className="size-2 rounded-full bg-[#ffb347]" />{working} working</span>
-      <span className="flex items-center gap-1.5 text-xs"><i className="size-2 rounded-full bg-[#f5d76e]" />{waiting} need a yes</span>
-      <span className="flex items-center gap-1.5 text-xs"><i className="size-2 rounded-full bg-[#8aa0c8]" />{idle} in the lounge</span>
-      <span className="text-xs text-white/70">{missions.length} of {total} shown</span>
+    <div className="pointer-events-none absolute left-3 top-3 flex flex-wrap items-center gap-2 text-sm font-semibold text-white">
+      <span className={pill}><span className="tracking-[0.18em]">RUDY</span><span className="font-medium text-white/60">{now}</span></span>
+      <span className={pill}><i className="size-2 rounded-full bg-[#6ff3ff]" />{working} working</span>
+      <span className={pill}><i className="size-2 rounded-full bg-[#ffb347]" />{waiting} need a yes</span>
+      <span className={pill}><i className="size-2 rounded-full bg-[#9dfbe0]" />{idle} in the lounge</span>
+      {total > missions.length && <span className={`${pill} font-medium text-white/60`}>{missions.length} of {total} shown</span>}
     </div>
   );
 }

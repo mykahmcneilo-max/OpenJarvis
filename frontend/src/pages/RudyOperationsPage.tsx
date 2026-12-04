@@ -3,9 +3,7 @@ import { RudyFloor } from '../components/Rudy/RudyFloor';
 import { RudyIntelligence } from '../components/Rudy/RudyIntelligence';
 import { departmentId, departmentLabel, FLOOR_ASSIGNMENT_LIMIT, floorDepartments, statusTokens } from '../components/Rudy/floor-layout';
 import { rudyControl, rudyMuted, rudyPanel, RudyMissionInspector, RudyWorkerList } from '../components/Rudy/RudyWorkers';
-import { useRudyFeed, type RudyMission, type RudyOrg, type RudyReport } from '../lib/rudy-feed';
-import { RudyReportCards } from './RudyCommandPage';
-import { StudioPage } from './StudioPage';
+import { useRudyFeed, type RudyMission } from '../lib/rudy-feed';
 
 const RudyWorld3D = lazy(() => import('../components/Rudy/RudyWorld3D'));
 
@@ -18,12 +16,6 @@ function subscribeToMotionPreference(callback: () => void) {
   const preference = window.matchMedia(reduceQuery);
   preference.addEventListener('change', callback);
   return () => preference.removeEventListener('change', callback);
-}
-
-function CommandReports() {
-  const report = useRudyFeed<RudyReport>('report');
-  const org = useRudyFeed<RudyOrg>('org');
-  return <RudyReportCards report={report} org={org} themed />;
 }
 
 export function RudyMissionBoard({ view, missions }: { view: View; missions: RudyMission[] }) {
@@ -139,6 +131,17 @@ export function RudyOperationsPage({ view }: { view: View }) {
     ? missions.data ? 'Mission feed offline. Showing the last update.' : 'RUDY mission feed unavailable.'
     : missions.data ? 'Connected to local RUDY' : 'Connecting to local RUDY…';
 
+  // The office world is the whole app (user: "I hate dashboard, it should all be run from the AI agent ecosystem"):
+  // no page header, studio or report cards behind it, just the world, which fills the window.
+  if (view === 'command') {
+    return (
+      <div className="flex-1 bg-[#111216] text-white">
+        <p role="status" className="sr-only">{feedStatus}</p>
+        <RudyMissionBoard key={view} view={view} missions={visible} />
+      </div>
+    );
+  }
+
   return (
     <div className="flex-1 overflow-y-auto bg-[var(--color-bg)] px-4 py-6 text-[var(--color-text)] sm:px-6">
       <div className="@container mx-auto max-w-[96rem] space-y-6">
@@ -151,10 +154,6 @@ export function RudyOperationsPage({ view }: { view: View }) {
           {view === 'intelligence' ? 'No intelligence missions reported.' : 'No missions yet.'}
         </p>}
         <RudyMissionBoard key={view} view={view} missions={visible} />
-        {view === 'command' && <>
-          <StudioPage embedded />
-          <CommandReports />
-        </>}
       </div>
     </div>
   );

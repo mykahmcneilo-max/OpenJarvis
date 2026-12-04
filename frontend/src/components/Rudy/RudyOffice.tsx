@@ -1,54 +1,49 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { RudyMission } from '../../lib/rudy-feed';
 import { Controls, type Focus, type Hover } from './rudy-3d-kit';
 import { FACING, planOffice, route, tagName, type BotPlan, type OfficePlan, type Room, type Vec2 } from './office-layout';
 import { statusColor } from './world-layout';
 
-// RUDY Office: the agent office from the concept (Pixel Agents / BagIdea Office) in the user's "3D soft realism" look.
-// A diorama office on a walnut base: wood-floored team rooms behind low glass, a tall back wall full of window light,
-// an Approvals room with a scanner gate and a queue, a Lounge. Bots are soft rounded characters with glass name tags:
-// working bots type at their laptop, bots that need a yes queue at Approvals, queued bots hang out in the Lounge.
+// RUDY Office, restyled after the agent office in the user's saved TikToks (the "SAMS office" video, 2026-12-04):
+// a dark charcoal floor, every room a floor plate outlined by a glowing neon edge, dark pill labels with a coloured
+// dot, sparse white furniture, and small glossy colour-coded bots with black visors and cyan eyes. No walls, no wood.
+// Working bots type at their desk, bots that need a yes queue at Approvals, queued bots hang out in the Lounge.
 
 // ── shared materials and geometry (one copy for every desk and bot) ────────────────────────────────────────────────
 const phys = (color: string, rough = 0.55, extra: Partial<THREE.MeshPhysicalMaterialParameters> = {}) =>
   new THREE.MeshPhysicalMaterial({ color, roughness: rough, ...extra });
 const M = {
-  oak: phys('#b98252', 0.5, { clearcoat: 0.25, clearcoatRoughness: 0.5 }),
-  walnut: phys('#5a3b28', 0.6),
-  base: phys('#3b2a20', 0.75),
-  wall: phys('#efe5d6', 0.85),
-  trim: phys('#2b2420', 0.5),
-  glass: new THREE.MeshPhysicalMaterial({ color: '#e8f3f7', roughness: 0.08, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide }),
-  concrete: phys('#d9cfc2', 0.9),
-  tile: phys('#ece6dc', 0.7),
-  rug: phys('#b5623f', 0.95),
-  rugTeal: phys('#3f6f6a', 0.95),
-  sofa: phys('#d29b48', 0.85, { sheen: 1, sheenColor: new THREE.Color('#ffe1ad') }),
-  chair: phys('#3d4756', 0.8, { sheen: 0.6, sheenColor: new THREE.Color('#9fb1c9') }),
-  metal: phys('#2e2c2b', 0.35, { metalness: 0.6 }),
-  laptop: phys('#b8bcc2', 0.3, { metalness: 0.7 }),
-  key: phys('#2a2c30', 0.6),
-  pot: phys('#c9744a', 0.7),
-  leaf: phys('#5e8f4c', 0.6),
-  leafDark: phys('#3f6d3a', 0.6),
-  book: ['#c45a3c', '#e0b04a', '#4a7f8c', '#7a5b8f', '#e9dccb'].map((c) => phys(c, 0.8)),
-  botBody: phys('#f4efe7', 0.32, { clearcoat: 0.8, clearcoatRoughness: 0.25 }),
-  botVisor: phys('#1b2230', 0.12, { clearcoat: 1, clearcoatRoughness: 0.05 }),
-  botJoint: phys('#cfc6b8', 0.5),
+  ground: phys('#0e0f12', 0.9),
+  corridor: phys('#17181c', 0.7),
+  plate: phys('#1d1e23', 0.5, { clearcoat: 0.4, clearcoatRoughness: 0.35 }),
+  plateApprovals: phys('#221f1b', 0.5, { clearcoat: 0.4, clearcoatRoughness: 0.35 }),
+  plateLounge: phys('#1b2023', 0.5, { clearcoat: 0.4, clearcoatRoughness: 0.35 }),
+  white: phys('#f1f1ee', 0.28, { clearcoat: 0.9, clearcoatRoughness: 0.15 }),
+  pale: phys('#d9dadc', 0.4, { clearcoat: 0.5 }),
+  dark: phys('#16171b', 0.3, { clearcoat: 0.8, clearcoatRoughness: 0.1 }),
+  metal: phys('#8d9097', 0.3, { metalness: 0.8 }),
+  fabric: phys('#d8d4cc', 0.9, { sheen: 1, sheenColor: new THREE.Color('#ffffff') }),
+  rug: phys('#2e3242', 0.95),
+  rugTeal: phys('#24403d', 0.95),
+  pot: phys('#ecebe7', 0.4, { clearcoat: 0.6 }),
+  leaf: phys('#4f9a4c', 0.55),
+  leafDark: phys('#2f7a3e', 0.55),
   mug: phys('#f7f3ec', 0.4),
-  amber: new THREE.MeshStandardMaterial({ color: '#ffb347', emissive: '#ffb347', emissiveIntensity: 2.2 }),
-  bulb: new THREE.MeshStandardMaterial({ color: '#fff1d6', emissive: '#ffd9a0', emissiveIntensity: 3 }),
+  botVisor: phys('#0c0d11', 0.08, { clearcoat: 1, clearcoatRoughness: 0.03 }),
+  botJoint: phys('#2a2c33', 0.35, { metalness: 0.4 }),
+  amber: new THREE.MeshStandardMaterial({ color: '#ffb347', emissive: '#ffb347', emissiveIntensity: 2.2, toneMapped: false }),
 };
 const G = {
   box: new THREE.BoxGeometry(1, 1, 1),
-  cyl: new THREE.CylinderGeometry(1, 1, 1, 20),
-  sphere: new THREE.SphereGeometry(1, 24, 16),
-  limb: new THREE.CapsuleGeometry(1, 1, 6, 12),
-  torso: new THREE.CapsuleGeometry(0.21, 0.26, 8, 18),
+  cyl: new THREE.CylinderGeometry(1, 1, 1, 24),
+  sphere: new THREE.SphereGeometry(1, 32, 20),
+  limb: new THREE.CapsuleGeometry(1, 1, 6, 14),
+  torso: new THREE.CapsuleGeometry(0.21, 0.26, 10, 20),
   disc: new THREE.CircleGeometry(1, 40),
-  cone: new THREE.ConeGeometry(1, 1, 7),
+  ring: new THREE.RingGeometry(0.82, 1, 48),
 };
 const statusMats = new Map<string, THREE.MeshStandardMaterial>();
 function glow(color: string, intensity = 2) {
@@ -56,78 +51,94 @@ function glow(color: string, intensity = 2) {
   if (!statusMats.has(k)) statusMats.set(k, new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: intensity, toneMapped: false }));
   return statusMats.get(k)!;
 }
+/** Glossy "chrome toy" body in the team colour (the SAMS bots: orange, silver, navy, sky blue, red, purple...). */
+const botMats = new Map<string, THREE.MeshPhysicalMaterial>();
+function botMat(color: string) {
+  if (!botMats.has(color)) {
+    botMats.set(color, new THREE.MeshPhysicalMaterial({ color, metalness: 0.45, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.05 }));
+  }
+  return botMats.get(color)!;
+}
 
 /** Status for the office: blocked reads as waiting (troubleshooting lives elsewhere, no alarm red in the room). */
 const officeStatus = (s: string) => (s === 'blocked' ? 'waiting' : s);
+const EYE = '#6ff3ff';
 
-// ── canvas textures: wood planks and frosted-glass tags ───────────────────────────────────────────────────────────
-let plankImage: HTMLCanvasElement | null = null;
-function plankCanvas() {
-  if (plankImage) return plankImage;
-  const c = document.createElement('canvas'); c.width = 512; c.height = 512;
-  const x = c.getContext('2d');
-  if (x) {
-    const rows = 8; const h = 512 / rows;
-    for (let r = 0; r < rows; r++) {
-      let off = (r * 137) % 512 - 512;
-      while (off < 512) {
-        const len = 180 + ((r * 53 + off) & 127);
-        const tone = 150 + (((r * 31 + off * 7) >>> 0) % 40);
-        x.fillStyle = `rgb(${tone + 40},${tone - 8},${tone - 62})`;
-        x.fillRect(off, r * h, len, h);
-        x.globalAlpha = 0.18;
-        for (let g = 0; g < 6; g++) { x.fillStyle = '#5a3520'; x.fillRect(off, r * h + 4 + g * 10 + ((g * 7) % 5), len, 1); }
-        x.globalAlpha = 1;
-        x.fillStyle = 'rgba(40,22,12,0.55)'; x.fillRect(off + len - 2, r * h, 2, h);
-        off += len;
-      }
-      x.fillStyle = 'rgba(40,22,12,0.6)'; x.fillRect(0, r * h, 512, 2);
-    }
+// ── neon room edge: a flat ring with a colour gradient across it, plus a soft halo ────────────────────────────────
+function ringGeometry(w: number, d: number, grow: number, inset: number, a: string, b: string) {
+  const ca = new THREE.Color(a); const cb = new THREE.Color(b);
+  const outer: Vec2[] = [[-grow, -grow], [w + grow, -grow], [w + grow, d + grow], [-grow, d + grow]];
+  const inner: Vec2[] = [[inset, inset], [w - inset, inset], [w - inset, d - inset], [inset, d - inset]];
+  const pts = [...outer, ...inner];
+  const pos = new Float32Array(pts.length * 3); const col = new Float32Array(pts.length * 3);
+  pts.forEach(([x, z], k) => {
+    pos.set([x - w / 2, 0, z - d / 2], k * 3);
+    const c = ca.clone().lerp(cb, Math.min(1, Math.max(0, (x / w + z / d) / 2)));
+    col.set([c.r, c.g, c.b], k * 3);
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const idx: number[] = [];
+  for (let k = 0; k < 4; k++) { const n = (k + 1) % 4; idx.push(k, 4 + n, n, k, 4 + k, 4 + n); }
+  g.setIndex(idx);
+  return g;
+}
+const neonMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide });
+const haloMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false });
+
+function NeonEdge({ room, a, b, bright }: { room: Room; a: string; b: string; bright: boolean }) {
+  const line = useMemo(() => ringGeometry(room.w, room.d, 0, 0.07, a, b), [room.w, room.d, a, b]);
+  const halo = useMemo(() => ringGeometry(room.w, room.d, 0.22, -0.02, a, b), [room.w, room.d, a, b]);
+  useEffect(() => () => { line.dispose(); halo.dispose(); }, [line, halo]);
+  return (
+    <group position={[room.x0 + room.w / 2, 0.075, room.z0 + room.d / 2]}>
+      <mesh geometry={line} material={neonMat} dispose={null} />
+      <mesh geometry={halo} material={haloMat} position={[0, -0.01, 0]} scale={bright ? [1.004, 1, 1.004] : 1} dispose={null} />
+    </group>
+  );
+}
+
+// ── dark pill labels (the SAMS "Agent Lab · BLOBS Studio" look) ──────────────────────────────────────────────────
+function pillTexture(text: string, sub: string, dot: string | null) {
+  const H = sub ? 150 : 104; const pad = 34; const dotW = dot ? H * 0.62 : 0;
+  const c = document.createElement('canvas');
+  const x0 = c.getContext('2d');
+  let w = 300;
+  if (x0) {
+    x0.font = '700 46px Inter, "Segoe UI", system-ui, sans-serif'; const tw = x0.measureText(text).width;
+    x0.font = '500 30px Inter, "Segoe UI", system-ui, sans-serif'; const sw = sub ? x0.measureText(sub).width : 0;
+    w = Math.ceil(Math.min(900, Math.max(tw, sw) + pad * 2 + dotW + 12));
   }
-  plankImage = c;
-  return c;
-}
-function woodTexture(w: number, d: number) {
-  const t = new THREE.CanvasTexture(plankCanvas());
-  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
-  t.repeat.set(w / 4, d / 4);
-  return t;
-}
-
-function tagTexture(text: string, sub: string, dot: string | null) {
-  const c = document.createElement('canvas'); c.width = 512; c.height = sub ? 160 : 112;
+  c.width = w; c.height = H;
   const x = c.getContext('2d');
   if (x) {
-    const H = c.height - 16;
-    x.beginPath(); x.roundRect(8, 8, 496, H, H / 2);
-    const f = x.createLinearGradient(0, 8, 0, 8 + H);
-    f.addColorStop(0, 'rgba(255,255,255,0.55)'); f.addColorStop(0.55, 'rgba(255,246,236,0.32)'); f.addColorStop(1, 'rgba(60,44,36,0.42)');
-    x.fillStyle = f; x.fill();
-    x.strokeStyle = 'rgba(255,255,255,0.85)'; x.lineWidth = 3; x.stroke();
-    let left = 256;
-    x.font = '700 46px system-ui, sans-serif'; x.textAlign = 'center';
-    const tw = Math.min(400, x.measureText(text).width);
+    x.beginPath(); x.roundRect(4, 4, w - 8, H - 8, (H - 8) / 2);
+    x.fillStyle = 'rgba(22,23,28,0.92)'; x.fill();
+    x.strokeStyle = 'rgba(255,255,255,0.22)'; x.lineWidth = 3; x.stroke();
+    let left = pad;
     if (dot) {
-      left = 256 + 22;
-      x.beginPath(); x.arc(256 - tw / 2 - 10, 8 + (sub ? 46 : H / 2), 13, 0, Math.PI * 2); x.fillStyle = dot; x.fill();
-      x.strokeStyle = 'rgba(255,255,255,0.9)'; x.lineWidth = 3; x.stroke();
+      const cx = pad + dotW / 2 - 6; const cy = H / 2;
+      x.beginPath(); x.arc(cx, cy, H * 0.16, 0, Math.PI * 2); x.fillStyle = dot; x.fill();
+      x.beginPath(); x.arc(cx, cy, H * 0.16 + 6, 0, Math.PI * 2); x.strokeStyle = `${dot}66`; x.lineWidth = 4; x.stroke();
+      left = pad + dotW;
     }
-    x.shadowColor = 'rgba(40,24,16,0.55)'; x.shadowBlur = 6;
-    x.fillStyle = '#2a1d16'; x.fillText(text, left, sub ? 64 : H / 2 + 24, 400);
-    if (sub) { x.font = '500 32px system-ui, sans-serif'; x.fillStyle = 'rgba(42,29,22,0.82)'; x.fillText(sub, 256, 118, 460); }
+    x.textAlign = 'left'; x.textBaseline = 'middle';
+    x.font = '700 46px Inter, "Segoe UI", system-ui, sans-serif'; x.fillStyle = '#ffffff';
+    x.fillText(text, left, sub ? 52 : H / 2 + 2, w - left - pad);
+    if (sub) { x.font = '500 30px Inter, "Segoe UI", system-ui, sans-serif'; x.fillStyle = 'rgba(255,255,255,0.62)'; x.fillText(sub, left, 104, w - left - pad); }
   }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  return t;
+  return { tex: t, aspect: H / w };
 }
 
-function GlassTag({ text, sub = '', dot = null, position, width = 1.5, visible = true }: {
-  text: string; sub?: string; dot?: string | null; position: [number, number, number]; width?: number; visible?: boolean;
+function Pill({ text, sub = '', dot = null, position, height = 0.45, visible = true }: {
+  text: string; sub?: string; dot?: string | null; position: [number, number, number]; height?: number; visible?: boolean;
 }) {
-  const tex = useMemo(() => tagTexture(text, sub, dot), [text, sub, dot]);
+  const { tex, aspect } = useMemo(() => pillTexture(text, sub, dot), [text, sub, dot]);
   useEffect(() => () => tex.dispose(), [tex]);
-  const aspect = sub ? 160 / 512 : 112 / 512;
   return (
-    <sprite position={position} scale={[width, width * aspect, 1]} visible={visible} renderOrder={10}>
+    <sprite position={position} scale={[height / aspect, height, 1]} visible={visible} renderOrder={10}>
       <spriteMaterial map={tex} transparent depthWrite={false} depthTest={false} />
     </sprite>
   );
@@ -145,134 +156,72 @@ function Cyl({ p, r, h, m, shadow = true }: { p: V3; r: number; h: number; m: TH
 function Plant({ p, s = 1 }: { p: V3; s?: number }) {
   return (
     <group position={p} scale={s}>
-      <Cyl p={[0, 0.22, 0]} r={0.2} h={0.44} m={M.pot} />
-      {[[0, 0.75, 0, 0.32], [0.14, 0.95, 0.05, 0.24], [-0.12, 0.9, -0.06, 0.26], [0.02, 1.12, -0.04, 0.2]].map(([x, y, z, r], i) => (
+      <Cyl p={[0, 0.2, 0]} r={0.18} h={0.4} m={M.pot} />
+      {[[0, 0.68, 0, 0.3], [0.13, 0.86, 0.05, 0.22], [-0.11, 0.82, -0.06, 0.24], [0.02, 1.02, -0.04, 0.18]].map(([x, y, z, r], i) => (
         <mesh key={i} geometry={G.sphere} material={i % 2 ? M.leafDark : M.leaf} position={[x, y, z]} scale={[r, r * 1.25, r]} castShadow dispose={null} />
       ))}
     </group>
   );
 }
 
-function Shelf({ p, w = 1.8 }: { p: V3; w?: number }) {
-  const books: ReactElement[] = [];
-  for (let row = 0; row < 3; row++) {
-    let x = -w / 2 + 0.1; let i = row * 7;
-    while (x < w / 2 - 0.15) {
-      const bw = 0.06 + ((i * 13) % 5) * 0.012; const bh = 0.24 + ((i * 7) % 4) * 0.025;
-      books.push(<Box key={`${row}-${i}`} p={[x + bw / 2, 0.12 + row * 0.42 + bh / 2, 0]} s={[bw, bh, 0.22]} m={M.book[i % M.book.length]} shadow={false} />);
-      x += bw + 0.012; i++;
-    }
-  }
-  return (
-    <group position={p}>
-      <Box p={[0, 0.7, -0.05]} s={[w, 1.4, 0.05]} m={M.walnut} />
-      {[0, 1, 2, 3].map((k) => <Box key={k} p={[0, 0.08 + k * 0.42, 0.08]} s={[w, 0.04, 0.32]} m={M.walnut} />)}
-      <Box p={[-w / 2, 0.7, 0.08]} s={[0.04, 1.4, 0.32]} m={M.walnut} />
-      <Box p={[w / 2, 0.7, 0.08]} s={[0.04, 1.4, 0.32]} m={M.walnut} />
-      {books}
-    </group>
-  );
-}
-
-/** Ceiling light: the ceiling is cut away (dollhouse view), so only its warm pool of light shows. */
-function Pendant({ p, intensity }: { p: V3; intensity: number }) {
-  return <pointLight position={p} color="#ffcf91" intensity={intensity} distance={7.5} decay={1.6} />;
-}
-
-// ── desk, chair, laptop ─────────────────────────────────────────────────────────────────────────────────────────
-function DeskSet({ desk, seat, status, working }: { desk: Vec2; seat: Vec2; status: string; working: boolean }) {
-  const lid = glow(statusColor(status), working ? 2.4 : 0.9);
+// ── desk, chair, monitor: small white pieces like the SAMS office ───────────────────────────────────────────────
+function DeskSet({ desk, seat, working }: { desk: Vec2; seat: Vec2; working: boolean }) {
   return (
     <group>
-      <group position={[desk[0], 0, desk[1]]}>
-        <Box p={[0, 0.74, 0]} s={[1.5, 0.05, 0.72]} m={M.oak} />
-        <Box p={[-0.71, 0.36, 0]} s={[0.05, 0.72, 0.66]} m={M.walnut} />
-        <Box p={[0.71, 0.36, 0]} s={[0.05, 0.72, 0.66]} m={M.walnut} />
-        <Box p={[0, 0.48, 0.3]} s={[1.38, 0.42, 0.03]} m={M.walnut} />
-        {/* laptop opened toward the bot: its lid back faces the camera and glows in the bot's status colour */}
-        <Box p={[0, 0.775, -0.06]} s={[0.4, 0.018, 0.27]} m={M.laptop} />
-        <group position={[0, 0.78, 0.07]} rotation={[-0.32, 0, 0]}>
-          <Box p={[0, 0.13, 0]} s={[0.4, 0.26, 0.014]} m={M.laptop} />
-          <mesh geometry={G.disc} material={lid} position={[0, 0.13, 0.009]} scale={0.045} dispose={null} />
-          <mesh geometry={G.box} material={glow(working ? '#cfe9ff' : '#3a4352', working ? 1.4 : 0.3)} position={[0, 0.13, -0.008]} scale={[0.36, 0.22, 0.002]} dispose={null} />
-        </group>
-        <Cyl p={[0.52, 0.81, -0.12]} r={0.045} h={0.11} m={M.mug} />
-{working && <pointLight position={[0, 1.05, -0.2]} color="#cfe9ff" intensity={1.5} distance={1.6} />}
-        <Box p={[-0.45, 0.79, 0.05]} s={[0.22, 0.04, 0.3]} m={M.book[(Math.round(desk[0] * 7) & 3)]} />
+      <group position={[desk[0], 0.06, desk[1]]}>
+        <Box p={[0, 0.72, 0]} s={[1.3, 0.06, 0.62]} m={M.white} />
+        <Box p={[0, 0.36, 0]} s={[1.18, 0.68, 0.5]} m={M.white} />
+        {/* monitor facing the bot: its back faces the camera, the screen lights the bot's face */}
+        <Box p={[0, 1.02, 0.12]} s={[0.62, 0.38, 0.03]} m={M.dark} />
+        <mesh geometry={G.box} material={glow(working ? '#8fe9ff' : '#2b3340', working ? 1.6 : 0.4)} position={[0, 1.02, 0.1]} scale={[0.56, 0.32, 0.005]} dispose={null} />
+        <Box p={[0, 0.8, 0.14]} s={[0.05, 0.12, 0.05]} m={M.pale} shadow={false} />
+        <Box p={[0, -0.02 + 0.77, -0.12]} s={[0.4, 0.015, 0.14]} m={M.pale} shadow={false} />
+        <Cyl p={[0.48, 0.8, -0.1]} r={0.04} h={0.1} m={M.mug} shadow={false} />
       </group>
-      <group position={[seat[0], 0, seat[1]]}>
-        <Box p={[0, 0.46, 0]} s={[0.48, 0.08, 0.46]} m={M.chair} />
-        <Box p={[0, 0.8, -0.24]} s={[0.46, 0.56, 0.07]} m={M.chair} r={[-0.08, 0, 0]} />
-        <Cyl p={[0, 0.23, 0]} r={0.03} h={0.4} m={M.metal} />
-        <Cyl p={[0, 0.03, 0]} r={0.26} h={0.04} m={M.metal} />
+      <group position={[seat[0], 0.06, seat[1]]}>
+        <Box p={[0, 0.44, 0]} s={[0.46, 0.07, 0.44]} m={M.pale} />
+        <Box p={[0, 0.76, -0.22]} s={[0.44, 0.5, 0.06]} m={M.pale} r={[-0.08, 0, 0]} />
+        <Cyl p={[0, 0.22, 0]} r={0.03} h={0.4} m={M.metal} shadow={false} />
+        <Cyl p={[0, 0.02, 0]} r={0.22} h={0.03} m={M.metal} shadow={false} />
       </group>
     </group>
   );
 }
 
 // ── rooms ───────────────────────────────────────────────────────────────────────────────────────────────────────
-const WALL_H = 3.4;
-/** One warm pendant per ~4 m of room width, so big rooms stay cosy instead of dim. */
-function pendants(room: Room): V3[] {
-  const n = Math.max(1, Math.round(room.w / 4.5)); const m = Math.max(1, Math.round(room.d / 5.5));
-  const out: V3[] = [];
-  for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) out.push([room.x0 + ((i + 0.5) * room.w) / n, 2.9, room.z0 + ((j + 0.5) * room.d) / m]);
-  return out;
-}
-const GLASS_H = 1.15;
-
-function GlassWall({ a, b }: { a: Vec2; b: Vec2 }) {
-  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-  const yaw = Math.atan2(b[0] - a[0], b[1] - a[1]);
-  const mid: V3 = [(a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2];
-  return (
-    <group position={mid} rotation={[0, yaw, 0]}>
-      <mesh geometry={G.box} material={M.glass} position={[0, GLASS_H / 2 + 0.06, 0]} scale={[0.03, GLASS_H, len]} dispose={null} />
-      <Box p={[0, GLASS_H + 0.08, 0]} s={[0.07, 0.05, len]} m={M.trim} shadow={false} />
-      <Box p={[0, 0.04, 0]} s={[0.08, 0.08, len]} m={M.trim} shadow={false} />
-    </group>
-  );
-}
-
-function RoomView({ room, bots, missions, hovered, onHover, onPick, onFly, night }: {
-  room: Room; bots: BotPlan[]; missions: Map<string, RudyMission>; hovered: boolean;
-  onHover: (h: Hover) => void; onPick: () => void; onFly: () => void; night: boolean;
+function RoomView({ room, bots, missions, hovered, accent, onHover, onPick, onFly }: {
+  room: Room; bots: BotPlan[]; missions: Map<string, RudyMission>; hovered: boolean; accent: string;
+  onHover: (h: Hover) => void; onPick: () => void; onFly: () => void;
 }) {
   const { x0, z0, w, d } = room;
   const cx = x0 + w / 2; const cz = z0 + d / 2;
-  const floorMat = useMemo(() => {
-    if (room.kind === 'team') return new THREE.MeshPhysicalMaterial({ map: woodTexture(w, d), roughness: 0.55, clearcoat: 0.35, clearcoatRoughness: 0.4 });
-    return room.kind === 'approvals' ? M.tile : M.concrete;
-  }, [room.kind, w, d]);
-  useEffect(() => () => { if (room.kind === 'team') { (floorMat as THREE.MeshPhysicalMaterial).map?.dispose(); floorMat.dispose(); } }, [floorMat, room.kind]);
   const here = bots.filter((b) => b.desk.roomId === room.id);
   const working = here.filter((b) => officeStatus(missions.get(b.missionId)?.status ?? '') === 'working').length;
+  const waiting = bots.filter((b) => b.goal === 'approvals').length;
   const sub = room.kind === 'team' ? `${here.length} bots · ${working} working`
-    : room.kind === 'approvals' ? `${bots.filter((b) => b.goal === 'approvals').length} waiting for a yes`
+    : room.kind === 'approvals' ? (waiting ? `${waiting} waiting for a yes` : 'all clear')
       : `${bots.filter((b) => b.goal === 'lounge').length} taking a break`;
+  const plate = room.kind === 'approvals' ? M.plateApprovals : room.kind === 'lounge' ? M.plateLounge : M.plate;
+  const [a, b] = room.kind === 'approvals' ? ['#ffb347', '#ffe08a'] : room.kind === 'lounge' ? ['#7cf5c8', '#d6f7ff'] : [accent, '#9dfbe0'];
   const back = room.row === 'back';
-  const backZ = back ? z0 : z0 + d;
   return (
     <group>
-      <mesh geometry={G.box} material={floorMat} position={[cx, 0.01, cz]} scale={[w, 0.02, d]} receiveShadow dispose={null}
+      <mesh geometry={G.box} material={plate} position={[cx, 0.03, cz]} scale={[w, 0.06, d]} receiveShadow dispose={null}
         onPointerOver={(e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); onHover({ kind: 'structure', id: room.id }); }}
         onPointerOut={() => onHover(null)}
         onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onPick(); }}
         onDoubleClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onFly(); }} />
-      {hovered && <mesh geometry={G.box} material={glow('#ffd9a0', 0.6)} position={[cx, 0.025, cz]} scale={[w - 0.1, 0.005, d - 0.1]} dispose={null} />}
-      {/* side partitions; the back row's back is the tall window wall, the front row gets a low glass back */}
-      <GlassWall a={[x0, z0]} b={[x0, z0 + d]} />
-      <GlassWall a={[x0 + w, z0]} b={[x0 + w, z0 + d]} />
-      {!back && <GlassWall a={[x0, z0 + d]} b={[x0 + w, z0 + d]} />}
-      <GlassTag text={room.label} sub={sub} position={[cx, back ? 2.9 : 2.1, backZ + (back ? 0.4 : -0.3)]} width={Math.min(5.2, Math.max(3.2, w * 0.5))} />
-      {pendants(room).map((p, i) => <Pendant key={i} p={p} intensity={night ? 11 : 5} />)}
+      {hovered && <mesh geometry={G.box} material={glow(a, 0.25)} position={[cx, 0.065, cz]} scale={[w - 0.2, 0.002, d - 0.2]} dispose={null} />}
+      <NeonEdge room={room} a={a} b={b} bright={hovered} />
+      {/* label pill on the room's corner, like "SAMS HQ" / "Lounge" in the reference */}
+      <Pill text={room.label} sub={sub} dot={room.kind === 'approvals' ? (waiting ? '#ffb347' : '#4be08a') : a}
+        position={[x0 + Math.min(3, w * 0.24), 1.2, z0 + 0.15]} height={1.35} />
       {room.kind === 'team' && <>
-        {back && <Shelf p={[x0 + w - 1.3, 0, z0 + 0.25]} w={1.7} />}
-        <Plant p={[x0 + 0.45, 0, back ? z0 + 0.45 : z0 + d - 0.45]} />
-        <Plant p={[x0 + w - 0.45, 0, back ? z0 + d - 0.5 : z0 + d - 0.45]} s={0.8} />
+        <Plant p={[x0 + 0.45, 0.06, back ? z0 + 0.45 : z0 + d - 0.45]} s={0.9} />
+        <Plant p={[x0 + w - 0.45, 0.06, back ? z0 + 0.45 : z0 + d - 0.45]} s={0.75} />
       </>}
-      {room.kind === 'approvals' && <ApprovalsDressing room={room} waiting={bots.filter((b) => b.goal === 'approvals').length} />}
-      {room.kind === 'lounge' && <LoungeDressing room={room} night={night} />}
+      {room.kind === 'approvals' && <ApprovalsDressing room={room} waiting={waiting} />}
+      {room.kind === 'lounge' && <LoungeDressing room={room} />}
     </group>
   );
 }
@@ -282,112 +231,79 @@ function ApprovalsDressing({ room, waiting }: { room: Room; waiting: number }) {
   const cx = x0 + w / 2;
   const back = room.row === 'back';
   const gateZ = back ? z0 + 1.5 : z0 + d - 1.5;
-  const screenTex = useMemo(() => tagTexture('APPROVALS', waiting ? `${waiting} waiting · tap a bot to review` : 'all clear', waiting ? '#ffb347' : '#4be08a'), [waiting]);
-  useEffect(() => () => screenTex.dispose(), [screenTex]);
+  const { tex } = useMemo(() => pillTexture('Approvals', waiting ? `${waiting} waiting · tap a bot to review` : 'all clear', waiting ? '#ffb347' : '#4be08a'), [waiting]);
+  useEffect(() => () => tex.dispose(), [tex]);
   return (
-    <group>
-      {/* scanner gate (BagIdea "Security Center"): two pillars, an amber light bar and a glowing floor line */}
-      {[-0.8, 0.8].map((x) => <Box key={x} p={[cx + x, 1.1, gateZ]} s={[0.22, 2.2, 0.3]} m={M.trim} />)}
-      <Box p={[cx, 2.25, gateZ]} s={[1.84, 0.18, 0.32]} m={M.trim} />
-      <Box p={[cx, 2.14, gateZ + 0.17]} s={[1.5, 0.05, 0.02]} m={M.amber} shadow={false} />
-      {[-0.8, 0.8].map((x) => <Box key={`l${x}`} p={[cx + x, 1.1, gateZ + 0.16]} s={[0.04, 1.8, 0.02]} m={M.amber} shadow={false} />)}
-      <Box p={[cx, 0.025, gateZ + 0.6]} s={[w - 1.2, 0.01, 0.06]} m={M.amber} shadow={false} />
-      <pointLight position={[cx, 1.6, gateZ + 0.8]} color="#ffb347" intensity={6} distance={6} />
-      {/* the approver's kiosk: a big screen facing the queue and the camera */}
+    <group position={[0, 0.06, 0]}>
+      {/* scanner gate: two white pillars with amber neon and a glowing floor line */}
+      {[-0.8, 0.8].map((x) => <Box key={x} p={[cx + x, 1.05, gateZ]} s={[0.2, 2.1, 0.28]} m={M.white} />)}
+      <Box p={[cx, 2.16, gateZ]} s={[1.8, 0.16, 0.3]} m={M.white} />
+      <Box p={[cx, 2.05, gateZ + 0.16]} s={[1.4, 0.04, 0.02]} m={M.amber} shadow={false} />
+      {[-0.8, 0.8].map((x) => <Box key={`l${x}`} p={[cx + x, 1.05, gateZ + 0.15]} s={[0.035, 1.7, 0.02]} m={M.amber} shadow={false} />)}
+      <Box p={[cx, 0.01, gateZ + 0.6]} s={[w - 1.2, 0.006, 0.05]} m={M.amber} shadow={false} />
+      <pointLight position={[cx, 1.6, gateZ + 0.8]} color="#ffb347" intensity={4} distance={5} />
+      {/* the approver's kiosk: a dark screen facing the queue */}
       <group position={[x0 + 0.9, 0, gateZ + 0.2]}>
-        <Box p={[0, 0.55, 0]} s={[0.9, 1.1, 0.5]} m={M.walnut} />
-        <mesh position={[0, 1.55, 0]} scale={[1.3, 0.41, 1]}>
+        <Box p={[0, 0.5, 0]} s={[0.7, 1.0, 0.45]} m={M.white} />
+        <Box p={[0, 1.45, 0]} s={[1.36, 0.5, 0.04]} m={M.dark} />
+        <mesh position={[0, 1.45, 0.025]} scale={[1.26, 1.26 * (150 / 512) * 1.4, 1]}>
           <planeGeometry args={[1, 1]} />
-          <meshBasicMaterial map={screenTex} transparent toneMapped={false} />
+          <meshBasicMaterial map={tex} transparent toneMapped={false} />
         </mesh>
       </group>
       {/* queue markers */}
-      {room.spots.map(([x, z], i) => <mesh key={i} geometry={G.disc} material={glow('#ffcf8a', 0.35)} position={[x, 0.025, z]} rotation={[-Math.PI / 2, 0, 0]} scale={0.24} dispose={null} />)}
-      <Plant p={[x0 + w - 0.5, 0, back ? z0 + 0.5 : z0 + d - 0.5]} s={0.9} />
+      {room.spots.map(([x, z], i) => <mesh key={i} geometry={G.ring} material={glow('#ffcf8a', 0.7)} position={[x, 0.008, z]} rotation={[-Math.PI / 2, 0, 0]} scale={0.26} dispose={null} />)}
     </group>
   );
 }
 
 /** Sofa facing +z (rotate for the other way). */
-function Sofa({ p, yaw = 0, w = 2.4 }: { p: V3; yaw?: number; w?: number }) {
+function Sofa({ p, yaw = 0, w = 2.2 }: { p: V3; yaw?: number; w?: number }) {
   return (
     <group position={p} rotation={[0, yaw, 0]}>
-      <Box p={[0, 0.22, 0]} s={[w, 0.3, 0.9]} m={M.sofa} />
-      <Box p={[0, 0.44, 0.05]} s={[w - 0.2, 0.16, 0.75]} m={M.sofa} />
-      <Box p={[0, 0.7, -0.36]} s={[w, 0.6, 0.22]} m={M.sofa} />
-      <Box p={[-w / 2, 0.5, 0]} s={[0.2, 0.4, 0.9]} m={M.sofa} />
-      <Box p={[w / 2, 0.5, 0]} s={[0.2, 0.4, 0.9]} m={M.sofa} />
+      <Box p={[0, 0.2, 0]} s={[w, 0.28, 0.85]} m={M.fabric} />
+      <Box p={[0, 0.4, 0.05]} s={[w - 0.2, 0.14, 0.7]} m={M.fabric} />
+      <Box p={[0, 0.64, -0.34]} s={[w, 0.54, 0.2]} m={M.fabric} />
+      <Box p={[-w / 2, 0.46, 0]} s={[0.18, 0.36, 0.85]} m={M.fabric} />
+      <Box p={[w / 2, 0.46, 0]} s={[0.18, 0.36, 0.85]} m={M.fabric} />
     </group>
   );
 }
 
-function LoungeDressing({ room, night }: { room: Room; night: boolean }) {
+function LoungeDressing({ room }: { room: Room }) {
   const { x0, z0, w, d } = room;
   const cx = x0 + w / 2 + 0.4;
-  // One cosy seating nook per ~5.5 m of depth: sofa, rug, coffee table, armchair and a lamp; nooks alternate side.
+  // One seating nook per ~5.5 m of depth: rug, sofa, coffee table and a lamp.
   const nooks = Math.max(1, Math.floor((d - 1) / 5.5));
   const pitch = d / nooks;
   return (
-    <group>
-      {/* coffee bar along the left wall */}
+    <group position={[0, 0.06, 0]}>
+      {/* coffee bar along the left edge */}
       <group position={[x0 + 0.45, 0, z0 + Math.min(d / 2, 3)]}>
-        <Box p={[0, 0.48, 0]} s={[0.6, 0.96, 2.4]} m={M.walnut} />
-        <Box p={[0, 0.98, 0]} s={[0.66, 0.04, 2.5]} m={M.oak} />
-        <Box p={[0, 1.2, -0.6]} s={[0.36, 0.4, 0.3]} m={M.metal} />
-        <mesh geometry={G.sphere} material={glow('#ff8a3c', 1.6)} position={[0.19, 1.28, -0.6]} scale={0.025} dispose={null} />
-        <Cyl p={[0, 1.04, 0.3]} r={0.05} h={0.09} m={M.mug} />
-        <Cyl p={[0, 1.04, 0.5]} r={0.05} h={0.09} m={M.mug} />
+        <Box p={[0, 0.48, 0]} s={[0.56, 0.96, 2.2]} m={M.white} />
+        <Box p={[0, 1.18, -0.55]} s={[0.34, 0.4, 0.3]} m={M.dark} />
+        <mesh geometry={G.sphere} material={glow('#7cf5c8', 1.6)} position={[0.18, 1.26, -0.55]} scale={0.025} dispose={null} />
+        <Cyl p={[0, 1.01, 0.3]} r={0.05} h={0.09} m={M.mug} />
+        <Cyl p={[0, 1.01, 0.5]} r={0.05} h={0.09} m={M.mug} />
       </group>
       {Array.from({ length: nooks }, (_, i) => {
         const z = z0 + pitch * (i + 0.5);
-        const flip = i % 2 ? -1 : 1;
         return (
           <group key={i}>
-            <mesh geometry={G.disc} material={i % 2 ? M.rugTeal : M.rug} position={[cx, 0.025, z]} rotation={[-Math.PI / 2, 0, 0]} scale={[Math.min(2.6, w * 0.32), 1.7, 1]} receiveShadow dispose={null} />
-            <Sofa p={[cx, 0, z - 1.25]} />
-            <group position={[cx + flip * 1.9, 0, z + 0.3]} rotation={[0, -flip * Math.PI / 2, 0]}>
-              <Box p={[0, 0.22, 0]} s={[0.9, 0.3, 0.85]} m={i % 2 ? M.sofa : M.chair} />
-              <Box p={[0, 0.62, -0.36]} s={[0.9, 0.55, 0.18]} m={i % 2 ? M.sofa : M.chair} />
-            </group>
-            <Cyl p={[cx, 0.38, z + 0.2]} r={0.5} h={0.05} m={M.oak} />
-            <Cyl p={[cx, 0.19, z + 0.2]} r={0.06} h={0.36} m={M.metal} />
-            <Cyl p={[cx + 0.15, 0.45, z + 0.25]} r={0.045} h={0.1} m={M.mug} />
-            <group position={[cx - flip * 1.7, 0, z - 1.3]}>
-              <Cyl p={[0, 0.8, 0]} r={0.02} h={1.6} m={M.metal} />
-              <mesh geometry={G.cone} material={M.sofa} position={[0, 1.65, 0]} scale={[0.28, 0.3, 0.28]} dispose={null} />
-              <pointLight position={[0, 1.45, 0]} color="#ffbf73" intensity={night ? 6 : 3} distance={5} />
+            <mesh geometry={G.disc} material={i % 2 ? M.rugTeal : M.rug} position={[cx, 0.004, z]} rotation={[-Math.PI / 2, 0, 0]} scale={[Math.min(2.4, w * 0.3), 1.6, 1]} receiveShadow dispose={null} />
+            <Sofa p={[cx, 0, z - 1.2]} />
+            <Cyl p={[cx, 0.36, z + 0.2]} r={0.46} h={0.04} m={M.white} />
+            <Cyl p={[cx, 0.18, z + 0.2]} r={0.05} h={0.34} m={M.metal} />
+            <Cyl p={[cx + 0.15, 0.43, z + 0.25]} r={0.045} h={0.1} m={M.mug} />
+            <group position={[cx - 1.6, 0, z - 1.2]}>
+              <Cyl p={[0, 0.75, 0]} r={0.02} h={1.5} m={M.metal} />
+              <mesh geometry={G.sphere} material={glow('#fff1d6', 1.4)} position={[0, 1.55, 0]} scale={0.16} dispose={null} />
             </group>
           </group>
         );
       })}
-      {d > 8 && <group position={[x0 + w - 0.3, 0, z0 + d / 2]} rotation={[0, -Math.PI / 2, 0]}><Shelf p={[0, 0, 0]} w={2.2} /></group>}
-      <Plant p={[x0 + w - 0.5, 0, z0 + 0.6]} s={1.2} />
-      <Plant p={[x0 + 0.5, 0, z0 + d - 0.5]} s={1.1} />
+      <Plant p={[x0 + w - 0.5, 0, z0 + 0.6]} s={1.1} />
       <Plant p={[x0 + w - 0.5, 0, z0 + d - 0.5]} s={0.9} />
-    </group>
-  );
-}
-
-/** Tall back wall with big windows; the light outside follows the local clock (day, golden hour, night). */
-function BackWall({ x0, x1, z, hour }: { x0: number; x1: number; z: number; hour: number }) {
-  const w = x1 - x0;
-  const sky = hour >= 7 && hour < 17 ? '#cfe6f5' : hour >= 17 && hour < 20 ? '#ffb27a' : hour >= 5 && hour < 7 ? '#f4c6a0' : '#24304f';
-  const skyMat = useMemo(() => new THREE.MeshBasicMaterial({ color: sky, toneMapped: false }), [sky]);
-  useEffect(() => () => skyMat.dispose(), [skyMat]);
-  const panes: number[] = [];
-  for (let x = x0 + 1.2; x < x1 - 1.6; x += 2.4) panes.push(x + 1);
-  return (
-    <group>
-      <Box p={[x0 + w / 2, WALL_H / 2, z - 0.15]} s={[w + 0.6, WALL_H, 0.3]} m={M.wall} />
-      <Box p={[x0 + w / 2, 0.08, z - 0.005]} s={[w, 0.16, 0.02]} m={M.walnut} shadow={false} />
-      {panes.map((x) => (
-        <group key={x} position={[x, 1.85, z + 0.005]}>
-          <mesh material={skyMat} scale={[1.9, 1.9, 1]} dispose={null}><planeGeometry args={[1, 1]} /></mesh>
-          <Box p={[0, 0, 0.02]} s={[0.05, 1.9, 0.04]} m={M.trim} shadow={false} />
-          <Box p={[0, 0, 0.02]} s={[1.9, 0.05, 0.04]} m={M.trim} shadow={false} />
-          <Box p={[0, -1, 0.05]} s={[2.05, 0.06, 0.14]} m={M.walnut} shadow={false} />
-        </group>
-      ))}
     </group>
   );
 }
@@ -412,7 +328,7 @@ function Bot({ plan, bot, mission, selected, hovered, onHover, onPick, reduced, 
     const g = root.current; const N = nav.current;
     if (!g) return;
     if (g.userData.placed !== true || reduced) {
-      g.position.set(bot.spot[0], 0, bot.spot[1]); g.rotation.y = FACING; g.userData.placed = true;
+      g.position.set(bot.spot[0], 0.06, bot.spot[1]); g.rotation.y = FACING; g.userData.placed = true;
       N.at = { roomId: bot.roomId, at: bot.spot }; N.path = [];
       return;
     }
@@ -420,8 +336,9 @@ function Bot({ plan, bot, mission, selected, hovered, onHover, onPick, reduced, 
     N.path = route(plan, from, { roomId: bot.roomId, at: bot.spot });
     N.at = { roomId: bot.roomId, at: bot.spot };
   }, [bot.spot[0], bot.spot[1], bot.roomId, plan, reduced]); // eslint-disable-line react-hooks/exhaustive-deps
-  const eye = glow(color, status === 'working' ? 3 : 1.8);
   const working = status === 'working';
+  const eye = glow(status === 'waiting' ? '#ffc04d' : EYE, working ? 3 : 1.8);
+  const body = botMat(accent);
   useFrame(({ clock }, dt) => {
     const g = root.current; const R = rig.current; const N = nav.current;
     if (!g || !R.body) return;
@@ -471,67 +388,81 @@ function Bot({ plan, bot, mission, selected, hovered, onHover, onPick, reduced, 
       R.head.rotation.x = sit && working ? 0.18 + Math.sin(t * 3) * 0.03 * still : 0;
     }
   });
-  const showTag = hovered || selected || status !== 'done';
+  // Name pills only on hover or selection; everyone else wears a small status dot (the red dot over a SAMS bot).
+  const showTag = hovered || selected;
   return (
     <group ref={root}
       onPointerOver={(e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); onHover({ kind: 'unit', id: mission.id }); }}
       onPointerOut={() => onHover(null)}
       onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onPick(); }}>
       <mesh geometry={G.cyl} visible={false} position={[0, 0.7, 0]} scale={[0.4, 1.4, 0.4]} dispose={null} />
-      {(selected || hovered) && <mesh geometry={G.disc} material={glow(selected ? '#ffd27a' : '#ffffff', selected ? 1.6 : 0.8)} position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={0.5} dispose={null} />}
-      <group ref={(o) => { rig.current.body = o; }}>
+      {(selected || hovered) && <mesh geometry={G.ring} material={glow(selected ? EYE : '#ffffff', selected ? 2 : 1)} position={[0, 0.01, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={0.5} dispose={null} />}
+      <group ref={(o) => { rig.current.body = o; }} scale={1.18}>
         {/* legs */}
         {([['legL', -0.1], ['legR', 0.1]] as const).map(([k, x]) => (
           <group key={k} ref={(o) => { rig.current[k] = o; }} position={[x, 0.42, 0]}>
-            <mesh geometry={G.limb} material={M.botJoint} position={[0, -0.2, 0]} scale={[0.08, 0.2, 0.08]} castShadow dispose={null} />
-            <mesh geometry={G.sphere} material={M.botBody} position={[0, -0.38, 0.04]} scale={[0.09, 0.06, 0.13]} castShadow dispose={null} />
+            <mesh geometry={G.limb} material={body} position={[0, -0.2, 0]} scale={[0.085, 0.2, 0.085]} castShadow dispose={null} />
+            <mesh geometry={G.sphere} material={body} position={[0, -0.38, 0.04]} scale={[0.1, 0.065, 0.13]} castShadow dispose={null} />
           </group>
         ))}
-        {/* torso with a status light on the chest and a team-colour belt */}
-        <mesh geometry={G.torso} material={M.botBody} position={[0, 0.72, 0]} castShadow dispose={null} />
-        <mesh geometry={G.cyl} material={glow(accent, 0.35)} position={[0, 0.5, 0]} scale={[0.215, 0.05, 0.215]} dispose={null} />
-        <mesh geometry={G.sphere} material={eye} position={[0, 0.8, 0.2]} scale={0.035} dispose={null} />
+        <mesh geometry={G.torso} material={body} position={[0, 0.72, 0]} castShadow dispose={null} />
         {/* arms */}
-        {([['armL', -0.27, 1], ['armR', 0.27, -1]] as const).map(([k, x]) => (
+        {([['armL', -0.27], ['armR', 0.27]] as const).map(([k, x]) => (
           <group key={k} ref={(o) => { rig.current[k] = o; }} position={[x, 0.92, 0]}>
-            <mesh geometry={G.limb} material={M.botBody} position={[0, -0.17, 0]} scale={[0.065, 0.14, 0.065]} castShadow dispose={null} />
-            <mesh geometry={G.sphere} material={M.botJoint} position={[0, -0.34, 0]} scale={0.07} dispose={null} />
+            <mesh geometry={G.limb} material={body} position={[0, -0.17, 0]} scale={[0.07, 0.14, 0.07]} castShadow dispose={null} />
+            <mesh geometry={G.sphere} material={body} position={[0, -0.34, 0]} scale={0.075} dispose={null} />
             {k === 'armR' && bot.goal === 'lounge' && <Cyl p={[0, -0.4, 0.06]} r={0.045} h={0.1} m={M.mug} />}
           </group>
         ))}
-        {/* head: rounded shell, glossy visor, two glowing eyes, antenna */}
-        <group ref={(o) => { rig.current.head = o; }} position={[0, 1.2, 0]}>
-          <mesh geometry={G.sphere} material={M.botBody} scale={[0.34, 0.29, 0.31]} castShadow dispose={null} />
-          <mesh geometry={G.sphere} material={M.botVisor} position={[0, -0.01, 0.13]} scale={[0.27, 0.17, 0.19]} dispose={null} />
-          {[-0.09, 0.09].map((x) => <mesh key={x} geometry={G.sphere} material={eye} position={[x, 0.0, 0.305]} scale={[0.045, status === 'done' ? 0.014 : 0.055, 0.02]} dispose={null} />)}
-          {[-0.2, 0.2].map((x) => <mesh key={`c${x}`} geometry={G.sphere} material={glow('#ff9c8a', 0.25)} position={[x, -0.1, 0.24]} scale={[0.04, 0.025, 0.01]} dispose={null} />)}
-          <Cyl p={[0, 0.33, 0]} r={0.012} h={0.12} m={M.trim} shadow={false} />
-          <mesh geometry={G.sphere} material={glow(accent, 1.4)} position={[0, 0.41, 0]} scale={0.05} dispose={null} />
+        {/* head: big rounded shell, black glossy visor, two cyan eyes */}
+        <group ref={(o) => { rig.current.head = o; }} position={[0, 1.22, 0]}>
+          <mesh geometry={G.sphere} material={body} scale={[0.37, 0.32, 0.34]} castShadow dispose={null} />
+          <mesh geometry={G.sphere} material={M.botVisor} position={[0, -0.01, 0.12]} scale={[0.3, 0.2, 0.23]} dispose={null} />
+          {[-0.1, 0.1].map((x) => <mesh key={x} geometry={G.sphere} material={eye} position={[x, 0.0, 0.345]} scale={[0.05, status === 'done' ? 0.014 : 0.06, 0.02]} dispose={null} />)}
         </group>
       </group>
-      <GlassTag text={tagName(mission)} dot={color} position={[0, 1.98, 0]} width={1.15} visible={showTag} />
+      {!showTag && status !== 'done' && <mesh geometry={G.sphere} material={glow(color, 2)} position={[0, 2.02, 0]} scale={0.08} dispose={null} />}
+      <Pill text={tagName(mission)} dot={color} position={[0, 2.2, 0]} height={0.42} visible={showTag} />
     </group>
   );
 }
 
 // ── the scene ───────────────────────────────────────────────────────────────────────────────────────────────────
-const TEAM_ACCENTS = ['#e07a5f', '#3d8bd1', '#81b29a', '#f2cc8f', '#9b72cf', '#e56b9f', '#4fb6c2', '#c9a227'];
+// Glossy toy colours from the reference video, plus a few extra so teams stay apart.
+const TEAM_ACCENTS = ['#ff8a1f', '#c9ced6', '#24365e', '#2ab0ec', '#e8343a', '#8b4dff', '#33c46a', '#ff5fb4'];
 const accentFor = (id: string) => { let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return TEAM_ACCENTS[h % TEAM_ACCENTS.length]; };
 
-/** Camera that frames the whole office from the front, three-quarter high, like a dollhouse. */
-export function officeCamera(plan: OfficePlan): { position: V3; fov: number } {
-  const span = Math.max(plan.width, plan.depth * 1.7, 12);
-  const dist = span * 0.82;
-  return { position: [0, dist * 0.78, dist * 0.82], fov: 34 };
+/** Camera: three-quarter from the front-left and high, like the reference office. */
+export function officeCamera(plan: OfficePlan): { position: V3; fov: number; target: V3 } {
+  const span = Math.max(plan.width, plan.depth * 1.6, 12);
+  const dist = span * 0.98;
+  const xs = plan.rooms.flatMap((r) => [r.x0, r.x0 + r.w]); const zs = plan.rooms.flatMap((r) => [r.z0, r.z0 + r.d]);
+  const cx = xs.length ? (Math.min(...xs) + Math.max(...xs)) / 2 : 0;
+  const cz = zs.length ? (Math.min(...zs) + Math.max(...zs)) / 2 : 0;
+  return { position: [cx - dist * 0.12, dist * 0.92, cz + dist * 0.58], fov: 36, target: [cx, 0, cz + dist * 0.07] };
 }
 
-function FrameOnce({ position }: { position: V3 }) {
+function FrameOnce({ position, target }: { position: V3; target: V3 }) {
   const { camera } = useThree();
   const done = useRef(false);
   useLayoutEffect(() => {
     if (done.current) return;
-    camera.position.set(...position); camera.lookAt(0, 0, 0); done.current = true;
-  }, [camera, position]);
+    camera.position.set(...position); camera.lookAt(...target); done.current = true;
+  }, [camera, position, target]);
+  return null;
+}
+
+/** Soft studio reflections for the glossy bots and white furniture (free, generated in the browser). */
+function StudioEnvironment() {
+  const { gl, scene } = useThree();
+  useEffect(() => {
+    const pmrem = new THREE.PMREMGenerator(gl);
+    const room = new RoomEnvironment();
+    const env = pmrem.fromScene(room, 0.04).texture;
+    scene.environment = env;
+    scene.environmentIntensity = 0.55;
+    return () => { scene.environment = null; env.dispose(); pmrem.dispose(); room.dispose(); };
+  }, [gl, scene]);
   return null;
 }
 
@@ -541,45 +472,40 @@ export function OfficeScene({ missions, selectedId, onSelect, onStationSelect, h
 }) {
   const plan = useMemo(() => planOffice(missions), [missions]);
   const byId = useMemo(() => new Map(missions.map((m) => [m.id, m])), [missions]);
-  const hour = new Date().getHours();
-  const night = hour < 6 || hour >= 19;
   const xs = plan.rooms.flatMap((r) => [r.x0, r.x0 + r.w]); const zs = plan.rooms.flatMap((r) => [r.z0, r.z0 + r.d]);
   const [minX, maxX, minZ, maxZ] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
   const cam = officeCamera(plan);
   const S = Math.max(maxX - minX, maxZ - minZ) / 2 + 4;
   return (
     <>
-      <color attach="background" args={[night ? '#16110f' : '#2a201b']} />
-      <fog attach="fog" args={[night ? '#16110f' : '#2a201b', cam.position[2] * 1.6, cam.position[2] * 3.2]} />
-      <hemisphereLight args={['#fff0dc', '#4a3427', night ? 0.75 : 0.85]} />
-      <ambientLight color="#ffdcb8" intensity={night ? 0.25 : 0.15} />
-      {/* window light from the back wall: warm key with soft shadows falling toward the camera */}
-      <directionalLight position={[minX - 2, 14, minZ - 10]} intensity={night ? 0.5 : 2.4} color={night ? '#9fb4ff' : '#ffd6a6'} castShadow
+      <color attach="background" args={['#111216']} />
+      <fog attach="fog" args={['#111216', cam.position[1] * 1.5, cam.position[1] * 3]} />
+      <StudioEnvironment />
+      <hemisphereLight args={['#e6eeff', '#1a1b20', 0.55]} />
+      <directionalLight position={[minX - 4, 16, maxZ + 6]} intensity={1.6} color="#ffffff" castShadow
         shadow-mapSize={[2048, 2048]} shadow-bias={-0.0012} shadow-normalBias={0.06}
         shadow-camera-left={-S} shadow-camera-right={S} shadow-camera-top={S} shadow-camera-bottom={-S} shadow-camera-near={1} shadow-camera-far={80} />
-      <directionalLight position={[maxX + 6, 8, maxZ + 12]} intensity={night ? 0.25 : 0.45} color="#bcd3ff" />
-      {/* diorama base and corridor */}
-      <Box p={[(minX + maxX) / 2, -0.3, (minZ + maxZ) / 2]} s={[maxX - minX + 1.6, 0.6, maxZ - minZ + 1.6]} m={M.base} />
-      <Box p={[(minX + maxX) / 2, -0.005, (minZ + maxZ) / 2]} s={[maxX - minX + 0.6, 0.01, maxZ - minZ + 0.6]} m={M.concrete} shadow={false} />
-      <mesh geometry={G.box} material={M.rugTeal} position={[(minX + maxX) / 2, 0.012, 0]} scale={[maxX - minX - 1.2, 0.01, 1.1]} receiveShadow dispose={null} />
-      <BackWall x0={minX - 0.3} x1={maxX + 0.3} z={minZ} hour={hour} />
-      <Plant p={[minX - 0.2, 0, 0]} s={1.3} />
-      <Plant p={[maxX + 0.2, 0, 0]} s={1.3} />
+      <directionalLight position={[maxX + 6, 6, minZ - 8]} intensity={0.5} color="#9ad8ff" />
+      {/* dark ground and the corridor between the two rows of rooms */}
+      <mesh geometry={G.box} material={M.ground} position={[(minX + maxX) / 2, -0.05, (minZ + maxZ) / 2]} scale={[maxX - minX + 40, 0.1, maxZ - minZ + 40]} receiveShadow dispose={null} />
+      <mesh geometry={G.box} material={M.corridor} position={[(minX + maxX) / 2, 0.005, 0]} scale={[maxX - minX, 0.01, 2.4]} receiveShadow dispose={null} />
+      {[-1.2, 1.2].map((z) => <mesh key={z} geometry={G.box} material={glow('#3a7cff', 0.5)} position={[(minX + maxX) / 2, 0.012, z]} scale={[maxX - minX - 0.4, 0.004, 0.025]} dispose={null} />)}
       {plan.rooms.map((r) => (
-        <RoomView key={r.id} room={r} bots={plan.bots} missions={byId} hovered={hover?.kind === 'structure' && hover.id === r.id} night={night}
-          onHover={setHover} onPick={() => r.kind === 'team' && onStationSelect(r.id)} onFly={() => onFocus([r.x0 + r.w / 2, 0, r.z0 + r.d / 2])} />
+        <RoomView key={r.id} room={r} bots={plan.bots} missions={byId} hovered={hover?.kind === 'structure' && hover.id === r.id}
+          accent={accentFor(r.id)} onHover={setHover} onPick={() => r.kind === 'team' && onStationSelect(r.id)}
+          onFly={() => onFocus([r.x0 + r.w / 2, 0, r.z0 + r.d / 2])} />
       ))}
       {plan.bots.map((b) => {
         const m = byId.get(b.missionId)!;
-        return <DeskSet key={`d-${b.missionId}`} desk={b.desk.desk} seat={b.desk.seat} status={officeStatus(m.status)} working={officeStatus(m.status) === 'working' && b.goal === 'desk'} />;
+        return <DeskSet key={`d-${b.missionId}`} desk={b.desk.desk} seat={b.desk.seat} working={officeStatus(m.status) === 'working' && b.goal === 'desk'} />;
       })}
       {plan.bots.map((b) => (
-        <Bot key={b.missionId} plan={plan} bot={b} mission={byId.get(b.missionId)!} accent={accentFor(byId.get(b.missionId)!.department || 'hq')}
+        <Bot key={b.missionId} plan={plan} bot={b} mission={byId.get(b.missionId)!} accent={accentFor(b.missionId)}
           selected={b.missionId === selectedId} hovered={hover?.kind === 'unit' && hover.id === b.missionId}
           onHover={setHover} onPick={() => onSelect(b.missionId)} reduced={reduced} />
       ))}
-      <FrameOnce position={cam.position} />
-      <Controls focus={focus} focusDistance={9} minDistance={3} maxDistance={cam.position[2] * 2.2} reduced={reduced} />
+      <FrameOnce position={cam.position} target={cam.target} />
+      <Controls target={cam.target} focus={focus} focusDistance={9} minDistance={3} maxDistance={cam.position[1] * 2.2} reduced={reduced} />
     </>
   );
 }
