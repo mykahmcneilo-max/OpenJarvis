@@ -197,6 +197,7 @@ function DeskSet({ desk, seat, status, working }: { desk: Vec2; seat: Vec2; stat
           <mesh geometry={G.box} material={glow(working ? '#cfe9ff' : '#3a4352', working ? 1.4 : 0.3)} position={[0, 0.13, -0.008]} scale={[0.36, 0.22, 0.002]} dispose={null} />
         </group>
         <Cyl p={[0.52, 0.81, -0.12]} r={0.045} h={0.11} m={M.mug} />
+{working && <pointLight position={[0, 1.05, -0.2]} color="#cfe9ff" intensity={1.5} distance={1.6} />}
         <Box p={[-0.45, 0.79, 0.05]} s={[0.22, 0.04, 0.3]} m={M.book[(Math.round(desk[0] * 7) & 3)]} />
       </group>
       <group position={[seat[0], 0, seat[1]]}>
