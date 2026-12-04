@@ -139,7 +139,7 @@ function ReleaseCountdown({ nextTrain }: { nextTrain: string | null }) {
   );
 }
 
-function StageCard({ label, stage, embedded }: { label: string; stage?: Stage; embedded: boolean }) {
+function StageCard({ label, stage, embedded, loading }: { label: string; stage?: Stage; embedded: boolean; loading: boolean }) {
   const active = (stage?.active_1h ?? 0) > 0;
   const Heading = embedded ? 'h4' : 'h3';
   return (
@@ -179,7 +179,11 @@ function StageCard({ label, stage, embedded }: { label: string; stage?: Stage; e
             ) : <p className={`${muted} text-xs`}>No recent activity.</p>}
           </div>
         </>
-      ) : <p className={`${muted} mt-1 text-sm`}>Team data unavailable.</p>}
+      ) : (
+        <p className={`${muted} mt-1 text-sm`}>
+          {loading ? 'Fetching team data. Please wait.' : 'Team data unavailable.'}
+        </p>
+      )}
     </li>
   );
 }
@@ -224,12 +228,14 @@ export function StudioView({ feed, embedded = false }: { feed: StudioFeed; embed
           )}
         </header>
 
-        {(data || embedded) && (
+        {(data || embedded || status === 'loading') && (
           <section aria-labelledby="studio-pipeline">
             <SectionHeading id="studio-pipeline" className="mb-2 text-base font-semibold">Pipeline</SectionHeading>
             {data && !stages.size && <p className={`${muted} mb-2 text-sm`}>No team data yet.</p>}
             <ol className="grid gap-2.5 @min-[30rem]:grid-cols-2 @min-[42rem]:grid-cols-3 @min-[85rem]:grid-cols-6">
-              {STAGES.map(([id, label]) => <StageCard key={id} label={label} stage={stages.get(id)} embedded={embedded} />)}
+              {STAGES.map(([id, label]) => (
+                <StageCard key={id} label={label} stage={stages.get(id)} embedded={embedded} loading={status === 'loading'} />
+              ))}
             </ol>
           </section>
         )}
