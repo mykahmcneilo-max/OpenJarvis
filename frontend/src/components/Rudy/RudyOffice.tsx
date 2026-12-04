@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useFrame, useLoader, useThree, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
@@ -13,9 +14,11 @@ import { Controls, type Focus, type Hover } from './rudy-3d-kit';
 import { FACING, planOffice, route, tagName, type BotPlan, type OfficePlan, type Room, type Vec2 } from './office-layout';
 import { statusColor } from './world-layout';
 
+// Look (user 2026-12-04, "it all still looks terrible" -> picked "Sunny toy diorama"): the base sits on a floating
+// grass island in warm daylight, like plastic army men set up on a sunny table, dressed with Kenney's CC0 Survival Kit
+// models (tents, barrels, crates, fortified fences, trees, rocks; public/rudy-assets/kenney, License.txt).
 // RUDY Base: the agent office as an army base (user 2026-12-04: "give more character ... make a theme and follow it,
-// I like the army theme"). Layout and lighting follow the TikTok agent office (dark floor, glowing room edges, pill
-// labels); everything else is army: olive-drab toy soldiers with unit armbands, an officer per unit who wears a
+// I like the army theme"). Pill labels and painted unit-colour room edges; everything else is army: olive-drab toy soldiers with unit armbands, an officer per unit who wears a
 // cap, helmets on the troops, salutes when you pick a soldier, sandbags, crates, unit flags, a radar at Command,
 // a boom-barrier Checkpoint for bots that need a yes, and a Mess Hall for bots at ease. Stencil labels.
 
@@ -23,11 +26,13 @@ import { statusColor } from './world-layout';
 const phys = (color: string, rough = 0.55, extra: Partial<THREE.MeshPhysicalMaterialParameters> = {}) =>
   new THREE.MeshPhysicalMaterial({ color, roughness: rough, ...extra });
 const M = {
-  ground: phys('#11130d', 0.92),
-  corridor: phys('#1a1c14', 0.8),
-  plate: phys('#1e2117', 0.55, { clearcoat: 0.3, clearcoatRoughness: 0.4 }),
-  plateApprovals: phys('#25221a', 0.55, { clearcoat: 0.3, clearcoatRoughness: 0.4 }),
-  plateLounge: phys('#1d2119', 0.55, { clearcoat: 0.3, clearcoatRoughness: 0.4 }),
+  ground: phys('#74b043', 0.95), // island grass
+  dirt: phys('#8b6a43', 0.95), // island sides
+  dirtDark: phys('#6e5233', 0.95),
+  corridor: phys('#c9a66b', 0.95), // packed-dirt road
+  plate: phys('#c4b48c', 0.85), // concrete pads
+  plateApprovals: phys('#cdb47e', 0.85),
+  plateLounge: phys('#bcad86', 0.85),
   white: phys('#58603f', 0.45, { clearcoat: 0.5, clearcoatRoughness: 0.3 }), // olive-drab painted steel (field furniture)
   pale: phys('#a2936a', 0.7), // khaki canvas (folding chairs)
   dark: phys('#22241e', 0.35, { clearcoat: 0.6, clearcoatRoughness: 0.2 }), // gunmetal
@@ -43,7 +48,7 @@ const M = {
   sandDark: phys('#9a8657', 0.97),
   crate: phys('#7a5c35', 0.85),
   crateBand: phys('#4f3b22', 0.8),
-  helmet: phys('#3f4a28', 0.55, { clearcoat: 0.3 }), // matte olive helmet over the glossy toy body
+  helmet: phys('#55663a', 0.55, { clearcoat: 0.3 }), // matte olive helmet over the glossy toy body
   brass: phys('#c9a227', 0.3, { metalness: 0.9 }),
   stripeRed: phys('#c23a2b', 0.5),
   stripeWhite: phys('#e9e4d4', 0.5),
@@ -111,22 +116,25 @@ function ringGeometry(w: number, d: number, grow: number, inset: number, a: stri
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  // flat ring facing up; lit materials need normals or they shade to NaN (which bloom then smears over the frame)
+  const nrm = new Float32Array(pts.length * 3); for (let k = 0; k < pts.length; k++) nrm[k * 3 + 1] = 1;
+  g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
   const idx: number[] = [];
   for (let k = 0; k < 4; k++) { const n = (k + 1) % 4; idx.push(k, 4 + n, n, k, 4 + k, 4 + n); }
   g.setIndex(idx);
   return g;
 }
-const neonMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide, color: new THREE.Color(1.9, 1.9, 1.9) });
+const neonMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide }); // painted unit-colour edge
 const haloMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false });
 
 function NeonEdge({ room, a, b, bright }: { room: Room; a: string; b: string; bright: boolean }) {
-  const line = useMemo(() => ringGeometry(room.w, room.d, 0, 0.07, a, b), [room.w, room.d, a, b]);
+  const line = useMemo(() => ringGeometry(room.w, room.d, 0, 0.14, a, b), [room.w, room.d, a, b]);
   const halo = useMemo(() => ringGeometry(room.w, room.d, 0.22, -0.02, a, b), [room.w, room.d, a, b]);
   useEffect(() => () => { line.dispose(); halo.dispose(); }, [line, halo]);
   return (
-    <group position={[room.x0 + room.w / 2, 0.075, room.z0 + room.d / 2]}>
+    <group position={[room.x0 + room.w / 2, 0.068, room.z0 + room.d / 2]}>
       <mesh geometry={line} material={neonMat} dispose={null} />
-      <mesh geometry={halo} material={haloMat} position={[0, -0.01, 0]} scale={bright ? [1.004, 1, 1.004] : 1} dispose={null} />
+      {bright && <mesh geometry={halo} material={haloMat} position={[0, -0.01, 0]} dispose={null} />}
     </group>
   );
 }
@@ -231,6 +239,57 @@ function DeskSet({ desk, seat, working }: { desk: Vec2; seat: Vec2; working: boo
   );
 }
 
+// ── Kenney CC0 models (Survival Kit) ─────────────────────────────────────────────────────────────────────────────
+const KENNEY = (name: string) => `/rudy-assets/kenney/${name}.glb`;
+/** One Kenney model, cloned so it can be placed many times; ~3.2x puts its 0.5 m tiles at soldier scale. */
+function Kenney({ name, p, s = 3.2, r = 0 }: { name: string; p: V3; s?: number; r?: number }) {
+  const gltf = useLoader(GLTFLoader, KENNEY(name));
+  const obj = useMemo(() => {
+    const o = gltf.scene.clone(true);
+    o.traverse((c) => { const m = c as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+    return o;
+  }, [gltf]);
+  return <primitive object={obj} position={p} rotation={[0, r, 0]} scale={s} />;
+}
+
+/** Small seeded random so the scenery is the same on every load. */
+function seeded(n: number) { const x = Math.sin(n * 12.9898) * 43758.5453; return x - Math.floor(x); }
+
+/** The floating grass island, a fortified fence round the edge, and trees, rocks and grass on the margins. */
+function Island({ minX, maxX, minZ, maxZ }: { minX: number; maxX: number; minZ: number; maxZ: number }) {
+  const m = 4.5; // margin around the base
+  const x0 = minX - m; const x1 = maxX + m; const z0 = minZ - m; const z1 = maxZ + m;
+  const W = x1 - x0; const D = z1 - z0; const cx = (x0 + x1) / 2; const cz = (z0 + z1) / 2;
+  const seg = 1.6;
+  const fence: { p: V3; r: number }[] = [];
+  for (let x = x0 + 0.8; x < x1 - 0.6; x += seg) fence.push({ p: [x + seg / 2, 0, z0 + 0.6], r: 0 });
+  for (let z = z0 + 0.8; z < z1 - 0.6; z += seg) { fence.push({ p: [x0 + 0.6, 0, z + seg / 2], r: Math.PI / 2 }); fence.push({ p: [x1 - 0.6, 0, z + seg / 2], r: Math.PI / 2 }); }
+  const scatter = useMemo(() => {
+    const out: { name: string; p: V3; s: number; r: number }[] = [];
+    const names = ['tree', 'tree-tall', 'tree', 'tree-autumn', 'rock-a', 'rock-b', 'rock-c', 'grass-large', 'grass'];
+    const low = ['rock-a', 'rock-b', 'rock-c', 'grass-large', 'grass']; // near edge: nothing tall in front of the camera
+    for (let i = 0; i < 46; i++) {
+      const side = i % 4; const t = seeded(i + 1); const inset = 1.4 + seeded(i + 7) * 2.4;
+      const p: V3 = side === 0 ? [x0 + 1.5 + t * (W - 3), 0, z0 + inset] : side === 1 ? [x0 + 1.5 + t * (W - 3), 0, z1 - inset]
+        : side === 2 ? [x0 + inset, 0, z0 + 1.5 + t * (D - 3)] : [x1 - inset, 0, z0 + 1.5 + t * (D - 3)];
+      const pool = side === 1 ? low : names; const name = pool[Math.floor(seeded(i + 3) * pool.length)];
+      out.push({ name, p, s: name.startsWith('tree') ? 3 + seeded(i + 5) * 1.6 : 2.2 + seeded(i + 9) * 0.8, r: seeded(i + 11) * Math.PI * 2 });
+    }
+    return out;
+  }, [x0, z0, x1, z1, W, D]);
+  return (
+    <group>
+      <mesh geometry={rbox(W, 0.6, D)} material={M.ground} position={[cx, -0.3, cz]} receiveShadow dispose={null} />
+      <mesh geometry={rbox(W - 0.3, 1.6, D - 0.3)} material={M.dirt} position={[cx, -1.3, cz]} dispose={null} />
+      <mesh geometry={rbox(W - 1.6, 1.2, D - 1.6)} material={M.dirtDark} position={[cx, -2.5, cz]} dispose={null} />
+      <Suspense fallback={null}>
+        {fence.map((f, i) => <Kenney key={i} name="fence-fortified" p={f.p} r={f.r} s={3.1} />)}
+        {scatter.map((o, i) => <Kenney key={`s${i}`} name={o.name} p={o.p} s={o.s} r={o.r} />)}
+      </Suspense>
+    </group>
+  );
+}
+
 // ── army props ──────────────────────────────────────────────────────────────────────────────────────────────────
 /** A curved wall of sandbags, two layers, offset like real bricks. */
 function Sandbags({ p, n = 4, yaw = 0 }: { p: V3; n?: number; yaw?: number }) {
@@ -299,11 +358,11 @@ function RoomView({ room, bots, missions, hovered, accent, onHover, onPick, onFl
     : room.kind === 'approvals' ? (waiting ? `${waiting} AWAITING CLEARANCE` : 'ALL CLEAR')
       : `${bots.filter((b) => b.goal === 'lounge').length} AT EASE`;
   const plate = room.kind === 'approvals' ? M.plateApprovals : room.kind === 'lounge' ? M.plateLounge : M.plate;
-  const [a, b] = room.kind === 'approvals' ? ['#ffb347', '#ffe08a'] : room.kind === 'lounge' ? ['#c9b880', '#efe3b8'] : [accent, '#d8f08a'];
+  const [a, b] = room.kind === 'approvals' ? ['#f2b33a', '#f2b33a'] : room.kind === 'lounge' ? ['#f2ead2', '#ffffff'] : [accent, accent];
   const back = room.row === 'back';
   return (
     <group>
-      <mesh geometry={G.box} material={plate} position={[cx, 0.03, cz]} scale={[w, 0.06, d]} receiveShadow dispose={null}
+      <mesh geometry={rbox(w, 0.12, d)} material={plate} position={[cx, 0.0, cz]} receiveShadow dispose={null}
         onPointerOver={(e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); onHover({ kind: 'structure', id: room.id }); }}
         onPointerOut={() => onHover(null)}
         onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onPick(); }}
@@ -317,9 +376,14 @@ function RoomView({ room, bots, missions, hovered, accent, onHover, onPick, onFl
       {room.kind === 'team' && <>
         {/* sandbag corner, supply crates and the unit flag */}
         <Sandbags p={[x0 + 1.1, 0.06, back ? z0 + 0.3 : z0 + d - 0.3]} n={3} />
-        <Crate p={[x0 + w - 0.55, 0.06, back ? z0 + d - 0.55 : z0 + d - 0.55]} />
-        <Crate p={[x0 + w - 1.2, 0.06, back ? z0 + d - 0.5 : z0 + d - 0.5]} s={0.45} yaw={0.4} />
-        <Crate p={[x0 + w - 0.55, 0.66, back ? z0 + d - 0.55 : z0 + d - 0.55]} s={0.42} yaw={-0.3} />
+        <Suspense fallback={null}>
+          <Kenney name="box-large" p={[x0 + w - 0.7, 0.06, z0 + d - 1.1]} r={0.1} />
+          <Kenney name="box" p={[x0 + w - 1.7, 0.06, z0 + d - 0.6]} r={0.5} />
+          <Kenney name="box" p={[x0 + w - 0.7, 0.86, z0 + d - 0.9]} r={-0.3} s={2.6} />
+          <Kenney name="barrel" p={[x0 + 0.6, 0.06, z0 + d - 0.6]} />
+          <Kenney name="barrel" p={[x0 + 1.4, 0.06, z0 + d - 0.5]} r={1} />
+          <Kenney name="workbench" p={[x0 + 0.8, 0.06, back ? z0 + 1.3 : z0 + d - 1.6]} r={Math.PI / 2} />
+        </Suspense>
         <Flag p={[x0 + w - 0.35, 0.06, back ? z0 + 0.35 : z0 + d - 0.35]} color={accent} />
         {room.id === 'hq' && <Radar p={[x0 + 0.8, 0.06, back ? z0 + d - 0.9 : z0 + 0.9]} />}
       </>}
@@ -369,6 +433,7 @@ function ApprovalsDressing({ room, waiting }: { room: Room; waiting: number }) {
       </group>
       <Box p={[cx + 1.1, 0.5, gateZ + 0.45]} s={[0.22, 1.0, 0.22]} m={M.dark} />
       <Sandbags p={[x0 + w - 1.2, 0, gateZ + 0.2]} n={3} />
+      <Suspense fallback={null}><Kenney name="signpost" p={[cx - 1.6, 0, gateZ + 1.0]} s={3.4} r={0.3} /></Suspense>
       {/* the guard booth: a screen facing the queue */}
       <group position={[x0 + 0.9, 0, gateZ + 0.2]}>
         <Box p={[0, 0.5, 0]} s={[0.7, 1.0, 0.45]} m={M.white} />
@@ -426,8 +491,15 @@ function LoungeDressing({ room }: { room: Room }) {
           </group>
         );
       })}
-      <Crate p={[x0 + w - 0.6, 0, z0 + d / 2]} />
-      <Crate p={[x0 + w - 0.6, 0.6, z0 + d / 2]} s={0.45} yaw={0.5} />
+      <Suspense fallback={null}>
+        <Kenney name="tent-canvas" p={[x0 + w - 1.7, 0, z0 + 1.9]} s={5.2} r={-Math.PI / 2} />
+        <Kenney name="tent-canvas" p={[x0 + w - 1.7, 0, z0 + d - 1.9]} s={5.2} r={-Math.PI / 2} />
+        <Kenney name="campfire-pit" p={[x0 + 1.8, 0, z0 + d - 1.8]} s={4} />
+        <Kenney name="bedroll" p={[x0 + 0.9, 0, z0 + d - 3.4]} s={3} r={0.3} />
+        <Kenney name="barrel" p={[x0 + w - 0.5, 0, z0 + d / 2]} />
+      </Suspense>
+      <pointLight position={[x0 + 1.8, 0.8, z0 + d - 1.8]} color="#ff9c4a" intensity={3} distance={4} />
+      <mesh geometry={G.sphere} material={glow('#ff9c4a', 2.5)} position={[x0 + 1.8, 0.35, z0 + d - 1.8]} scale={[0.22, 0.3, 0.22]} dispose={null} />
       <Plant p={[x0 + w - 0.5, 0, z0 + 0.6]} s={1.1} />
       <Plant p={[x0 + w - 0.5, 0, z0 + d - 0.5]} s={0.9} />
     </group>
@@ -580,11 +652,11 @@ const accentFor = (id: string) => { let h = 0; for (const c of id) h = (h * 31 +
 /** Camera: three-quarter from the front-left and high, like the reference office. */
 export function officeCamera(plan: OfficePlan): { position: V3; fov: number; target: V3 } {
   const span = Math.max(plan.width, plan.depth * 1.6, 12);
-  const dist = span * 0.98;
+  const dist = span * 1.16;
   const xs = plan.rooms.flatMap((r) => [r.x0, r.x0 + r.w]); const zs = plan.rooms.flatMap((r) => [r.z0, r.z0 + r.d]);
   const cx = xs.length ? (Math.min(...xs) + Math.max(...xs)) / 2 : 0;
   const cz = zs.length ? (Math.min(...zs) + Math.max(...zs)) / 2 : 0;
-  return { position: [cx - dist * 0.12, dist * 0.92, cz + dist * 0.58], fov: 36, target: [cx, 0, cz + dist * 0.07] };
+  return { position: [cx - dist * 0.3, dist * 0.72, cz + dist * 0.78], fov: 34, target: [cx, -0.5, cz + dist * 0.085] };
 }
 
 function FrameOnce({ position, target }: { position: V3; target: V3 }) {
@@ -605,7 +677,7 @@ function StudioEnvironment() {
     const room = new RoomEnvironment();
     const env = pmrem.fromScene(room, 0.04).texture;
     scene.environment = env;
-    scene.environmentIntensity = 0.55;
+    scene.environmentIntensity = 0.4;
     return () => { scene.environment = null; env.dispose(); pmrem.dispose(); room.dispose(); };
   }, [gl, scene]);
   return null;
@@ -629,7 +701,7 @@ function Bloom() {
       for (const sp of shown) sp.visible = true;
     };
     c.addPass(ao);
-    c.addPass(new UnrealBloomPass(new THREE.Vector2(size.width, size.height), 0.5, 0.35, 1.35));
+    c.addPass(new UnrealBloomPass(new THREE.Vector2(size.width, size.height), 0.28, 0.35, 1.6));
     c.addPass(new OutputPass());
     return c;
   }, [gl, scene, camera]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -659,19 +731,19 @@ export function OfficeScene({ missions, selectedId, onSelect, onStationSelect, h
   useFrame(({ clock }) => { haloMat.opacity = reduced ? 0.16 : 0.16 + Math.sin(clock.elapsedTime * 1.4) * 0.06; });
   return (
     <>
-      <color attach="background" args={['#0f110b']} />
-      <fog attach="fog" args={['#0f110b', cam.position[1] * 1.5, cam.position[1] * 3]} />
+      <color attach="background" args={['#bfe0f2']} />
+      <fog attach="fog" args={['#bfe0f2', cam.position[1] * 2.2, cam.position[1] * 4.5]} />
       <StudioEnvironment />
       <Bloom />
-      <hemisphereLight args={['#f1ead6', '#1a1c12', 0.6]} />
-      <directionalLight position={[minX - 4, 16, maxZ + 6]} intensity={1.6} color="#ffffff" castShadow
+      <hemisphereLight args={['#dcefff', '#6f8a4a', 0.6]} />
+      {/* warm late-morning sun from the front left: long soft toy shadows */}
+      <directionalLight position={[minX - 8, 32, maxZ + 10]} intensity={2.1} color="#fff0d6" castShadow
         shadow-mapSize={[2048, 2048]} shadow-bias={-0.0012} shadow-normalBias={0.06}
-        shadow-camera-left={-S} shadow-camera-right={S} shadow-camera-top={S} shadow-camera-bottom={-S} shadow-camera-near={1} shadow-camera-far={80} />
-      <directionalLight position={[maxX + 6, 6, minZ - 8]} intensity={0.5} color="#9ad8ff" />
-      {/* dark ground and the corridor between the two rows of rooms */}
-      <mesh geometry={G.box} material={M.ground} position={[(minX + maxX) / 2, -0.05, (minZ + maxZ) / 2]} scale={[maxX - minX + 40, 0.1, maxZ - minZ + 40]} receiveShadow dispose={null} />
-      <mesh geometry={G.box} material={M.corridor} position={[(minX + maxX) / 2, 0.005, 0]} scale={[maxX - minX, 0.01, 2.4]} receiveShadow dispose={null} />
-      {[-1.2, 1.2].map((z) => <mesh key={z} geometry={G.box} material={glow('#e8b23a', 0.45)} position={[(minX + maxX) / 2, 0.012, z]} scale={[maxX - minX - 0.4, 0.004, 0.025]} dispose={null} />)}
+        shadow-camera-left={-S} shadow-camera-right={S} shadow-camera-top={S} shadow-camera-bottom={-S} shadow-camera-near={1} shadow-camera-far={100} />
+      <directionalLight position={[maxX + 6, 6, minZ - 8]} intensity={0.45} color="#bcdcff" />
+      <Island minX={minX} maxX={maxX} minZ={minZ} maxZ={maxZ} />
+      {/* packed-dirt road between the two rows of rooms, with painted hazard lines */}
+      <mesh geometry={rbox(maxX - minX + 6, 0.04, 2.6)} material={M.corridor} position={[(minX + maxX) / 2, 0.01, 0]} receiveShadow dispose={null} />
       {plan.rooms.map((r) => (
         <RoomView key={r.id} room={r} bots={plan.bots} missions={byId} hovered={hover?.kind === 'structure' && hover.id === r.id}
           accent={accentFor(r.id)} onHover={setHover} onPick={() => r.kind === 'team' && onStationSelect(r.id)}

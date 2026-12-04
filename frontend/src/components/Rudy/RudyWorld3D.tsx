@@ -83,13 +83,13 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
 
   if (!supported) return null;
   const view = (
-    <div className={`${full ? 'fixed inset-0 z-[9999] h-screen' : 'relative h-[min(72vh,52rem)] min-h-[30rem] rounded-lg'} w-full overflow-hidden bg-[#0f110b] outline-none focus-visible:ring-2 focus-visible:ring-[#38e1ff]`}
+    <div className={`${full ? 'fixed inset-0 z-[9999] h-screen' : 'relative h-[min(72vh,52rem)] min-h-[30rem] rounded-lg'} w-full overflow-hidden bg-[#bfe0f2] outline-none focus-visible:ring-2 focus-visible:ring-[#38e1ff]`}
       tabIndex={0} role="application" onKeyDown={onKeyDown} onPointerMove={() => keyInspect && setKeyInspect(false)}
       aria-label="RUDY Office 3D view: every bot at its desk, bots that need a yes in Approvals, idle bots in the Lounge. Use the left and right arrow keys to step through workers; the worker list button shows every worker as text.">
       <Canvas key={mode} shadows="soft" dpr={[1, 1.75]} frameloop={visible ? 'always' : 'never'}
         camera={{ position: cam.position, fov: cam.fov, near: 0.1, far: 400 }}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
-        onCreated={({ gl }) => { gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.25; }}
+        onCreated={({ gl }) => { gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05; }}
         onPointerMissed={() => setHover(null)}>
         <OfficeScene missions={shown} selectedId={selectedId} onSelect={onSelect} onStationSelect={onStationSelect}
           hover={hover} setHover={setHover} reduced={reduced} focus={focus} onFocus={fly} />
