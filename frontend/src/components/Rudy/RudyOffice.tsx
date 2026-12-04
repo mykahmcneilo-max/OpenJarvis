@@ -521,7 +521,7 @@ const accentFor = (id: string) => { let h = 0; for (const c of id) h = (h * 31 +
 /** Camera that frames the whole office from the front, three-quarter high, like a dollhouse. */
 export function officeCamera(plan: OfficePlan): { position: V3; fov: number } {
   const span = Math.max(plan.width, plan.depth * 1.7, 12);
-  const dist = span * 1.05;
+  const dist = span * 0.82;
   return { position: [0, dist * 0.78, dist * 0.82], fov: 34 };
 }
 
