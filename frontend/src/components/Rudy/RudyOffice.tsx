@@ -3,12 +3,18 @@ import { useFrame, useLoader, useThree, type ThreeEvent } from '@react-three/fib
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { RudyGlbAgent, type AgentClip } from './RudyGlbAgent';
+const SOLDIER_SCALE = 1.3;
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { HorizontalTiltShiftShader } from 'three/examples/jsm/shaders/HorizontalTiltShiftShader.js';
+import { VerticalTiltShiftShader } from 'three/examples/jsm/shaders/VerticalTiltShiftShader.js';
+import { VignetteShader } from 'three/examples/jsm/shaders/VignetteShader.js';
 import type { RudyMission } from '../../lib/rudy-feed';
 import { Controls, type Focus, type Hover } from './rudy-3d-kit';
 import { FACING, planOffice, route, tagName, type BotPlan, type OfficePlan, type Room, type Vec2 } from './office-layout';
@@ -229,12 +235,6 @@ function DeskSet({ desk, seat, working }: { desk: Vec2; seat: Vec2; working: boo
         <Box p={[0, -0.02 + 0.77, -0.12]} s={[0.4, 0.015, 0.14]} m={M.pale} shadow={false} />
         <Cyl p={[0.48, 0.8, -0.1]} r={0.04} h={0.1} m={M.mug} shadow={false} />
       </group>
-      <group position={[seat[0], 0.06, seat[1]]}>
-        <Box p={[0, 0.44, 0]} s={[0.46, 0.07, 0.44]} m={M.pale} />
-        <Box p={[0, 0.76, -0.22]} s={[0.44, 0.5, 0.06]} m={M.pale} r={[-0.08, 0, 0]} />
-        <Cyl p={[0, 0.22, 0]} r={0.03} h={0.4} m={M.metal} shadow={false} />
-        <Cyl p={[0, 0.02, 0]} r={0.22} h={0.03} m={M.metal} shadow={false} />
-      </group>
     </group>
   );
 }
@@ -292,6 +292,20 @@ function Island({ minX, maxX, minZ, maxZ }: { minX: number; maxX: number; minZ: 
 
 // ── army props ──────────────────────────────────────────────────────────────────────────────────────────────────
 /** A curved wall of sandbags, two layers, offset like real bricks. */
+const tentCanvas = phys('#6b7a3c', 0.9); const tentDark = phys('#2c3220', 0.95);
+const G_prism = new THREE.CylinderGeometry(1, 1, 1, 3, 1); // lies on its side as a ridge tent
+/** Olive ridge tent: canvas prism with a dark doorway, stakes and a ridge pole. */
+function ArmyTent({ p, yaw = 0 }: { p: V3; yaw?: number }) {
+  return (
+    <group position={p} rotation={[0, yaw, 0]}>
+      <mesh geometry={G_prism} material={tentCanvas} position={[0, 0.62, 0]} rotation={[Math.PI / 2, 0, Math.PI / 2]} scale={[1.25, 2.6, 1.25]} castShadow receiveShadow dispose={null} />
+      <mesh geometry={G_prism} material={tentDark} position={[1.31, 0.42, 0]} rotation={[Math.PI / 2, 0, Math.PI / 2]} scale={[0.62, 0.02, 0.62]} dispose={null} />
+      <Box p={[0, 1.88, 0]} s={[2.75, 0.05, 0.05]} m={M.crateBand} />
+      {[-1, 1].flatMap((sx) => [-1, 1].map((sz) => <Box key={`${sx}${sz}`} p={[sx * 1.45, 0.08, sz * 1.35]} s={[0.06, 0.16, 0.06]} m={M.crateBand} shadow={false} />))}
+    </group>
+  );
+}
+
 function Sandbags({ p, n = 4, yaw = 0 }: { p: V3; n?: number; yaw?: number }) {
   return (
     <group position={p} rotation={[0, yaw, 0]}>
@@ -492,12 +506,12 @@ function LoungeDressing({ room }: { room: Room }) {
         );
       })}
       <Suspense fallback={null}>
-        <Kenney name="tent-canvas" p={[x0 + w - 1.7, 0, z0 + 1.9]} s={5.2} r={-Math.PI / 2} />
-        <Kenney name="tent-canvas" p={[x0 + w - 1.7, 0, z0 + d - 1.9]} s={5.2} r={-Math.PI / 2} />
         <Kenney name="campfire-pit" p={[x0 + 1.8, 0, z0 + d - 1.8]} s={4} />
         <Kenney name="bedroll" p={[x0 + 0.9, 0, z0 + d - 3.4]} s={3} r={0.3} />
         <Kenney name="barrel" p={[x0 + w - 0.5, 0, z0 + d / 2]} />
       </Suspense>
+      <ArmyTent p={[x0 + w - 1.6, 0.06, z0 + 2.0]} />
+      <ArmyTent p={[x0 + w - 1.6, 0.06, z0 + d - 2.0]} />
       <pointLight position={[x0 + 1.8, 0.8, z0 + d - 1.8]} color="#ff9c4a" intensity={3} distance={4} />
       <mesh geometry={G.sphere} material={glow('#ff9c4a', 2.5)} position={[x0 + 1.8, 0.35, z0 + d - 1.8]} scale={[0.22, 0.3, 0.22]} dispose={null} />
       <Plant p={[x0 + w - 0.5, 0, z0 + 0.6]} s={1.1} />
@@ -521,6 +535,7 @@ function Bot({ plan, bot, mission, selected, hovered, onHover, onPick, reduced, 
   const color = statusColor(status);
   const nav = useRef<{ path: Vec2[]; at: { roomId: string; at: Vec2 }; linger: number; n: number }>({ path: [], at: { roomId: bot.roomId, at: bot.spot }, linger: 4, n: 0 });
   const [seated, setSeated] = useState(bot.goal === 'desk');
+  const [clip, setClip] = useState<AgentClip>('idle');
   // First mount: stand at the goal. Later goal changes: walk there through the corridor.
   useLayoutEffect(() => {
     const g = root.current; const N = nav.current;
@@ -566,6 +581,9 @@ function Bot({ plan, bot, mission, selected, hovered, onHover, onPick, reduced, 
     if (!moving) g.rotation.y += Math.atan2(Math.sin(FACING - g.rotation.y), Math.cos(FACING - g.rotation.y)) * Math.min(1, dt * 5);
     const sit = !moving && !N.path.length && bot.goal === 'desk';
     if (sit !== seated) setSeated(sit);
+    const want: AgentClip = moving ? 'walk' : selected ? 'done' : bot.goal === 'approvals' ? 'wait'
+      : bot.goal === 'desk' && working ? 'work' : 'idle';
+    if (want !== clip) setClip(want);
     // Pose: sitting on the chair, walking, typing, idling, or a hand up at Approvals.
     const still = reduced ? 0 : 1;
     R.body.position.y = sit ? 0.06 : moving ? Math.abs(Math.sin(t * 9)) * 0.035 * still : Math.sin(t * 1.6) * 0.008 * still;
@@ -596,49 +614,9 @@ function Bot({ plan, bot, mission, selected, hovered, onHover, onPick, reduced, 
       onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onPick(); }}>
       <mesh geometry={G.cyl} visible={false} position={[0, 0.7, 0]} scale={[0.4, 1.4, 0.4]} dispose={null} />
       {(selected || hovered) && <mesh geometry={G.ring} material={glow(selected ? EYE : '#ffffff', selected ? 2 : 1)} position={[0, 0.01, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={0.5} dispose={null} />}
-      <group ref={(o) => { rig.current.body = o; }} scale={1.36}>
-        {/* legs */}
-        {([['legL', -0.12], ['legR', 0.12]] as const).map(([k, x]) => (
-          <group key={k} ref={(o) => { rig.current[k] = o; }} position={[x, 0.42, 0]}>
-            <mesh geometry={G.limb} material={body} position={[0, -0.19, 0]} scale={[0.105, 0.17, 0.105]} castShadow dispose={null} />
-            <mesh geometry={G.sphere} material={body} position={[0, -0.37, 0.04]} scale={[0.12, 0.075, 0.15]} castShadow dispose={null} />
-          </group>
-        ))}
-        <mesh geometry={G.torso} material={body} position={[0, 0.72, 0]} castShadow dispose={null} />
-        {/* field pack, belt with a brass buckle, rank stripes on the chest */}
-        <Box p={[0, 0.78, -0.27]} s={[0.36, 0.4, 0.16]} m={M.helmet} />
-        <mesh geometry={G.band} material={M.dark} position={[0, 0.5, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[0.262, 0.262, 0.16]} dispose={null} />
-        <mesh geometry={G.box} material={M.brass} position={[0, 0.5, 0.27]} scale={[0.07, 0.05, 0.02]} dispose={null} />
-        {(officer ? [0, 1, 2] : [0]).map((k) => <mesh key={k} geometry={G.box} material={glow(officer ? '#e8c95a' : accent, 0.6)} position={[0.12, 0.88 - k * 0.045, 0.255]} rotation={[0, 0.35, 0]} scale={[0.09, 0.02, 0.01]} dispose={null} />)}
-        {/* arms */}
-        {([['armL', -0.32], ['armR', 0.32]] as const).map(([k, x]) => (
-          <group key={k} ref={(o) => { rig.current[k] = o; }} position={[x, 0.92, 0]}>
-            <mesh geometry={G.limb} material={body} position={[0, -0.15, 0]} scale={[0.085, 0.12, 0.085]} castShadow dispose={null} />
-            <mesh geometry={G.sphere} material={body} position={[0, -0.31, 0]} scale={0.095} dispose={null} />
-            {k === 'armR' && bot.goal === 'lounge' && <Cyl p={[0, -0.4, 0.06]} r={0.045} h={0.1} m={M.mug} />}
-            {k === 'armL' && <mesh geometry={G.band} material={glow(accent, 0.5)} position={[0, -0.1, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[0.09, 0.09, 0.13]} dispose={null} />}
-          </group>
-        ))}
-        {/* head: big rounded shell, black glossy visor, two cyan eyes */}
-        <group ref={(o) => { rig.current.head = o; }} position={[0, 1.3, 0]}>
-          <mesh geometry={G.sphere} material={body} scale={[0.44, 0.38, 0.4]} castShadow dispose={null} />
-          <mesh geometry={G.visor} material={M.botVisor} scale={[0.447, 0.386, 0.406]} dispose={null} />
-          {officer ? <>
-            {/* officer's peaked cap with a brass badge */}
-            <Cyl p={[0, 0.3, 0]} r={0.36} h={0.16} m={botMat(KHAKI)} />
-            <Cyl p={[0, 0.37, 0.02]} r={0.4} h={0.05} m={M.helmet} />
-            <mesh geometry={G.helmet} material={M.dark} position={[0, 0.235, 0.2]} rotation={[0.5, 0, 0]} scale={[0.26, 0.07, 0.2]} dispose={null} />
-            <mesh geometry={G.sphere} material={M.brass} position={[0, 0.31, 0.36]} scale={[0.05, 0.05, 0.015]} dispose={null} />
-          </> : <>
-            {/* steel helmet with a rim and a unit-colour stripe */}
-            <mesh geometry={G.helmet} material={M.helmet} position={[0, 0.1, -0.02]} scale={[0.43, 0.31, 0.41]} castShadow dispose={null} />
-            <mesh geometry={G.band} material={M.helmet} position={[0, 0.1, -0.02]} rotation={[Math.PI / 2, 0, 0]} scale={[0.42, 0.4, 0.12]} dispose={null} />
-            <mesh geometry={G.band} material={glow(accent, 0.55)} position={[0, 0.19, -0.02]} rotation={[Math.PI / 2, 0, 0]} scale={[0.37, 0.35, 0.12]} dispose={null} />
-            {/* unit-colour dot on the crown so units read from the overview camera */}
-            <mesh geometry={G.sphere} material={glow(accent, 0.55)} position={[0, 0.4, -0.02]} scale={[0.11, 0.03, 0.11]} dispose={null} />
-          </>}
-          {[-0.12, 0.12].map((x) => <mesh key={x} geometry={G.sphere} material={eye} position={[x, 0.03, 0.392]} rotation={[0, x * 2.2, 0]} scale={[0.062, status === 'done' ? 0.016 : 0.078, 0.02]} dispose={null} />)}
-        </group>
+      <group ref={(o) => { rig.current.body = o; }}>
+        {/* rigged, animated low-poly soldier (Quaternius CC0, public/rudy/models); officers use the officer figure */}
+        <Suspense fallback={null}><RudyGlbAgent clip={clip} tint={accent} officer={officer} scale={SOLDIER_SCALE} /></Suspense>
       </group>
       {!showTag && status !== 'done' && <mesh geometry={G.sphere} material={glow(color, 2)} position={[0, 2.12, 0]} scale={0.08} dispose={null} />}
       <Pill text={`${officer ? 'CPT' : 'PVT'} ${tagName(mission).toUpperCase()}`} dot={color} position={[0, 2.32, 0]} height={0.42} visible={showTag} />
@@ -654,11 +632,11 @@ const accentFor = (id: string) => { let h = 0; for (const c of id) h = (h * 31 +
 /** Camera: three-quarter from the front-left and high, like the reference office. */
 export function officeCamera(plan: OfficePlan): { position: V3; fov: number; target: V3 } {
   const span = Math.max(plan.width, plan.depth * 1.6, 12);
-  const dist = span * 1.16;
+  const dist = span * 0.84;
   const xs = plan.rooms.flatMap((r) => [r.x0, r.x0 + r.w]); const zs = plan.rooms.flatMap((r) => [r.z0, r.z0 + r.d]);
   const cx = xs.length ? (Math.min(...xs) + Math.max(...xs)) / 2 : 0;
   const cz = zs.length ? (Math.min(...zs) + Math.max(...zs)) / 2 : 0;
-  return { position: [cx - dist * 0.3, dist * 0.72, cz + dist * 0.78], fov: 34, target: [cx, -0.5, cz + dist * 0.085] };
+  return { position: [cx - dist * 0.3, dist * 0.72, cz + dist * 0.78], fov: 34, target: [cx, -0.5, cz + dist * 0.05] };
 }
 
 function FrameOnce({ position, target }: { position: V3; target: V3 }) {
@@ -688,6 +666,7 @@ function StudioEnvironment() {
 /** Post: ambient occlusion, then bloom so the neon edges, eyes and screens glow like the reference (free, three.js passes). */
 function Bloom() {
   const { gl, scene, camera, size } = useThree();
+  const tilt = useMemo<{ h?: ShaderPass; v?: ShaderPass }>(() => ({}), []);
   const composer = useMemo(() => {
     const c = new EffectComposer(gl);
     c.addPass(new RenderPass(scene, camera));
@@ -704,10 +683,21 @@ function Bloom() {
     };
     c.addPass(ao);
     c.addPass(new UnrealBloomPass(new THREE.Vector2(size.width, size.height), 0.28, 0.35, 1.6));
+    // Tilt-shift: blur the top and bottom of the frame so the base reads as a miniature on a table.
+    const th = new ShaderPass(HorizontalTiltShiftShader); const tv = new ShaderPass(VerticalTiltShiftShader);
+    th.uniforms.h.value = 1.1 / size.width; tv.uniforms.v.value = 1.1 / size.height; th.uniforms.r.value = 0.55; tv.uniforms.r.value = 0.55;
+    tilt.h = th; tilt.v = tv;
+    c.addPass(th); c.addPass(tv);
+    const vig = new ShaderPass(VignetteShader); vig.uniforms.offset.value = 0.95; vig.uniforms.darkness.value = 1.15;
+    c.addPass(vig);
     c.addPass(new OutputPass());
     return c;
   }, [gl, scene, camera]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { composer.setPixelRatio(gl.getPixelRatio()); composer.setSize(size.width, size.height); }, [composer, gl, size.width, size.height]);
+  useEffect(() => {
+    composer.setPixelRatio(gl.getPixelRatio()); composer.setSize(size.width, size.height);
+    if (tilt.h) tilt.h.uniforms.h.value = 1.1 / size.width;
+    if (tilt.v) tilt.v.uniforms.v.value = 1.1 / size.height;
+  }, [composer, gl, size.width, size.height]);
   useEffect(() => () => composer.dispose(), [composer]);
   useFrame((_, dt) => composer.render(dt), 1);
   return null;
@@ -740,7 +730,7 @@ export function OfficeScene({ missions, selectedId, onSelect, onStationSelect, h
       <hemisphereLight args={['#dcefff', '#6f8a4a', 0.6]} />
       {/* warm late-morning sun from the front left: long soft toy shadows */}
       <directionalLight position={[minX - 8, 32, maxZ + 10]} intensity={2.1} color="#fff0d6" castShadow
-        shadow-mapSize={[2048, 2048]} shadow-bias={-0.0012} shadow-normalBias={0.06}
+        shadow-mapSize={[4096, 4096]} shadow-bias={-0.0012} shadow-normalBias={0.06}
         shadow-camera-left={-S} shadow-camera-right={S} shadow-camera-top={S} shadow-camera-bottom={-S} shadow-camera-near={1} shadow-camera-far={100} />
       <directionalLight position={[maxX + 6, 6, minZ - 8]} intensity={0.45} color="#bcdcff" />
       <Island minX={minX} maxX={maxX} minZ={minZ} maxZ={maxZ} />
@@ -751,7 +741,7 @@ export function OfficeScene({ missions, selectedId, onSelect, onStationSelect, h
           accent={accentFor(r.id)} onHover={setHover} onPick={() => r.kind === 'team' && onStationSelect(r.id)}
           onFly={() => onFocus([r.x0 + r.w / 2, 0, r.z0 + r.d / 2])} />
       ))}
-      {plan.bots.map((b) => {
+      {plan.bots.filter((b) => b.goal === 'desk').map((b) => {
         const m = byId.get(b.missionId)!;
         return <DeskSet key={`d-${b.missionId}`} desk={b.desk.desk} seat={b.desk.seat} working={officeStatus(m.status) === 'working' && b.goal === 'desk'} />;
       })}
