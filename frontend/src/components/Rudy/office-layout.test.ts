@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest';
+import type { RudyMission } from '../../lib/rudy-feed';
+import { CORRIDOR, goalFor, planOffice, roomAt, route, tagName } from './office-layout';
+
+const m = (id: string, status: string, department = 'reliability'): RudyMission =>
+  ({ id, status, department, playbook: `p.${id}`, worker: `${id}-bot (x)`, step: 0, total_steps: 1 }) as RudyMission;
+
+const missions = [
+  ...Array.from({ length: 9 }, (_, i) => m(`r${i}`, i % 3 ? 'done' : 'working')),
+  ...Array.from({ length: 5 }, (_, i) => m(`s${i}`, 'blocked', 'school')),
+  m('q1', 'queued', 'hq'), m('w1', 'working', 'hq'),
+];
+
+describe('office plan', () => {
+  const plan = planOffice(missions);
+
+  it('has a room per team plus Approvals and the Lounge, with no overlaps', () => {
+    expect(plan.rooms.map((r) => r.id).sort()).toEqual(['approvals', 'hq', 'lounge', 'reliability', 'school']);
+    for (const a of plan.rooms) for (const b of plan.rooms) {
+      if (a === b) continue;
+      const overlap = a.x0 < b.x0 + b.w && b.x0 < a.x0 + a.w && a.z0 < b.z0 + b.d && b.z0 < a.z0 + a.d;
+      expect(overlap, `${a.id} vs ${b.id}`).toBe(false);
+    }
+    // the corridor stays clear
+    for (const r of plan.rooms) expect(r.z0 >= CORRIDOR / 2 - 1e-9 || r.z0 + r.d <= -CORRIDOR / 2 + 1e-9).toBe(true);
+  });
+
+  it('gives every bot its own desk inside its team room', () => {
+    const seats = new Set(plan.bots.map((b) => b.desk.seat.join(',')));
+    expect(seats.size).toBe(missions.length);
+    for (const b of plan.bots) expect(roomAt(plan, b.desk.seat)).toBe(b.desk.roomId);
+  });
+
+  it('sends bots where their status says (BagIdea spatial states)', () => {
+    const by = new Map(plan.bots.map((b) => [b.missionId, b]));
+    expect(by.get('r0')!.goal).toBe('desk');
+    expect(by.get('r0')!.spot).toEqual(by.get('r0')!.desk.seat);
+    expect(by.get('s0')!.goal).toBe('approvals');
+    expect(roomAt(plan, by.get('s0')!.spot)).toBe('approvals');
+    expect(by.get('q1')!.goal).toBe('lounge');
+    expect(roomAt(plan, by.get('q1')!.spot)).toBe('lounge');
+    const queue = plan.bots.filter((b) => b.goal === 'approvals').map((b) => b.spot.join(','));
+    expect(new Set(queue).size).toBe(queue.length);
+  });
+
+  it('keeps a desk when the status changes', () => {
+    const later = planOffice(missions.map((x) => (x.id === 'r1' ? { ...x, status: 'blocked' } : x)));
+    expect(later.bots.find((b) => b.missionId === 'r1')!.desk).toEqual(plan.bots.find((b) => b.missionId === 'r1')!.desk);
+  });
+
+  it('routes through the corridor and ends at the target', () => {
+    const b = plan.bots.find((x) => x.missionId === 's0')!;
+    const path = route(plan, { roomId: b.desk.roomId, at: b.desk.seat }, { roomId: 'approvals', at: b.spot });
+    expect(path[path.length - 1]).toEqual(b.spot);
+    expect(path.some((p) => p[1] === 0)).toBe(true);
+  });
+
+  it('maps status to goal and shortens names', () => {
+    expect(goalFor('working')).toBe('desk');
+    expect(goalFor('waiting')).toBe('approvals');
+    expect(goalFor('queued')).toBe('lounge');
+    expect(tagName({ worker: 'rel-2 (regression)', playbook: 'x.y' })).toBe('rel-2');
+    expect(tagName({ worker: '', playbook: 'school.report' })).toBe('report');
+  });
+
+  it('copes with no missions', () => {
+    const empty = planOffice([]);
+    expect(empty.bots).toEqual([]);
+    expect(empty.rooms.length).toBeGreaterThanOrEqual(3);
+  });
+});
