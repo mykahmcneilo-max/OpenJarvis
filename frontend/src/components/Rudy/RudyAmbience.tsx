@@ -108,6 +108,38 @@ export function IntroSweep({ home, reduced }: { home: [number, number, number]; 
   return null;
 }
 
+/** Daylight for a local time: 0 from 20:00 to 06:00, rising to 1 at 13:00 and falling back. */
+export function daylight(date: Date): number {
+  const h = date.getHours() + date.getMinutes() / 60;
+  if (h >= 20 || h < 6) return 0;
+  return Math.sin(((h - 6) / 14) * Math.PI);
+}
+
+const DAY_SKY = new THREE.Color('#8fd3ff'); const NIGHT_SKY = new THREE.Color('#0b1430');
+
+/** Day/night cycle tied to the local clock: sky, fog and a fill light follow the hour. Checks the clock once a minute; restores the old background on unmount. */
+export function RudyDayNight() {
+  const scene = useThree((s) => s.scene);
+  const light = useRef<THREE.HemisphereLight>(null);
+  const last = useRef(-1);
+  const sky = useMemo(() => new THREE.Color(), []);
+  useEffect(() => {
+    const prev = scene.background;
+    return () => { scene.background = prev; };
+  }, [scene]);
+  useFrame(() => {
+    const now = new Date(); const minute = now.getHours() * 60 + now.getMinutes();
+    if (minute === last.current) return;
+    last.current = minute;
+    const d = daylight(now);
+    sky.copy(NIGHT_SKY).lerp(DAY_SKY, d);
+    scene.background = sky;
+    if (scene.fog) scene.fog.color.copy(sky);
+    if (light.current) light.current.intensity = 0.1 + d * 0.5;
+  });
+  return <hemisphereLight ref={light} args={['#ffffff', '#3a5a40', 0.1]} />;
+}
+
 /** One celebratory fountain of sparks where a mission just finished. Owns and disposes its geometry and material. */
 export function RudyBurst({ at, reduced, onDone }: { at: [number, number, number]; reduced: boolean; onDone: () => void }) {
   const { geo, vel, pos } = useMemo(() => {
