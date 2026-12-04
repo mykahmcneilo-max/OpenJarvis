@@ -48,7 +48,7 @@ const M = {
   sandDark: phys('#9a8657', 0.97),
   crate: phys('#7a5c35', 0.85),
   crateBand: phys('#4f3b22', 0.8),
-  helmet: phys('#55663a', 0.55, { clearcoat: 0.3 }), // matte olive helmet over the glossy toy body
+  helmet: phys('#4a6a2a', 0.5, { clearcoat: 0.4 }), // matte olive helmet over the glossy toy body
   brass: phys('#c9a227', 0.3, { metalness: 0.9 }),
   stripeRed: phys('#c23a2b', 0.5),
   stripeWhite: phys('#e9e4d4', 0.5),
@@ -85,7 +85,7 @@ function glow(color: string, intensity = 2) {
 const botMats = new Map<string, THREE.MeshPhysicalMaterial>();
 function botMat(color: string) {
   if (!botMats.has(color)) {
-    botMats.set(color, new THREE.MeshPhysicalMaterial({ color, metalness: 0.15, roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.08 }));
+    botMats.set(color, new THREE.MeshPhysicalMaterial({ color, metalness: 0.05, roughness: 0.38, clearcoat: 0.6, clearcoatRoughness: 0.15 }));
   }
   return botMats.get(color)!;
 }
@@ -93,7 +93,7 @@ function botMat(color: string) {
 /** Status for the office: blocked reads as waiting (troubleshooting lives elsewhere, no alarm red in the room). */
 const officeStatus = (s: string) => (s === 'blocked' ? 'waiting' : s);
 const EYE = '#a6ff7a'; // night-vision green
-const OLIVE = '#5d6e36';
+const OLIVE = '#6f9a3a'; // plastic army-man green
 const KHAKI = '#b8a46c';
 const flagMats = new Map<string, THREE.MeshStandardMaterial>();
 const flagMat = (c: string) => {
@@ -596,7 +596,7 @@ function Bot({ plan, bot, mission, selected, hovered, onHover, onPick, reduced, 
       onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onPick(); }}>
       <mesh geometry={G.cyl} visible={false} position={[0, 0.7, 0]} scale={[0.4, 1.4, 0.4]} dispose={null} />
       {(selected || hovered) && <mesh geometry={G.ring} material={glow(selected ? EYE : '#ffffff', selected ? 2 : 1)} position={[0, 0.01, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={0.5} dispose={null} />}
-      <group ref={(o) => { rig.current.body = o; }} scale={1.18}>
+      <group ref={(o) => { rig.current.body = o; }} scale={1.36}>
         {/* legs */}
         {([['legL', -0.12], ['legR', 0.12]] as const).map(([k, x]) => (
           <group key={k} ref={(o) => { rig.current[k] = o; }} position={[x, 0.42, 0]}>
@@ -631,9 +631,11 @@ function Bot({ plan, bot, mission, selected, hovered, onHover, onPick, reduced, 
             <mesh geometry={G.sphere} material={M.brass} position={[0, 0.31, 0.36]} scale={[0.05, 0.05, 0.015]} dispose={null} />
           </> : <>
             {/* steel helmet with a rim and a unit-colour stripe */}
-            <mesh geometry={G.helmet} material={M.helmet} position={[0, 0.1, -0.02]} scale={[0.46, 0.33, 0.44]} castShadow dispose={null} />
+            <mesh geometry={G.helmet} material={M.helmet} position={[0, 0.1, -0.02]} scale={[0.43, 0.31, 0.41]} castShadow dispose={null} />
             <mesh geometry={G.band} material={M.helmet} position={[0, 0.1, -0.02]} rotation={[Math.PI / 2, 0, 0]} scale={[0.42, 0.4, 0.12]} dispose={null} />
-            <mesh geometry={G.band} material={glow(accent, 0.3)} position={[0, 0.2, -0.02]} rotation={[Math.PI / 2, 0, 0]} scale={[0.39, 0.37, 0.07]} dispose={null} />
+            <mesh geometry={G.band} material={glow(accent, 0.55)} position={[0, 0.19, -0.02]} rotation={[Math.PI / 2, 0, 0]} scale={[0.37, 0.35, 0.12]} dispose={null} />
+            {/* unit-colour dot on the crown so units read from the overview camera */}
+            <mesh geometry={G.sphere} material={glow(accent, 0.55)} position={[0, 0.4, -0.02]} scale={[0.11, 0.03, 0.11]} dispose={null} />
           </>}
           {[-0.12, 0.12].map((x) => <mesh key={x} geometry={G.sphere} material={eye} position={[x, 0.03, 0.392]} rotation={[0, x * 2.2, 0]} scale={[0.062, status === 'done' ? 0.016 : 0.078, 0.02]} dispose={null} />)}
         </group>
