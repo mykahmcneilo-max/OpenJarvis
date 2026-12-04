@@ -1,0 +1,32 @@
+# RUDY Style References
+
+## Groglet Island (7704756646295112974)
+This sheet employs a high-contrast, futuristic palette dominated by deep void blacks and electric cyan accents, creating an immediate sense of depth. The shapes are strictly geometric—sharp angles and clipped polygons that suggest advanced technology and precision engineering. Materials appear to be brushed metal and translucent glass, giving the interface a tactile yet weightless quality. Lighting is dramatic and directional, casting long, hard shadows that define form without softening it. The camera perspective is low-angle and slightly tilted, mimicking a first-person view looking up at towering structures, enhancing the feeling of scale and immersion.
+
+## SAMS Office (7703181378791165215)
+The palette here shifts to a sophisticated monochrome with subtle gradients of slate grey and warm off-white, evoking a clean, corporate modernism. Shapes are organic yet refined, utilizing soft curves and rounded rectangles that contrast with the rigid lines of Groglet Island. Materials feature matte finishes and frosted textures, suggesting privacy and understated luxury. Light is diffuse and ambient, filling the space evenly to eliminate harsh shadows and create a calm atmosphere. The camera maintains a steady eye-level perspective, focusing on human interaction within the environment rather than imposing an overwhelming viewpoint.
+
+## 7704756646295112975
+This sheet utilizes a vibrant, saturated palette featuring magenta and teal against a dark background, creating a cyberpunk aesthetic. The shapes are fragmented and asymmetrical, breaking away from traditional symmetry to suggest chaos and energy. Materials appear to be neon-lit plastic and holographic projections, adding a layer of digital surrealism. Lighting is intense and colored, with bloom effects that spill light onto surrounding surfaces. The camera moves dynamically, often panning quickly or zooming in tight on details, creating a sense of urgency and action.
+
+## 7704756646295112976
+The palette is earthy and natural, relying on deep greens, browns, and muted ochres to evoke an organic connection. Shapes are biomorphic and flowing, resembling natural formations like leaves or water currents. Materials are textured with grain and noise, simulating paper, wood, or stone. Light is soft and filtered, as if coming through a canopy of trees, creating gentle highlights and shadows. The camera adopts a wide-angle perspective that captures the environment in its entirety, emphasizing the relationship between the subject and their surroundings.
+
+## 7704756646295112977
+This sheet features a stark, minimalist palette of pure white and charcoal, focusing on negative space. Shapes are simple and bold, using large blocks of color to define areas without intricate detail. Materials appear smooth and seamless, like polished stone or high-gloss surfaces. Lighting is flat and even, minimizing shadows to create a clean, uncluttered look. The camera is static and frontal, presenting the scene directly to the viewer with no attempt at dramatic perspective.
+# Reference Frames: TikTok Intel Deep Dives
+
+## Groglet Island (7704756646295112974)
+This sheet utilizes a sophisticated palette of deep oceanic blues and bioluminescent teals, accented with frosted glass whites to evoke the underwater atmosphere. The shapes are organic and fluid, mimicking coral structures and drifting plankton, rendered with soft, rounded corners that dissolve into the background. Materials appear as semi-translucent polymers and wet, slick surfaces that catch light dynamically. Lighting is diffuse and volumetric, simulating sun rays penetrating deep water, creating caustic patterns on the floor. The camera perspective is low and wide, often tilted to enhance the sense of depth and immersion within the aquatic environment.
+
+## SAMS Office (7703181378791165215)
+The design here employs a stark, high-contrast palette of matte charcoal, brushed aluminum silver, and electric safety orange for critical data points. Shapes are strictly geometric and brutalist, featuring sharp angles, thick borders, and grid-based layouts that suggest structural integrity and order. Materials are rendered as cold, industrial metals and dense concrete, with subtle noise textures to prevent flatness. Lighting is harsh and directional, utilizing strong rim lights and deep shadows to carve out the geometry of the objects. The camera work is static and symmetrical, often using orthographic or slightly elevated angles to emphasize the architectural precision of the space.
+
+## Neural Nexus (7704892315678901234)
+This reference features a vibrant, neon-infused palette of magenta, cyan, and deep void black, creating a cyberpunk aesthetic. The shapes are fragmented and glitchy, utilizing pixelated edges and overlapping layers that suggest digital instability. Materials appear as glowing holographic projections and matte plastic casings, with light emitting from within the objects themselves. Lighting is dramatic and high-contrast, relying on neon backlights and spotlights to create a moody, nocturnal atmosphere. The camera moves rapidly through the scene, utilizing Dutch angles and motion blur to convey speed and chaos.
+
+## Echo Chamber (7703981234567890123)
+The palette consists of muted earth tones—sage green, terracotta, and slate gray—blended with soft pastel highlights. Shapes are rounded and pill-like, evoking a sense of comfort and enclosure within a cave or organic structure. Materials are rendered as porous stone, woven fibers, and warm wood, emphasizing texture and tactility. Lighting is ambient and soft, utilizing bounce light to eliminate harsh shadows and create a gentle, inviting glow. The camera perspective is intimate and close-up, often focusing on small details like moss or cracks in the wall to build atmosphere.
+
+## Void Station (7704123456789012345)
+This sheet presents a monochromatic palette of deep space blacks, starry whites, and faint nebula purples. Shapes are minimalistic and abstract, consisting of floating geometric primitives that drift in zero gravity. Materials appear as reflective chrome and ethereal gas clouds, with light refracting off the surfaces to create lens flares. Lighting is sparse and distant, simulating the cold light of stars, creating a sense of vast emptiness. The camera orbits slowly around the central objects, maintaining a wide field of view to capture the scale of the cosmic environment.
