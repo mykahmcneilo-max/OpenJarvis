@@ -28,7 +28,8 @@ import { labelY, terrainHeightAt, useTopY } from './grounding-react';
 import { RudyProgress } from './RudyProgress';
 import { RudyGlbAgent } from './RudyGlbAgent';
 import { BIOMES, BIOME_IDS, ISLANDS, cityBuildings, islandById, placeStations, type BiomeId } from './biome-layout';
-import { isLand, shoreT, type IslandKey } from './island-shape';
+import { isLand, type IslandKey } from './island-shape';
+import { deskSlot, lingerSeconds, spatialMode, wanderPoint } from './spatial-state';
 import { buildTowns } from './town-layout';
 import { RudyTownFolk } from './RudyTownFolk';
 import { RudyBridges } from './RudyBridges';
@@ -134,24 +135,35 @@ function StructureView({ s, hovered, onHover, onPick, onFly }: {
   );
 }
 
-/** Soldiers and bots read big enough to see and click from the battle-map camera, and they work: working units run a
- *  haul loop (build at the station, carry a crate to a drop spot, come back), the rest stroll about their station. */
+/** Soldiers and bots read big enough to see and click from the battle-map camera. Spatial states (BagIdea Office):
+ *  a working bot sits at its desk typing, a queued or waiting bot strolls slowly near its desk, a finished one stands by. */
 const UNIT_SCALE = 3.2;
 const WALK_SPEED = 5.2;
+const WANDER_SPEED = 1.5; // a slow stroll, so idle reads as idle and not as busy
 const SCRATCH = new THREE.Vector3(); // reused every frame instead of a clone per unit per frame
-const CRATE_GEO = new THREE.BoxGeometry(0.9, 0.7, 0.9);
-const CRATE_MAT = new THREE.MeshStandardMaterial({ color: '#b98c55', roughness: 0.8 });
+const DESK_TOP_GEO = new THREE.BoxGeometry(1, 0.08, 0.55);
+const DESK_LEG_GEO = new THREE.BoxGeometry(0.07, 1, 0.07);
+const DESK_SCREEN_GEO = new THREE.BoxGeometry(0.5, 0.32, 0.04);
+const DESK_WOOD = new THREE.MeshStandardMaterial({ color: '#c89a6a', roughness: 0.55 });
+const DESK_LEG = new THREE.MeshStandardMaterial({ color: '#5a4636', roughness: 0.7 });
+const DESK_SIZE = UNIT_SCALE * 0.85;
+const DESK_H = UNIT_SCALE * 0.5;
 
-/** Where a working unit drops its crate: about 9 units from its post toward its island's middle, fanned by its id. */
-function errandSpot(pos: [number, number], id: string): [number, number] {
-  let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
-  const isl = ISLANDS.reduce((best, i) => Math.hypot(i.center[0] - pos[0], i.center[1] - pos[1]) < Math.hypot(best.center[0] - pos[0], best.center[1] - pos[1]) ? i : best, ISLANDS[0]);
-  const base = Math.atan2(isl.center[1] - pos[1], isl.center[0] - pos[0]) + ((h % 7) - 3) * 0.28;
-  for (const len of [9, 6, 3.5]) {
-    const p: [number, number] = [pos[0] + Math.cos(base) * len, pos[1] + Math.sin(base) * len];
-    if (isLand(p[0], p[1]) && shoreT(isl.spec, p[0], p[1]) < 0.8) return p;
-  }
-  return [pos[0] + 2, pos[1]];
+/** The bot's desk at its post: warm wood top, dark legs and a screen that glows in the status colour while it works. */
+function UnitDesk({ pos, facing, color, lit }: { pos: THREE.Vector3; facing: number; color: string; lit: boolean }) {
+  const screen = useMemo(() => new THREE.MeshStandardMaterial({ color: '#1d2430', emissive: color, emissiveIntensity: lit ? 1.4 : 0.15, roughness: 0.3 }), [color, lit]);
+  useEffect(() => () => screen.dispose(), [screen]);
+  const off = UNIT_SCALE * 0.5; // in front of the seat, toward the station it faces
+  return (
+    <group position={[pos.x + Math.sin(facing) * off, pos.y, pos.z + Math.cos(facing) * off]} rotation={[0, facing, 0]} scale={DESK_SIZE}>
+      <mesh geometry={DESK_TOP_GEO} material={DESK_WOOD} position={[0, DESK_H / DESK_SIZE, 0]} castShadow receiveShadow dispose={null} />
+      {[[-0.44, -0.22], [0.44, -0.22], [-0.44, 0.22], [0.44, 0.22]].map(([x, z]) => (
+        <mesh key={`${x}${z}`} geometry={DESK_LEG_GEO} material={DESK_LEG} position={[x, DESK_H / DESK_SIZE / 2, z]} scale={[1, DESK_H / DESK_SIZE, 1]} castShadow dispose={null} />
+      ))}
+      <mesh geometry={DESK_SCREEN_GEO} material={screen} position={[0, DESK_H / DESK_SIZE + 0.2, 0.16]} castShadow dispose={null} />
+      {lit && <pointLight color={color} intensity={6} distance={UNIT_SCALE * 1.6} position={[0, DESK_H / DESK_SIZE + 0.3, -0.1]} />}
+    </group>
+  );
 }
 
 type Act = 'walk' | 'work' | 'wait' | 'idle';
@@ -160,13 +172,10 @@ function UnitView({ unit, officer, selected, onHover, onPick, reduced }: {
   unit: Unit; officer?: boolean; selected: boolean; onHover: (h: Hover) => void; onPick: () => void; reduced: boolean;
 }) {
   const root = useRef<THREE.Group>(null);
-  const crate = useRef<THREE.Mesh>(null);
   const rig = useAgentRig();
   const [act, setAct] = useState<Act>('wait');
   const [tx, tz] = unit.pos;
   const target = useMemo(() => new THREE.Vector3(tx, terrainHeightAt(tx, tz), tz), [tx, tz]);
-  const spot = useMemo(() => { const [x, z] = errandSpot([tx, tz], unit.id); return new THREE.Vector3(x, terrainHeightAt(x, z), z); }, [tx, tz, unit.id]);
-  const loop = useRef({ phase: 0, left: 2 + (unit.id.charCodeAt(unit.id.length - 1) % 5) * 0.6, goal: target.clone() });
   // Place once on mount; later status changes walk the unit to its new spot instead of jumping.
   useLayoutEffect(() => {
     const g = root.current;
@@ -178,50 +187,52 @@ function UnitView({ unit, officer, selected, onHover, onPick, reduced }: {
   // A stuck mission just waits on the map: no alarm colour or pose (troubleshooting lives elsewhere).
   const status = unit.mission.status === 'blocked' ? 'waiting' : unit.mission.status;
   const color = officer ? GOLD : statusColor(status);
-  const working = status === 'working';
-  const pose = working ? 'work' : 'idle';
-  useEffect(() => { loop.current.phase = 0; loop.current.goal.copy(target); }, [working, target]);
+  const mode = spatialMode(status, officer);
+  const working = mode === 'desk';
+  const stroll = useRef({ n: 0, left: lingerSeconds(unit.id, 0), goal: target.clone() });
+  // Any change of state sends the bot home to its desk first; a wanderer then sets off again from there.
+  useEffect(() => { const S = stroll.current; S.goal.copy(target); S.left = lingerSeconds(unit.id, S.n); }, [mode, target, unit.id]);
   useFrame(({ clock }, dt) => {
     const g = root.current;
     if (!g) return;
     const t = clock.elapsedTime + (unit.id.charCodeAt(0) % 10);
-    const L = loop.current;
-    // Phases: 0 at post, 1 carry out, 2 drop at the spot, 3 walk back. Non-workers stroll 0 -> 1 -> 3 without a crate.
-    if (!officer && !reduced && status !== 'done' && status !== 'cancelled') {
-      const arrived = SCRATCH.copy(L.goal).sub(g.position).length() < 0.3;
-      if (L.phase === 0 || L.phase === 2) { if (arrived) L.left -= dt; }
-      else if (arrived) { L.phase = L.phase === 1 ? 2 : 0; L.left = L.phase === 2 ? 1.6 : 3 + (unit.id.charCodeAt(0) % 4); }
-      if ((L.phase === 0 || L.phase === 2) && L.left <= 0) {
-        if (L.phase === 0) { L.phase = 1; L.goal.copy(working ? spot : SCRATCH.set((target.x + spot.x) / 2, target.y, (target.z + spot.z) / 2)); }
-        else { L.phase = 3; L.goal.copy(target); }
+    const S = stroll.current;
+    if (mode === 'wander' && !reduced) {
+      if (SCRATCH.copy(S.goal).sub(g.position).length() < 0.2 && (S.left -= dt) <= 0) {
+        S.n += 1;
+        // Every third stop is back at the desk, so a wanderer keeps returning to its seat.
+        const [x, z] = S.n % 3 === 0 ? [tx, tz] : wanderPoint([tx, tz], unit.id, S.n, isLand);
+        S.goal.set(x, terrainHeightAt(x, z), z);
+        S.left = lingerSeconds(unit.id, S.n);
       }
-      if (L.phase === 3 && arrived) { L.phase = 0; L.left = (working ? 3 : 6) + (unit.id.charCodeAt(0) % 4); }
-    } else L.goal.copy(target);
-    const delta = SCRATCH.copy(L.goal).sub(g.position);
+    } else S.goal.copy(target);
+    const delta = SCRATCH.copy(S.goal).sub(g.position);
     const dist = delta.length();
     const moving = dist > 0.05 && !reduced;
-    const next: Act = moving ? 'walk' : officer ? 'idle' : working ? 'work' : 'wait';
+    const next: Act = moving ? 'walk' : officer ? 'idle' : working ? 'work' : mode === 'wander' ? 'idle' : 'wait';
     if (next !== act) setAct(next);
-    if (crate.current) crate.current.visible = !officer && working && moving && L.phase === 1;
     if (moving) {
-      g.position.add(delta.multiplyScalar(Math.min(1, (WALK_SPEED * dt) / dist)));
-      g.rotation.y = Math.atan2(L.goal.x - g.position.x, L.goal.z - g.position.z);
+      const speed = mode === 'wander' ? WANDER_SPEED : WALK_SPEED;
+      g.position.add(delta.multiplyScalar(Math.min(1, (speed * dt) / dist)));
+      g.rotation.y = Math.atan2(S.goal.x - g.position.x, S.goal.z - g.position.z);
     } else g.rotation.y += (unit.facing - g.rotation.y) * Math.min(1, dt * 4);
-    animateAgent(rig, t, moving, officer ? 'review' : pose, reduced);
+    animateAgent(rig, t, moving, officer ? 'review' : working ? 'work' : 'idle', reduced);
   });
   return (
-    <group ref={root}
-      onPointerOver={(e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); onHover({ kind: 'unit', id: unit.id }); }}
-      onPointerOut={() => onHover(null)}
-      onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onPick(); }}>
-      <mesh geometry={HIT_GEO} material={HIT_MAT} position={[0, 1.5, 0]} scale={UNIT_SCALE / 1.9} dispose={null} />
-      <mesh ref={crate} geometry={CRATE_GEO} material={CRATE_MAT} position={[0, UNIT_SCALE * 0.62, UNIT_SCALE * 0.28]} scale={UNIT_SCALE / 1.9} visible={false} castShadow dispose={null} />
-      <ContactShadow radius={(officer ? 0.7 : 0.6) * UNIT_SCALE} />
-      <Suspense fallback={<group scale={UNIT_SCALE}><AgentBody rig={rig} color={color} officer={officer} selected={selected} /></group>}>
-        <RudyGlbAgent clip={act === 'walk' ? 'walk' : act === 'work' ? 'work' : act === 'idle' ? 'idle' : 'wait'}
-          tint={teamColor[teamFor(officerFor(unit.station))]} scale={(officer ? 0.8 : 0.72) * UNIT_SCALE} officer={officer} />
-      </Suspense>
-    </group>
+    <>
+      {!officer && <UnitDesk pos={target} facing={unit.facing} color={color} lit={working} />}
+      <group ref={root}
+        onPointerOver={(e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); onHover({ kind: 'unit', id: unit.id }); }}
+        onPointerOut={() => onHover(null)}
+        onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onPick(); }}>
+        <mesh geometry={HIT_GEO} material={HIT_MAT} position={[0, 1.5, 0]} scale={UNIT_SCALE / 1.9} dispose={null} />
+        <ContactShadow radius={(officer ? 0.7 : 0.6) * UNIT_SCALE} />
+        <Suspense fallback={<group scale={UNIT_SCALE}><AgentBody rig={rig} color={color} officer={officer} selected={selected} /></group>}>
+          <RudyGlbAgent clip={act === 'walk' ? 'walk' : act === 'work' ? 'work' : act === 'idle' ? 'idle' : 'wait'}
+            tint={teamColor[teamFor(officerFor(unit.station))]} scale={(officer ? 0.8 : 0.72) * UNIT_SCALE} officer={officer} />
+        </Suspense>
+      </group>
+    </>
   );
 }
 
@@ -255,12 +266,20 @@ function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, se
       structures: base.structures.map((st) => ({ ...st, pos: placed.get(st.id) ?? st.pos })),
       units: base.units.map((u) => { const d = shift.get(u.station) ?? [0, 0]; return { ...u, pos: [u.pos[0] + d[0], u.pos[1] + d[1]] as [number, number] }; }),
     };
-    // KayKit buildings fill a whole hex, so troops muster further out from their station than the old markers.
+    // Spatial states (BagIdea Office): every bot owns a desk in a tidy block in front of its station, ordered by
+    // mission id so a bot keeps its desk when its status changes. Blocks open toward the island's middle (HQ's toward
+    // the camera), which keeps them on land and in view.
     const at = new Map(w.structures.map((s) => [s.id, s.pos]));
+    const byStation = new Map<string, string[]>();
+    for (const u of w.units) byStation.set(u.station, [...(byStation.get(u.station) ?? []), u.id]);
+    for (const ids of byStation.values()) ids.sort();
     const spread = (u: Unit): Unit => {
       const [sx, sz] = at.get(u.station) ?? [0, 0];
-      const k = u.station === 'hq' ? 3.2 : 2.9;
-      return { ...u, pos: [sx + (u.pos[0] - sx) * k, sz + (u.pos[1] - sz) * k] };
+      const isl = ISLANDS.reduce((b, i) => (Math.hypot(i.center[0] - sx, i.center[1] - sz) < Math.hypot(b.center[0] - sx, b.center[1] - sz) ? i : b));
+      const away = Math.hypot(isl.center[0] - sx, isl.center[1] - sz) < 6 ? Math.PI / 2 : Math.atan2(isl.center[1] - sz, isl.center[0] - sx);
+      const ids = byStation.get(u.station)!;
+      const { pos, facing } = deskSlot([sx, sz], away, ids.indexOf(u.id), ids.length);
+      return { ...u, pos, facing };
     };
     const units = w.units.map(spread);
     return { ...w, units };
@@ -285,11 +304,12 @@ function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, se
     { id: 'harbor', label: 'Harbor', kind: 'camp' as const, pos: PIER_POS, officer: '', active: 0 },
     ...landmarks().map((l) => ({ id: l.id, label: l.kind, kind: 'camp' as const, pos: l.pos, officer: '', active: 0 }))],
   [world.structures, allies.embassies]);
-  // The towns: streets and houses on every island, kept clear of stations, landmarks, embassies and the KayKit city ring.
+  // The towns: streets and houses on every island, kept clear of stations, landmarks, embassies, the KayKit city ring
+  // and every bot's desk.
   const town = useMemo(() => buildTowns(
     world.structures.map((st) => st.pos), landmarks().map((l) => l.pos),
-    [...allies.embassies.map((e) => e.pos), GENERAL_POS, PIER_POS, ...cityBuildings().map((b) => b.pos)]),
-  [world.structures, allies.embassies]);
+    [...allies.embassies.map((e) => e.pos), GENERAL_POS, PIER_POS, ...cityBuildings().map((b) => b.pos), ...world.units.map((u) => u.pos)]),
+  [world.structures, allies.embassies, world.units]);
   const workingBy = useMemo(() => {
     const out: Partial<Record<IslandKey, number>> = {};
     for (const u of world.units) {
