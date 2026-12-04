@@ -2,7 +2,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
@@ -45,7 +47,14 @@ const G = {
   cyl: new THREE.CylinderGeometry(1, 1, 1, 24),
   sphere: new THREE.SphereGeometry(1, 32, 20),
   limb: new THREE.CapsuleGeometry(1, 1, 6, 14),
-  torso: new THREE.CapsuleGeometry(0.25, 0.2, 10, 20),
+  // Smooth bean-shaped torso turned on a lathe (a better silhouette than a capsule).
+  torso: (() => {
+    const pts = new THREE.SplineCurve([[0, -0.34], [0.17, -0.31], [0.255, -0.2], [0.275, -0.03], [0.26, 0.12], [0.2, 0.26], [0.1, 0.33], [0, 0.345]]
+      .map(([x, y]) => new THREE.Vector2(x, y))).getPoints(32);
+    const g = new THREE.LatheGeometry(pts, 48); g.computeVertexNormals(); return g;
+  })(),
+  // Helmet visor: a curved plate cut from a sphere, slightly larger than the head, facing +z.
+  visor: new THREE.SphereGeometry(1, 48, 24, Math.PI / 2 - 1.0, 2.0, Math.PI / 2 - 0.62, 1.05),
   disc: new THREE.CircleGeometry(1, 40),
   ring: new THREE.RingGeometry(0.82, 1, 48),
 };
@@ -136,13 +145,16 @@ function pillTexture(text: string, sub: string, dot: string | null) {
   return { tex: t, aspect: H / w };
 }
 
+/** Every label sprite, so the ambient-occlusion pass can skip them (it would darken a box behind each label). */
+const labelSprites = new Set<THREE.Sprite>();
+
 function Pill({ text, sub = '', dot = null, position, height = 0.45, visible = true }: {
   text: string; sub?: string; dot?: string | null; position: [number, number, number]; height?: number; visible?: boolean;
 }) {
   const { tex, aspect } = useMemo(() => pillTexture(text, sub, dot), [text, sub, dot]);
   useEffect(() => () => tex.dispose(), [tex]);
   return (
-    <sprite position={position} scale={[height / aspect, height, 1]} visible={visible} renderOrder={10}>
+    <sprite ref={(o) => { if (o) labelSprites.add(o); }} position={position} scale={[height / aspect, height, 1]} visible={visible} renderOrder={10}>
       <spriteMaterial map={tex} transparent depthWrite={false} depthTest={false} />
     </sprite>
   );
@@ -150,8 +162,15 @@ function Pill({ text, sub = '', dot = null, position, height = 0.45, visible = t
 
 // ── little helpers ──────────────────────────────────────────────────────────────────────────────────────────────
 type V3 = [number, number, number];
+/** Rounded boxes, cached per size: bevelled edges catch highlights, so furniture reads as a product, not a block. */
+const rounded = new Map<string, RoundedBoxGeometry>();
+function rbox(w: number, h: number, d: number) {
+  const k = `${w.toFixed(3)}:${h.toFixed(3)}:${d.toFixed(3)}`;
+  if (!rounded.has(k)) rounded.set(k, new RoundedBoxGeometry(w, h, d, 3, Math.min(0.05, Math.min(w, h, d) * 0.45)));
+  return rounded.get(k)!;
+}
 function Box({ p, s, m, shadow = true, r }: { p: V3; s: V3; m: THREE.Material; shadow?: boolean; r?: V3 }) {
-  return <mesh geometry={G.box} material={m} position={p} scale={s} rotation={r} castShadow={shadow} receiveShadow dispose={null} />;
+  return <mesh geometry={rbox(...s)} material={m} position={p} rotation={r} castShadow={shadow} receiveShadow dispose={null} />;
 }
 function Cyl({ p, r, h, m, shadow = true }: { p: V3; r: number; h: number; m: THREE.Material; shadow?: boolean }) {
   return <mesh geometry={G.cyl} material={m} position={p} scale={[r, h, r]} castShadow={shadow} receiveShadow dispose={null} />;
@@ -441,8 +460,8 @@ function Bot({ plan, bot, mission, selected, hovered, onHover, onPick, reduced, 
         {/* head: big rounded shell, black glossy visor, two cyan eyes */}
         <group ref={(o) => { rig.current.head = o; }} position={[0, 1.3, 0]}>
           <mesh geometry={G.sphere} material={body} scale={[0.44, 0.38, 0.4]} castShadow dispose={null} />
-          <mesh geometry={G.sphere} material={M.botVisor} position={[0, -0.02, 0.13]} scale={[0.36, 0.25, 0.28]} dispose={null} />
-          {[-0.12, 0.12].map((x) => <mesh key={x} geometry={G.sphere} material={eye} position={[x, -0.01, 0.405]} scale={[0.062, status === 'done' ? 0.016 : 0.078, 0.02]} dispose={null} />)}
+          <mesh geometry={G.visor} material={M.botVisor} scale={[0.447, 0.386, 0.406]} dispose={null} />
+          {[-0.12, 0.12].map((x) => <mesh key={x} geometry={G.sphere} material={eye} position={[x, 0.03, 0.392]} rotation={[0, x * 2.2, 0]} scale={[0.062, status === 'done' ? 0.016 : 0.078, 0.02]} dispose={null} />)}
         </group>
       </group>
       {!showTag && status !== 'done' && <mesh geometry={G.sphere} material={glow(color, 2)} position={[0, 2.12, 0]} scale={0.08} dispose={null} />}
@@ -490,12 +509,24 @@ function StudioEnvironment() {
   return null;
 }
 
-/** Bloom: the neon edges, eyes and screens glow like the reference (free, three.js UnrealBloomPass). */
+/** Post: ambient occlusion, then bloom so the neon edges, eyes and screens glow like the reference (free, three.js passes). */
 function Bloom() {
   const { gl, scene, camera, size } = useThree();
   const composer = useMemo(() => {
     const c = new EffectComposer(gl);
     c.addPass(new RenderPass(scene, camera));
+    // Ambient occlusion grounds bots and furniture on the floor (contact darkening), like a real render.
+    const ao = new GTAOPass(scene, camera, size.width, size.height);
+    ao.blendIntensity = 0.9;
+    ao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.5, thickness: 1, scale: 1 });
+    const aoRender = ao.render.bind(ao);
+    ao.render = (...args: Parameters<GTAOPass['render']>) => {
+      const shown: THREE.Sprite[] = [];
+      for (const sp of labelSprites) { if (!sp.parent) labelSprites.delete(sp); else if (sp.visible) { sp.visible = false; shown.push(sp); } }
+      aoRender(...args);
+      for (const sp of shown) sp.visible = true;
+    };
+    c.addPass(ao);
     c.addPass(new UnrealBloomPass(new THREE.Vector2(size.width, size.height), 0.5, 0.35, 1.35));
     c.addPass(new OutputPass());
     return c;
@@ -516,12 +547,8 @@ export function OfficeScene({ missions, selectedId, onSelect, onStationSelect, h
   const [minX, maxX, minZ, maxZ] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
   const cam = officeCamera(plan);
   const S = Math.max(maxX - minX, maxZ - minZ) / 2 + 4;
-
-if (!reduced) {
-  useFrame(({ clock }) => {
-    haloMat.opacity = 0.18 + Math.sin(clock.elapsedTime * 1.4) * 0.06;
-  });
-}
+  // Neon breathing (Build List, local builder B060): room outlines gently pulse; still when reduced motion is on.
+  useFrame(({ clock }) => { haloMat.opacity = reduced ? 0.16 : 0.16 + Math.sin(clock.elapsedTime * 1.4) * 0.06; });
   return (
     <>
       <color attach="background" args={['#111216']} />
