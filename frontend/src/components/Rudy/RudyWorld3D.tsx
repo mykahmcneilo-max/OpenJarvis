@@ -83,7 +83,7 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
 
   if (!supported) return null;
   const view = (
-    <div className={`${full ? 'fixed inset-0 z-[9999] h-screen' : 'relative h-[min(72vh,52rem)] min-h-[30rem] rounded-lg'} w-full overflow-hidden bg-[#111216] outline-none focus-visible:ring-2 focus-visible:ring-[#38e1ff]`}
+    <div className={`${full ? 'fixed inset-0 z-[9999] h-screen' : 'relative h-[min(72vh,52rem)] min-h-[30rem] rounded-lg'} w-full overflow-hidden bg-[#0f110b] outline-none focus-visible:ring-2 focus-visible:ring-[#38e1ff]`}
       tabIndex={0} role="application" onKeyDown={onKeyDown} onPointerMove={() => keyInspect && setKeyInspect(false)}
       aria-label="RUDY Office 3D view: every bot at its desk, bots that need a yes in Approvals, idle bots in the Lounge. Use the left and right arrow keys to step through workers; the worker list button shows every worker as text.">
       <Canvas key={mode} shadows="soft" dpr={[1, 1.75]} frameloop={visible ? 'always' : 'never'}
@@ -100,22 +100,22 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
       {progress && <RudyProgress missions={missions} onOpenMission={onSelect} onClose={() => setProgress(false)} />}
       {forces && <RudyForces onClose={() => setForces(false)} />}
       <OfficeChip missions={shown} total={missions.length} />
-      {detail && <aside aria-label="Selected bot" tabIndex={0} className="rudy-reveal pointer-events-auto absolute bottom-4 left-3 top-20 z-10 w-[24rem] max-w-[calc(100%-1.5rem)] overflow-y-auto rounded-3xl border border-white/10 bg-[#18191e]/90 text-white shadow-[0_20px_60px_rgba(0,0,0,0.55)] backdrop-blur-2xl">
+      {detail && <aside aria-label="Selected bot" tabIndex={0} className="rudy-reveal pointer-events-auto absolute bottom-4 left-3 top-20 z-10 w-[24rem] max-w-[calc(100%-1.5rem)] overflow-y-auto rounded-3xl border border-[#c9b880]/25 bg-[#191c13]/92 text-[#f1ead6] shadow-[0_20px_60px_rgba(0,0,0,0.55)] backdrop-blur-2xl">
         {onCloseDetail && <button type="button" onClick={onCloseDetail} aria-label="Close details" className="sticky top-2 z-10 float-right m-2 rounded-full border border-white/15 bg-[#24252b] px-2.5 py-1 text-sm text-white hover:bg-[#30323a]">✕</button>}
         {detail}
       </aside>}
       {/* Glass drop-down (user: "no sidebars, just the world, a glass drop-down at the side with all the stuff"). */}
       <div className="pointer-events-none absolute right-3 top-3 flex flex-col items-end gap-2">
         <button type="button" aria-expanded={menuOpen} aria-controls="rudy-glass-menu" onClick={() => setMenuOpen((v) => !v)}
-          className="pointer-events-auto rounded-full border border-white/15 bg-[#18191e]/90 px-4 py-2 text-sm font-semibold text-white shadow-[0_8px_24px_rgba(0,0,0,0.45)] backdrop-blur-xl hover:bg-[#24252b]">
-          {menuOpen ? '✕ Close' : '☰ Menu'}
+          className="pointer-events-auto rounded-full border border-[#c9b880]/30 bg-[#191c13]/92 px-4 py-2 text-sm font-semibold tracking-[0.12em] text-[#f1ead6] shadow-[0_8px_24px_rgba(0,0,0,0.45)] backdrop-blur-xl hover:bg-[#24252b]">
+          {menuOpen ? '✕ CLOSE' : '☰ ORDERS'}
         </button>
         {menuOpen && <nav id="rudy-glass-menu" aria-label="Command menu"
-          className="rudy-reveal pointer-events-auto w-64 space-y-1 rounded-3xl border border-white/10 bg-[#18191e]/92 p-2 text-sm text-white shadow-[0_20px_60px_rgba(0,0,0,0.55)] backdrop-blur-2xl">
+          className="rudy-reveal pointer-events-auto w-64 space-y-1 rounded-3xl border border-[#c9b880]/25 bg-[#191c13]/94 p-2 text-sm text-[#f1ead6] shadow-[0_20px_60px_rgba(0,0,0,0.55)] backdrop-blur-2xl">
           <button type="button" aria-pressed={progress} onClick={() => { setProgress((v) => !v); setMenuOpen(false); }}
-            className={`flex w-full items-center gap-2 rounded-2xl px-3 py-2 text-left ${progress ? 'bg-white text-[#111216]' : 'hover:bg-white/10'}`}><i className="size-2 shrink-0 rounded-full bg-[#6ff3ff]" />Who's on what · progress</button>
+            className={`flex w-full items-center gap-2 rounded-2xl px-3 py-2 text-left ${progress ? 'bg-white text-[#111216]' : 'hover:bg-white/10'}`}><i className="size-2 shrink-0 rounded-full bg-[#a6ff7a]" />Sitrep · who's on what</button>
           <button type="button" aria-pressed={forces} onClick={() => setForces((v) => !v)}
-            className={`flex w-full items-center gap-2 rounded-2xl px-3 py-2 text-left ${forces ? 'bg-white text-[#111216]' : 'hover:bg-white/10'}`}><i className="size-2 shrink-0 rounded-full bg-[#ffb347]" />Models and usage</button>
+            className={`flex w-full items-center gap-2 rounded-2xl px-3 py-2 text-left ${forces ? 'bg-white text-[#111216]' : 'hover:bg-white/10'}`}><i className="size-2 shrink-0 rounded-full bg-[#ffb347]" />Armory · models and usage</button>
           {/* No dashboard pages (user, 2026-12-04): only Settings leaves the office. */}
           <div className="my-1 h-px bg-white/10" />
           <button type="button" onClick={() => { setMenuOpen(false); setFull(false); navigate('/settings'); }}
@@ -129,21 +129,22 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
   return full ? createPortal(view, document.body) : view;
 }
 
-/** Status pill, top left, like the "Projects · Tue 17:48" chip in the reference office. */
+/** Status pills, top left: the base at a glance, in army wording and military time. */
 function OfficeChip({ missions, total }: { missions: RudyMission[]; total: number }) {
   const count = (pred: (s: string) => boolean) => missions.filter((m) => pred(m.status)).length;
   const working = count((s) => s === 'working');
   const waiting = count((s) => s === 'waiting' || s === 'blocked' || s === 'reviewing');
   const idle = count((s) => s === 'queued');
-  const now = new Date().toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
-  const pill = 'flex items-center gap-1.5 rounded-full border border-white/10 bg-[#18191e]/90 px-3 py-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.45)] backdrop-blur-xl';
+  const d = new Date();
+  const hrs = `${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')} HRS`;
+  const pill = 'flex items-center gap-1.5 rounded-full border border-[#c9b880]/30 bg-[#191c13]/92 px-3 py-1.5 uppercase tracking-[0.08em] shadow-[0_8px_24px_rgba(0,0,0,0.5)] backdrop-blur-xl';
   return (
-    <div className="pointer-events-none absolute left-3 top-3 flex flex-wrap items-center gap-2 text-sm font-semibold text-white">
-      <span className={pill}><span className="tracking-[0.18em]">RUDY</span><span className="font-medium text-white/60">{now}</span></span>
-      <span className={pill}><i className="size-2 rounded-full bg-[#6ff3ff]" />{working} working</span>
-      <span className={pill}><i className="size-2 rounded-full bg-[#ffb347]" />{waiting} need a yes</span>
-      <span className={pill}><i className="size-2 rounded-full bg-[#9dfbe0]" />{idle} in the lounge</span>
-      {total > missions.length && <span className={`${pill} font-medium text-white/60`}>{missions.length} of {total} shown</span>}
+    <div className="pointer-events-none absolute left-3 top-3 flex flex-wrap items-center gap-2 text-[13px] font-semibold text-[#f1ead6]" style={{ fontFamily: 'Bahnschrift, "Segoe UI", system-ui, sans-serif' }}>
+      <span className={pill}><span className="tracking-[0.18em]" style={{ fontFamily: 'Stencil, Impact, sans-serif', fontWeight: 400 }}>RUDY COMMAND</span><span className="font-medium text-[#d6c9a0]/70">{hrs}</span></span>
+      <span className={pill}><i className="size-2 rounded-full bg-[#a6ff7a]" />{working} on duty</span>
+      <span className={pill}><i className="size-2 rounded-full bg-[#ffb347]" />{waiting} awaiting orders</span>
+      <span className={pill}><i className="size-2 rounded-full bg-[#c9b880]" />{idle} at ease</span>
+      {total > missions.length && <span className={`${pill} font-medium text-[#d6c9a0]/70`}>{missions.length} of {total} deployed</span>}
     </div>
   );
 }

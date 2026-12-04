@@ -13,33 +13,42 @@ import { Controls, type Focus, type Hover } from './rudy-3d-kit';
 import { FACING, planOffice, route, tagName, type BotPlan, type OfficePlan, type Room, type Vec2 } from './office-layout';
 import { statusColor } from './world-layout';
 
-// RUDY Office, restyled after the agent office in the user's saved TikToks (the "SAMS office" video, 2026-12-04):
-// a dark charcoal floor, every room a floor plate outlined by a glowing neon edge, dark pill labels with a coloured
-// dot, sparse white furniture, and small glossy colour-coded bots with black visors and cyan eyes. No walls, no wood.
-// Working bots type at their desk, bots that need a yes queue at Approvals, queued bots hang out in the Lounge.
+// RUDY Base: the agent office as an army base (user 2026-12-04: "give more character ... make a theme and follow it,
+// I like the army theme"). Layout and lighting follow the TikTok agent office (dark floor, glowing room edges, pill
+// labels); everything else is army: olive-drab toy soldiers with unit armbands, an officer per unit who wears a
+// cap, helmets on the troops, salutes when you pick a soldier, sandbags, crates, unit flags, a radar at Command,
+// a boom-barrier Checkpoint for bots that need a yes, and a Mess Hall for bots at ease. Stencil labels.
 
 // ── shared materials and geometry (one copy for every desk and bot) ────────────────────────────────────────────────
 const phys = (color: string, rough = 0.55, extra: Partial<THREE.MeshPhysicalMaterialParameters> = {}) =>
   new THREE.MeshPhysicalMaterial({ color, roughness: rough, ...extra });
 const M = {
-  ground: phys('#0e0f12', 0.9),
-  corridor: phys('#17181c', 0.7),
-  plate: phys('#1d1e23', 0.5, { clearcoat: 0.4, clearcoatRoughness: 0.35 }),
-  plateApprovals: phys('#221f1b', 0.5, { clearcoat: 0.4, clearcoatRoughness: 0.35 }),
-  plateLounge: phys('#1b2023', 0.5, { clearcoat: 0.4, clearcoatRoughness: 0.35 }),
-  white: phys('#e4e4e1', 0.3, { clearcoat: 0.9, clearcoatRoughness: 0.15 }),
-  pale: phys('#d9dadc', 0.4, { clearcoat: 0.5 }),
-  dark: phys('#16171b', 0.3, { clearcoat: 0.8, clearcoatRoughness: 0.1 }),
-  metal: phys('#8d9097', 0.3, { metalness: 0.8 }),
-  fabric: phys('#d8d4cc', 0.9, { sheen: 1, sheenColor: new THREE.Color('#ffffff') }),
-  rug: phys('#2e3242', 0.95),
-  rugTeal: phys('#24403d', 0.95),
-  pot: phys('#ecebe7', 0.4, { clearcoat: 0.6 }),
-  leaf: phys('#4f9a4c', 0.55),
-  leafDark: phys('#2f7a3e', 0.55),
-  mug: phys('#f7f3ec', 0.4),
-  botVisor: phys('#0c0d11', 0.08, { clearcoat: 1, clearcoatRoughness: 0.03 }),
-  botJoint: phys('#2a2c33', 0.35, { metalness: 0.4 }),
+  ground: phys('#11130d', 0.92),
+  corridor: phys('#1a1c14', 0.8),
+  plate: phys('#1e2117', 0.55, { clearcoat: 0.3, clearcoatRoughness: 0.4 }),
+  plateApprovals: phys('#25221a', 0.55, { clearcoat: 0.3, clearcoatRoughness: 0.4 }),
+  plateLounge: phys('#1d2119', 0.55, { clearcoat: 0.3, clearcoatRoughness: 0.4 }),
+  white: phys('#58603f', 0.45, { clearcoat: 0.5, clearcoatRoughness: 0.3 }), // olive-drab painted steel (field furniture)
+  pale: phys('#a2936a', 0.7), // khaki canvas (folding chairs)
+  dark: phys('#22241e', 0.35, { clearcoat: 0.6, clearcoatRoughness: 0.2 }), // gunmetal
+  metal: phys('#6d7066', 0.35, { metalness: 0.75 }),
+  fabric: phys('#7d7150', 0.9),
+  rug: phys('#2a2e1f', 0.95),
+  rugTeal: phys('#33301f', 0.95),
+  pot: phys('#6b5a3a', 0.8),
+  leaf: phys('#4f7a3a', 0.6),
+  leafDark: phys('#35552a', 0.6),
+  mug: phys('#c9c2ad', 0.5),
+  sand: phys('#b29d6a', 0.97), // sandbags
+  sandDark: phys('#9a8657', 0.97),
+  crate: phys('#7a5c35', 0.85),
+  crateBand: phys('#4f3b22', 0.8),
+  helmet: phys('#3f4a28', 0.55, { clearcoat: 0.3 }), // matte olive helmet over the glossy toy body
+  brass: phys('#c9a227', 0.3, { metalness: 0.9 }),
+  stripeRed: phys('#c23a2b', 0.5),
+  stripeWhite: phys('#e9e4d4', 0.5),
+  botVisor: phys('#0c0d0a', 0.08, { clearcoat: 1, clearcoatRoughness: 0.03 }),
+  botJoint: phys('#2a2c26', 0.35, { metalness: 0.4 }),
   amber: new THREE.MeshStandardMaterial({ color: '#ffb347', emissive: '#ffb347', emissiveIntensity: 2.2, toneMapped: false }),
 };
 const G = {
@@ -56,6 +65,9 @@ const G = {
   // Helmet visor: a curved plate cut from a sphere, slightly larger than the head, facing +z.
   visor: new THREE.SphereGeometry(1, 48, 24, Math.PI / 2 - 1.0, 2.0, Math.PI / 2 - 0.62, 1.05),
   disc: new THREE.CircleGeometry(1, 40),
+  helmet: new THREE.SphereGeometry(1, 40, 16, 0, Math.PI * 2, 0, Math.PI / 2),
+  band: new THREE.TorusGeometry(1, 0.22, 10, 28),
+  dish: new THREE.SphereGeometry(1, 28, 10, 0, Math.PI * 2, Math.PI * 0.62, Math.PI * 0.38),
   ring: new THREE.RingGeometry(0.82, 1, 48),
 };
 const statusMats = new Map<string, THREE.MeshStandardMaterial>();
@@ -64,18 +76,25 @@ function glow(color: string, intensity = 2) {
   if (!statusMats.has(k)) statusMats.set(k, new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: intensity, toneMapped: false }));
   return statusMats.get(k)!;
 }
-/** Glossy "chrome toy" body in the team colour (the SAMS bots: orange, silver, navy, sky blue, red, purple...). */
+/** Glossy toy-soldier plastic: olive drab for the troops, khaki for officers. */
 const botMats = new Map<string, THREE.MeshPhysicalMaterial>();
 function botMat(color: string) {
   if (!botMats.has(color)) {
-    botMats.set(color, new THREE.MeshPhysicalMaterial({ color, metalness: 0.45, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.05 }));
+    botMats.set(color, new THREE.MeshPhysicalMaterial({ color, metalness: 0.15, roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.08 }));
   }
   return botMats.get(color)!;
 }
 
 /** Status for the office: blocked reads as waiting (troubleshooting lives elsewhere, no alarm red in the room). */
 const officeStatus = (s: string) => (s === 'blocked' ? 'waiting' : s);
-const EYE = '#6ff3ff';
+const EYE = '#a6ff7a'; // night-vision green
+const OLIVE = '#5d6e36';
+const KHAKI = '#b8a46c';
+const flagMats = new Map<string, THREE.MeshStandardMaterial>();
+const flagMat = (c: string) => {
+  if (!flagMats.has(c)) flagMats.set(c, new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, side: THREE.DoubleSide, emissive: c, emissiveIntensity: 0.15 }));
+  return flagMats.get(c)!;
+};
 
 // ── neon room edge: a flat ring with a colour gradient across it, plus a soft halo ────────────────────────────────
 function ringGeometry(w: number, d: number, grow: number, inset: number, a: string, b: string) {
@@ -119,16 +138,16 @@ function pillTexture(text: string, sub: string, dot: string | null) {
   const x0 = c.getContext('2d');
   let w = 300;
   if (x0) {
-    x0.font = '700 46px Inter, "Segoe UI", system-ui, sans-serif'; const tw = x0.measureText(text).width;
-    x0.font = '500 30px Inter, "Segoe UI", system-ui, sans-serif'; const sw = sub ? x0.measureText(sub).width : 0;
+    x0.font = '400 50px Stencil, Impact, "Arial Black", sans-serif'; const tw = x0.measureText(text).width;
+    x0.font = '600 28px Bahnschrift, "Segoe UI", system-ui, sans-serif'; const sw = sub ? x0.measureText(sub).width : 0;
     w = Math.ceil(Math.min(900, Math.max(tw, sw) + pad * 2 + dotW + 12));
   }
   c.width = w; c.height = H;
   const x = c.getContext('2d');
   if (x) {
     x.beginPath(); x.roundRect(4, 4, w - 8, H - 8, (H - 8) / 2);
-    x.fillStyle = 'rgba(22,23,28,0.92)'; x.fill();
-    x.strokeStyle = 'rgba(255,255,255,0.22)'; x.lineWidth = 3; x.stroke();
+    x.fillStyle = 'rgba(25,28,19,0.94)'; x.fill();
+    x.strokeStyle = 'rgba(201,184,128,0.5)'; x.lineWidth = 3; x.stroke();
     let left = pad;
     if (dot) {
       const cx = pad + dotW / 2 - 6; const cy = H / 2;
@@ -137,9 +156,9 @@ function pillTexture(text: string, sub: string, dot: string | null) {
       left = pad + dotW;
     }
     x.textAlign = 'left'; x.textBaseline = 'middle';
-    x.font = '700 46px Inter, "Segoe UI", system-ui, sans-serif'; x.fillStyle = '#ffffff';
+    x.font = '400 50px Stencil, Impact, "Arial Black", sans-serif'; x.fillStyle = '#f1ead6';
     x.fillText(text, left, sub ? 52 : H / 2 + 2, w - left - pad);
-    if (sub) { x.font = '500 30px Inter, "Segoe UI", system-ui, sans-serif'; x.fillStyle = 'rgba(255,255,255,0.62)'; x.fillText(sub, left, 104, w - left - pad); }
+    if (sub) { x.font = '600 28px Bahnschrift, "Segoe UI", system-ui, sans-serif'; x.fillStyle = 'rgba(214,201,160,0.8)'; x.fillText(sub, left, 104, w - left - pad); }
   }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return { tex: t, aspect: H / w };
@@ -192,12 +211,12 @@ function DeskSet({ desk, seat, working }: { desk: Vec2; seat: Vec2; working: boo
   return (
     <group>
       <group position={[desk[0], 0.06, desk[1]]}>
-        {/* sleek white table: thin top on two slab legs */}
+        {/* olive field desk: thin steel top on two slab legs */}
         <Box p={[0, 0.72, 0]} s={[1.3, 0.045, 0.62]} m={M.white} />
         {[-0.6, 0.6].map((lx) => <Box key={lx} p={[lx, 0.35, 0]} s={[0.045, 0.7, 0.56]} m={M.white} />)}
         {/* monitor facing the bot: its back faces the camera, the screen lights the bot's face */}
         <Box p={[0, 1.02, 0.12]} s={[0.62, 0.38, 0.03]} m={M.dark} />
-        <mesh geometry={G.box} material={glow(working ? '#8fe9ff' : '#2b3340', working ? 1.6 : 0.4)} position={[0, 1.02, 0.1]} scale={[0.56, 0.32, 0.005]} dispose={null} />
+        <mesh geometry={G.box} material={glow(working ? '#a6ff7a' : '#283020', working ? 1.6 : 0.4)} position={[0, 1.02, 0.1]} scale={[0.56, 0.32, 0.005]} dispose={null} />
         <Box p={[0, 0.8, 0.14]} s={[0.05, 0.12, 0.05]} m={M.pale} shadow={false} />
         <Box p={[0, -0.02 + 0.77, -0.12]} s={[0.4, 0.015, 0.14]} m={M.pale} shadow={false} />
         <Cyl p={[0.48, 0.8, -0.1]} r={0.04} h={0.1} m={M.mug} shadow={false} />
@@ -207,6 +226,58 @@ function DeskSet({ desk, seat, working }: { desk: Vec2; seat: Vec2; working: boo
         <Box p={[0, 0.76, -0.22]} s={[0.44, 0.5, 0.06]} m={M.pale} r={[-0.08, 0, 0]} />
         <Cyl p={[0, 0.22, 0]} r={0.03} h={0.4} m={M.metal} shadow={false} />
         <Cyl p={[0, 0.02, 0]} r={0.22} h={0.03} m={M.metal} shadow={false} />
+      </group>
+    </group>
+  );
+}
+
+// ── army props ──────────────────────────────────────────────────────────────────────────────────────────────────
+/** A curved wall of sandbags, two layers, offset like real bricks. */
+function Sandbags({ p, n = 4, yaw = 0 }: { p: V3; n?: number; yaw?: number }) {
+  return (
+    <group position={p} rotation={[0, yaw, 0]}>
+      {Array.from({ length: n }, (_, i) => <Box key={`a${i}`} p={[(i - (n - 1) / 2) * 0.52, 0.1, 0]} s={[0.5, 0.2, 0.3]} m={i % 2 ? M.sand : M.sandDark} />)}
+      {Array.from({ length: n - 1 }, (_, i) => <Box key={`b${i}`} p={[(i - (n - 2) / 2) * 0.52, 0.29, 0]} s={[0.5, 0.18, 0.28]} m={i % 2 ? M.sandDark : M.sand} />)}
+    </group>
+  );
+}
+
+function Crate({ p, s = 0.6, yaw = 0 }: { p: V3; s?: number; yaw?: number }) {
+  return (
+    <group position={p} rotation={[0, yaw, 0]}>
+      <Box p={[0, s / 2, 0]} s={[s, s, s]} m={M.crate} />
+      <Box p={[0, s / 2, 0]} s={[s + 0.02, s * 0.14, s + 0.02]} m={M.crateBand} shadow={false} />
+    </group>
+  );
+}
+
+/** Unit flag on a pole; the cloth sways a little. */
+function Flag({ p, color }: { p: V3; color: string }) {
+  const cloth = useRef<THREE.Mesh>(null);
+  useFrame(({ clock }) => { if (cloth.current) cloth.current.rotation.y = Math.sin(clock.elapsedTime * 1.3 + p[0]) * 0.18; });
+  return (
+    <group position={p}>
+      <Cyl p={[0, 0.06, 0]} r={0.16} h={0.12} m={M.dark} />
+      <Cyl p={[0, 1.3, 0]} r={0.025} h={2.6} m={M.metal} />
+      <mesh geometry={G.sphere} material={M.brass} position={[0, 2.62, 0]} scale={0.05} dispose={null} />
+      <mesh ref={cloth} position={[0, 2.25, 0]} dispose={null}>
+        <mesh material={flagMat(color)} position={[0.45, 0, 0]} castShadow dispose={null}><planeGeometry args={[0.9, 0.56]} /></mesh>
+      </mesh>
+    </group>
+  );
+}
+
+/** Radar dish on a mast at Command; it sweeps slowly. */
+function Radar({ p }: { p: V3 }) {
+  const head = useRef<THREE.Group>(null);
+  useFrame((_, dt) => { if (head.current) head.current.rotation.y += dt * 0.6; });
+  return (
+    <group position={p}>
+      <Box p={[0, 0.3, 0]} s={[0.7, 0.6, 0.7]} m={M.dark} />
+      <Cyl p={[0, 1.1, 0]} r={0.06} h={1.2} m={M.metal} />
+      <group ref={head} position={[0, 1.75, 0]}>
+        <mesh geometry={G.dish} material={M.white} rotation={[Math.PI / 2 - 0.5, 0, 0]} scale={0.7} castShadow dispose={null} />
+        <mesh geometry={G.sphere} material={glow('#a6ff7a', 2)} position={[0, 0.15, 0.35]} scale={0.05} dispose={null} />
       </group>
     </group>
   );
@@ -222,11 +293,13 @@ function RoomView({ room, bots, missions, hovered, accent, onHover, onPick, onFl
   const here = bots.filter((b) => b.desk.roomId === room.id);
   const working = here.filter((b) => officeStatus(missions.get(b.missionId)?.status ?? '') === 'working').length;
   const waiting = bots.filter((b) => b.goal === 'approvals').length;
-  const sub = room.kind === 'team' ? `${here.length} bots · ${working} working`
-    : room.kind === 'approvals' ? (waiting ? `${waiting} waiting for a yes` : 'all clear')
-      : `${bots.filter((b) => b.goal === 'lounge').length} taking a break`;
+  const title = room.kind === 'approvals' ? 'CHECKPOINT' : room.kind === 'lounge' ? 'MESS HALL'
+    : room.id === 'hq' ? 'COMMAND' : `${room.label.toUpperCase()} UNIT`;
+  const sub = room.kind === 'team' ? `${here.length} SOLDIERS · ${working} ON DUTY`
+    : room.kind === 'approvals' ? (waiting ? `${waiting} AWAITING CLEARANCE` : 'ALL CLEAR')
+      : `${bots.filter((b) => b.goal === 'lounge').length} AT EASE`;
   const plate = room.kind === 'approvals' ? M.plateApprovals : room.kind === 'lounge' ? M.plateLounge : M.plate;
-  const [a, b] = room.kind === 'approvals' ? ['#ffb347', '#ffe08a'] : room.kind === 'lounge' ? ['#7cf5c8', '#d6f7ff'] : [accent, '#9dfbe0'];
+  const [a, b] = room.kind === 'approvals' ? ['#ffb347', '#ffe08a'] : room.kind === 'lounge' ? ['#c9b880', '#efe3b8'] : [accent, '#d8f08a'];
   const back = room.row === 'back';
   return (
     <group>
@@ -238,12 +311,17 @@ function RoomView({ room, bots, missions, hovered, accent, onHover, onPick, onFl
       {hovered && <mesh geometry={G.box} material={glow(a, 0.25)} position={[cx, 0.065, cz]} scale={[w - 0.2, 0.002, d - 0.2]} dispose={null} />}
       <NeonEdge room={room} a={a} b={b} bright={hovered} />
       {/* label pill on the room's corner, like "SAMS HQ" / "Lounge" in the reference */}
-      <Pill text={room.label} sub={sub} dot={room.kind === 'approvals' ? (waiting ? '#ffb347' : '#4be08a') : a}
+      <Pill text={title} sub={sub} dot={room.kind === 'approvals' ? (waiting ? '#ffb347' : '#4be08a') : a}
         position={[x0 + Math.min(3, w * 0.24), 1.2, z0 + 0.15]} height={1.35} />
       {room.kind === 'team' && <TeamScreen x={x0 + w * 0.62} z={z0 + 0.35} accent={a} working={working} total={here.length} />}
       {room.kind === 'team' && <>
-        <Plant p={[x0 + 0.45, 0.06, back ? z0 + 0.45 : z0 + d - 0.45]} s={0.9} />
-        <Plant p={[x0 + w - 0.45, 0.06, back ? z0 + 0.45 : z0 + d - 0.45]} s={0.75} />
+        {/* sandbag corner, supply crates and the unit flag */}
+        <Sandbags p={[x0 + 1.1, 0.06, back ? z0 + 0.3 : z0 + d - 0.3]} n={3} />
+        <Crate p={[x0 + w - 0.55, 0.06, back ? z0 + d - 0.55 : z0 + d - 0.55]} />
+        <Crate p={[x0 + w - 1.2, 0.06, back ? z0 + d - 0.5 : z0 + d - 0.5]} s={0.45} yaw={0.4} />
+        <Crate p={[x0 + w - 0.55, 0.66, back ? z0 + d - 0.55 : z0 + d - 0.55]} s={0.42} yaw={-0.3} />
+        <Flag p={[x0 + w - 0.35, 0.06, back ? z0 + 0.35 : z0 + d - 0.35]} color={accent} />
+        {room.id === 'hq' && <Radar p={[x0 + 0.8, 0.06, back ? z0 + d - 0.9 : z0 + 0.9]} />}
       </>}
       {room.kind === 'approvals' && <ApprovalsDressing room={room} waiting={waiting} />}
       {room.kind === 'lounge' && <LoungeDressing room={room} />}
@@ -274,7 +352,7 @@ function ApprovalsDressing({ room, waiting }: { room: Room; waiting: number }) {
   const cx = x0 + w / 2;
   const back = room.row === 'back';
   const gateZ = back ? z0 + 1.5 : z0 + d - 1.5;
-  const { tex } = useMemo(() => pillTexture('Approvals', waiting ? `${waiting} waiting · tap a bot to review` : 'all clear', waiting ? '#ffb347' : '#4be08a'), [waiting]);
+  const { tex } = useMemo(() => pillTexture('CHECKPOINT', waiting ? `${waiting} AWAITING CLEARANCE · TAP A SOLDIER` : 'ALL CLEAR', waiting ? '#ffb347' : '#9bd14b'), [waiting]);
   useEffect(() => () => tex.dispose(), [tex]);
   return (
     <group position={[0, 0.06, 0]}>
@@ -285,7 +363,13 @@ function ApprovalsDressing({ room, waiting }: { room: Room; waiting: number }) {
       {[-0.8, 0.8].map((x) => <Box key={`l${x}`} p={[cx + x, 1.05, gateZ + 0.15]} s={[0.035, 1.7, 0.02]} m={M.amber} shadow={false} />)}
       <Box p={[cx, 0.01, gateZ + 0.6]} s={[w - 1.2, 0.006, 0.05]} m={M.amber} shadow={false} />
       <pointLight position={[cx, 1.6, gateZ + 0.8]} color="#ffb347" intensity={4} distance={5} />
-      {/* the approver's kiosk: a dark screen facing the queue */}
+      {/* boom barrier: a red-and-white striped arm across the lane, raised a little when someone is cleared */}
+      <group position={[cx + 1.1, 1.0, gateZ + 0.45]} rotation={[0, 0, waiting ? 0 : 0.5]}>
+        {Array.from({ length: 6 }, (_, k) => <Box key={k} p={[-0.2 - k * 0.32, 0, 0]} s={[0.32, 0.09, 0.09]} m={k % 2 ? M.stripeWhite : M.stripeRed} shadow={false} />)}
+      </group>
+      <Box p={[cx + 1.1, 0.5, gateZ + 0.45]} s={[0.22, 1.0, 0.22]} m={M.dark} />
+      <Sandbags p={[x0 + w - 1.2, 0, gateZ + 0.2]} n={3} />
+      {/* the guard booth: a screen facing the queue */}
       <group position={[x0 + 0.9, 0, gateZ + 0.2]}>
         <Box p={[0, 0.5, 0]} s={[0.7, 1.0, 0.45]} m={M.white} />
         <Box p={[0, 1.45, 0]} s={[1.36, 0.5, 0.04]} m={M.dark} />
@@ -329,22 +413,21 @@ function LoungeDressing({ room }: { room: Room }) {
         <Cyl p={[0, 1.01, 0.3]} r={0.05} h={0.09} m={M.mug} />
         <Cyl p={[0, 1.01, 0.5]} r={0.05} h={0.09} m={M.mug} />
       </group>
+      {/* mess tables: a long table with a bench on each side, one per ~5.5 m */}
       {Array.from({ length: nooks }, (_, i) => {
         const z = z0 + pitch * (i + 0.5);
         return (
-          <group key={i}>
-            <mesh geometry={G.disc} material={i % 2 ? M.rugTeal : M.rug} position={[cx, 0.004, z]} rotation={[-Math.PI / 2, 0, 0]} scale={[Math.min(2.4, w * 0.3), 1.6, 1]} receiveShadow dispose={null} />
-            <Sofa p={[cx, 0, z - 1.2]} />
-            <Cyl p={[cx, 0.36, z + 0.2]} r={0.46} h={0.04} m={M.white} />
-            <Cyl p={[cx, 0.18, z + 0.2]} r={0.05} h={0.34} m={M.metal} />
-            <Cyl p={[cx + 0.15, 0.43, z + 0.25]} r={0.045} h={0.1} m={M.mug} />
-            <group position={[cx - 1.6, 0, z - 1.2]}>
-              <Cyl p={[0, 0.75, 0]} r={0.02} h={1.5} m={M.metal} />
-              <mesh geometry={G.sphere} material={glow('#fff1d6', 1.4)} position={[0, 1.55, 0]} scale={0.16} dispose={null} />
-            </group>
+          <group key={i} position={[cx, 0, z]}>
+            <Box p={[0, 0.72, 0]} s={[2.6, 0.06, 0.9]} m={M.white} />
+            {[-1.15, 1.15].map((lx) => <Box key={lx} p={[lx, 0.36, 0]} s={[0.06, 0.7, 0.8]} m={M.white} />)}
+            {[-0.75, 0.75].map((bz) => <Box key={bz} p={[0, 0.42, bz]} s={[2.4, 0.06, 0.3]} m={M.pale} />)}
+            {[-0.75, 0.75].map((bz) => [-1.05, 1.05].map((lx) => <Box key={`${bz}${lx}`} p={[lx, 0.2, bz]} s={[0.05, 0.4, 0.25]} m={M.dark} shadow={false} />))}
+            {[-0.8, 0, 0.8].map((tx) => <Cyl key={tx} p={[tx, 0.8, (i % 2 ? 0.15 : -0.15)]} r={0.05} h={0.1} m={M.mug} />)}
           </group>
         );
       })}
+      <Crate p={[x0 + w - 0.6, 0, z0 + d / 2]} />
+      <Crate p={[x0 + w - 0.6, 0.6, z0 + d / 2]} s={0.45} yaw={0.5} />
       <Plant p={[x0 + w - 0.5, 0, z0 + 0.6]} s={1.1} />
       <Plant p={[x0 + w - 0.5, 0, z0 + d - 0.5]} s={0.9} />
     </group>
@@ -356,9 +439,9 @@ type Rig = { body: THREE.Group | null; head: THREE.Group | null; armL: THREE.Gro
 const WALK = 1.5; // metres a second: an unhurried office walk
 const SCR = new THREE.Vector3();
 
-function Bot({ plan, bot, mission, selected, hovered, onHover, onPick, reduced, accent }: {
+function Bot({ plan, bot, mission, selected, hovered, onHover, onPick, reduced, accent, officer }: {
   plan: OfficePlan; bot: BotPlan; mission: RudyMission; selected: boolean; hovered: boolean;
-  onHover: (h: Hover) => void; onPick: () => void; reduced: boolean; accent: string;
+  onHover: (h: Hover) => void; onPick: () => void; reduced: boolean; accent: string; officer: boolean;
 }) {
   const root = useRef<THREE.Group>(null);
   const rig = useRef<Rig>({ body: null, head: null, armL: null, armR: null, legL: null, legR: null });
@@ -381,7 +464,7 @@ function Bot({ plan, bot, mission, selected, hovered, onHover, onPick, reduced, 
   }, [bot.spot[0], bot.spot[1], bot.roomId, plan, reduced]); // eslint-disable-line react-hooks/exhaustive-deps
   const working = status === 'working';
   const eye = glow(status === 'waiting' ? '#ffc04d' : EYE, working ? 3 : 1.8);
-  const body = botMat(accent);
+  const body = botMat(officer ? KHAKI : OLIVE);
   useFrame(({ clock }, dt) => {
     const g = root.current; const R = rig.current; const N = nav.current;
     if (!g || !R.body) return;
@@ -417,7 +500,8 @@ function Bot({ plan, bot, mission, selected, hovered, onHover, onPick, reduced, 
     const legSwing = moving ? Math.sin(t * 9) * 0.6 : 0;
     if (R.legL && R.legR) { R.legL.rotation.x = sit ? -1.45 : legSwing; R.legR.rotation.x = sit ? -1.45 : -legSwing; }
     if (R.armL && R.armR) {
-      if (moving) { R.armL.rotation.set(-legSwing * 0.8, 0, 0.12); R.armR.rotation.set(legSwing * 0.8, 0, -0.12); }
+      if (selected && !moving && !sit) { R.armL.rotation.set(0, 0, 0.1); R.armR.rotation.set(-2.75, 0, -0.75); } // salute
+      else if (moving) { R.armL.rotation.set(-legSwing * 0.8, 0, 0.12); R.armR.rotation.set(legSwing * 0.8, 0, -0.12); }
       else if (sit && working) {
         R.armL.rotation.set(-1.15 + Math.sin(t * 15) * 0.1 * still, 0, 0.32); R.armR.rotation.set(-1.15 + Math.sin(t * 15 + 1.7) * 0.1 * still, 0, -0.32);
       } else if (sit) { R.armL.rotation.set(-0.55, 0, 0.18); R.armR.rotation.set(-0.55, 0, -0.18); }
@@ -449,30 +533,48 @@ function Bot({ plan, bot, mission, selected, hovered, onHover, onPick, reduced, 
           </group>
         ))}
         <mesh geometry={G.torso} material={body} position={[0, 0.72, 0]} castShadow dispose={null} />
+        {/* field pack, belt with a brass buckle, rank stripes on the chest */}
+        <Box p={[0, 0.78, -0.27]} s={[0.36, 0.4, 0.16]} m={M.helmet} />
+        <mesh geometry={G.band} material={M.dark} position={[0, 0.5, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[0.262, 0.262, 0.16]} dispose={null} />
+        <mesh geometry={G.box} material={M.brass} position={[0, 0.5, 0.27]} scale={[0.07, 0.05, 0.02]} dispose={null} />
+        {(officer ? [0, 1, 2] : [0]).map((k) => <mesh key={k} geometry={G.box} material={glow(officer ? '#e8c95a' : accent, 0.6)} position={[0.12, 0.88 - k * 0.045, 0.255]} rotation={[0, 0.35, 0]} scale={[0.09, 0.02, 0.01]} dispose={null} />)}
         {/* arms */}
         {([['armL', -0.32], ['armR', 0.32]] as const).map(([k, x]) => (
           <group key={k} ref={(o) => { rig.current[k] = o; }} position={[x, 0.92, 0]}>
             <mesh geometry={G.limb} material={body} position={[0, -0.15, 0]} scale={[0.085, 0.12, 0.085]} castShadow dispose={null} />
             <mesh geometry={G.sphere} material={body} position={[0, -0.31, 0]} scale={0.095} dispose={null} />
             {k === 'armR' && bot.goal === 'lounge' && <Cyl p={[0, -0.4, 0.06]} r={0.045} h={0.1} m={M.mug} />}
+            {k === 'armL' && <mesh geometry={G.band} material={glow(accent, 0.5)} position={[0, -0.1, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[0.09, 0.09, 0.13]} dispose={null} />}
           </group>
         ))}
         {/* head: big rounded shell, black glossy visor, two cyan eyes */}
         <group ref={(o) => { rig.current.head = o; }} position={[0, 1.3, 0]}>
           <mesh geometry={G.sphere} material={body} scale={[0.44, 0.38, 0.4]} castShadow dispose={null} />
           <mesh geometry={G.visor} material={M.botVisor} scale={[0.447, 0.386, 0.406]} dispose={null} />
+          {officer ? <>
+            {/* officer's peaked cap with a brass badge */}
+            <Cyl p={[0, 0.3, 0]} r={0.36} h={0.16} m={botMat(KHAKI)} />
+            <Cyl p={[0, 0.37, 0.02]} r={0.4} h={0.05} m={M.helmet} />
+            <mesh geometry={G.helmet} material={M.dark} position={[0, 0.235, 0.2]} rotation={[0.5, 0, 0]} scale={[0.26, 0.07, 0.2]} dispose={null} />
+            <mesh geometry={G.sphere} material={M.brass} position={[0, 0.31, 0.36]} scale={[0.05, 0.05, 0.015]} dispose={null} />
+          </> : <>
+            {/* steel helmet with a rim and a unit-colour stripe */}
+            <mesh geometry={G.helmet} material={M.helmet} position={[0, 0.1, -0.02]} scale={[0.46, 0.33, 0.44]} castShadow dispose={null} />
+            <mesh geometry={G.band} material={M.helmet} position={[0, 0.1, -0.02]} rotation={[Math.PI / 2, 0, 0]} scale={[0.42, 0.4, 0.12]} dispose={null} />
+            <mesh geometry={G.band} material={glow(accent, 0.3)} position={[0, 0.2, -0.02]} rotation={[Math.PI / 2, 0, 0]} scale={[0.39, 0.37, 0.07]} dispose={null} />
+          </>}
           {[-0.12, 0.12].map((x) => <mesh key={x} geometry={G.sphere} material={eye} position={[x, 0.03, 0.392]} rotation={[0, x * 2.2, 0]} scale={[0.062, status === 'done' ? 0.016 : 0.078, 0.02]} dispose={null} />)}
         </group>
       </group>
       {!showTag && status !== 'done' && <mesh geometry={G.sphere} material={glow(color, 2)} position={[0, 2.12, 0]} scale={0.08} dispose={null} />}
-      <Pill text={tagName(mission)} dot={color} position={[0, 2.32, 0]} height={0.42} visible={showTag} />
+      <Pill text={`${officer ? 'CPT' : 'PVT'} ${tagName(mission).toUpperCase()}`} dot={color} position={[0, 2.32, 0]} height={0.42} visible={showTag} />
     </group>
   );
 }
 
 // ── the scene ───────────────────────────────────────────────────────────────────────────────────────────────────
-// Glossy toy colours from the reference video, plus a few extra so teams stay apart.
-const TEAM_ACCENTS = ['#ff8a1f', '#c9ced6', '#24365e', '#2ab0ec', '#e8343a', '#8b4dff', '#33c46a', '#ff5fb4'];
+// Each unit (team room) has one colour; every soldier wears it on an armband and helmet stripe.
+const TEAM_ACCENTS = ['#d94f3d', '#e8b23a', '#4f8fd9', '#e8e3d0', '#9bd14b', '#c96bd9', '#3fc2c2', '#ff8a3c']; // unit colours: armbands, flags, edges
 const accentFor = (id: string) => { let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return TEAM_ACCENTS[h % TEAM_ACCENTS.length]; };
 
 /** Camera: three-quarter from the front-left and high, like the reference office. */
@@ -543,6 +645,12 @@ export function OfficeScene({ missions, selectedId, onSelect, onStationSelect, h
 }) {
   const plan = useMemo(() => planOffice(missions), [missions]);
   const byId = useMemo(() => new Map(missions.map((m) => [m.id, m])), [missions]);
+  // One officer per unit: the first soldier assigned to each team room.
+  const officers = useMemo(() => {
+    const seen = new Set<string>(); const out = new Set<string>();
+    for (const b of plan.bots) if (!seen.has(b.desk.roomId)) { seen.add(b.desk.roomId); out.add(b.missionId); }
+    return out;
+  }, [plan]);
   const xs = plan.rooms.flatMap((r) => [r.x0, r.x0 + r.w]); const zs = plan.rooms.flatMap((r) => [r.z0, r.z0 + r.d]);
   const [minX, maxX, minZ, maxZ] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
   const cam = officeCamera(plan);
@@ -551,11 +659,11 @@ export function OfficeScene({ missions, selectedId, onSelect, onStationSelect, h
   useFrame(({ clock }) => { haloMat.opacity = reduced ? 0.16 : 0.16 + Math.sin(clock.elapsedTime * 1.4) * 0.06; });
   return (
     <>
-      <color attach="background" args={['#111216']} />
-      <fog attach="fog" args={['#111216', cam.position[1] * 1.5, cam.position[1] * 3]} />
+      <color attach="background" args={['#0f110b']} />
+      <fog attach="fog" args={['#0f110b', cam.position[1] * 1.5, cam.position[1] * 3]} />
       <StudioEnvironment />
       <Bloom />
-      <hemisphereLight args={['#e6eeff', '#1a1b20', 0.55]} />
+      <hemisphereLight args={['#f1ead6', '#1a1c12', 0.6]} />
       <directionalLight position={[minX - 4, 16, maxZ + 6]} intensity={1.6} color="#ffffff" castShadow
         shadow-mapSize={[2048, 2048]} shadow-bias={-0.0012} shadow-normalBias={0.06}
         shadow-camera-left={-S} shadow-camera-right={S} shadow-camera-top={S} shadow-camera-bottom={-S} shadow-camera-near={1} shadow-camera-far={80} />
@@ -563,7 +671,7 @@ export function OfficeScene({ missions, selectedId, onSelect, onStationSelect, h
       {/* dark ground and the corridor between the two rows of rooms */}
       <mesh geometry={G.box} material={M.ground} position={[(minX + maxX) / 2, -0.05, (minZ + maxZ) / 2]} scale={[maxX - minX + 40, 0.1, maxZ - minZ + 40]} receiveShadow dispose={null} />
       <mesh geometry={G.box} material={M.corridor} position={[(minX + maxX) / 2, 0.005, 0]} scale={[maxX - minX, 0.01, 2.4]} receiveShadow dispose={null} />
-      {[-1.2, 1.2].map((z) => <mesh key={z} geometry={G.box} material={glow('#3a7cff', 0.5)} position={[(minX + maxX) / 2, 0.012, z]} scale={[maxX - minX - 0.4, 0.004, 0.025]} dispose={null} />)}
+      {[-1.2, 1.2].map((z) => <mesh key={z} geometry={G.box} material={glow('#e8b23a', 0.45)} position={[(minX + maxX) / 2, 0.012, z]} scale={[maxX - minX - 0.4, 0.004, 0.025]} dispose={null} />)}
       {plan.rooms.map((r) => (
         <RoomView key={r.id} room={r} bots={plan.bots} missions={byId} hovered={hover?.kind === 'structure' && hover.id === r.id}
           accent={accentFor(r.id)} onHover={setHover} onPick={() => r.kind === 'team' && onStationSelect(r.id)}
@@ -574,7 +682,7 @@ export function OfficeScene({ missions, selectedId, onSelect, onStationSelect, h
         return <DeskSet key={`d-${b.missionId}`} desk={b.desk.desk} seat={b.desk.seat} working={officeStatus(m.status) === 'working' && b.goal === 'desk'} />;
       })}
       {plan.bots.map((b) => (
-        <Bot key={b.missionId} plan={plan} bot={b} mission={byId.get(b.missionId)!} accent={accentFor(b.missionId)}
+        <Bot key={b.missionId} plan={plan} bot={b} mission={byId.get(b.missionId)!} accent={accentFor(b.desk.roomId)} officer={officers.has(b.missionId)}
           selected={b.missionId === selectedId} hovered={hover?.kind === 'unit' && hover.id === b.missionId}
           onHover={setHover} onPick={() => onSelect(b.missionId)} reduced={reduced} />
       ))}

@@ -286,7 +286,7 @@ export function animateAgent(rig: AgentRig, t: number, moving: boolean, pose: Po
 
 // ── the glass status window ───────────────────────────────────────────────────────────────
 // Dark pill card, like the SAMS agent office UI (user's saved TikTok, 2026-12-04).
-const panel = 'rudy-reveal pointer-events-none absolute right-3 top-16 w-72 rounded-3xl border border-white/10 bg-[#18191e]/92 p-4 text-[13px] text-white/80 shadow-[0_20px_60px_rgba(0,0,0,0.55)] backdrop-blur-2xl';
+const panel = 'rudy-reveal pointer-events-none absolute right-3 top-16 w-72 rounded-3xl border border-[#c9b880]/25 bg-[#191c13]/94 p-4 text-[13px] text-[#e6dcc0]/85 shadow-[0_20px_60px_rgba(0,0,0,0.55)] backdrop-blur-2xl';
 const tag = 'mb-1 block text-[11px] font-medium uppercase tracking-[0.16em] text-white/45';
 
 export function Inspector({ hover, selected, missions }: { hover: Hover; selected: RudyMission | undefined; missions: RudyMission[] }) {
@@ -297,7 +297,7 @@ export function Inspector({ hover, selected, missions }: { hover: Hover; selecte
     const here = missions.filter((m) => (m.department || 'hq') === s.id);
     return (
       <aside key={`s-${s.id}`} className={panel} aria-live="polite">
-        <span className={tag}>Room</span>
+        <span className={tag}>Unit</span>
         <p className="text-base font-semibold text-white">{s.label}</p>
         <p>Type {s.kind} · Officer {s.officer}</p>
         <p>{s.active} active · {here.filter((m) => m.status === 'done').length} done</p>
@@ -315,11 +315,11 @@ export function Inspector({ hover, selected, missions }: { hover: Hover; selecte
       <p className="flex items-center gap-2 text-base font-semibold text-white"><i className="size-2.5 rounded-full" style={{ background: statusColor(m.status) }} />{m.worker ?? 'Unassigned worker'}</p>
       <p className="mt-0.5">{departmentLabel(m.department || 'hq')} · <span style={{ color: statusColor(m.status) }}>{m.status}</span></p>
       {typeof m.used_tokens === 'number' && <p>Tokens used {m.used_tokens.toLocaleString()}</p>}
-      <span className={`${tag} mt-3`}>Working on</span>
+      <span className={`${tag} mt-3`}>Mission</span>
       <p className="font-semibold text-white">{m.playbook}</p>
       {total > 0 ? <>
         <p>Step {Math.min(done + 1, total)} of {total}</p>
-        <div className="mt-1.5 h-1.5 rounded-full bg-white/10"><div className="rudy-bar h-1.5 rounded-full bg-[#6ff3ff]" style={{ width: `${(100 * done) / total}%` }} /></div>
+        <div className="mt-1.5 h-1.5 rounded-full bg-white/10"><div className="rudy-bar h-1.5 rounded-full bg-[#a6ff7a]" style={{ width: `${(100 * done) / total}%` }} /></div>
       </> : <p>Step count unavailable</p>}
     </aside>
   );
