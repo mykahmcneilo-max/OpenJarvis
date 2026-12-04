@@ -150,7 +150,7 @@ KINDS: dict[str, Kind] = {
             "chief-of-staff",
             [
                 Aspect("Assignments due", "study-aide-01", "assignments due deadline course", "Dated list of what is due"),
-                Aspect("Report freshness", "study-aide-02", "report freshness ksu update", "Age of the latest school report"),
+                Aspect("Report freshness", "librarian", "report freshness ksu update", "Age of the latest school report"),
                 Aspect("Risk and next actions", "adjutant", "risk late next action plan", "Top three next actions"),
             ],
             ["watch-officer", "archivist"],
