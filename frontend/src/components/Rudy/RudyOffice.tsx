@@ -2,6 +2,10 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import type { RudyMission } from '../../lib/rudy-feed';
 import { Controls, type Focus, type Hover } from './rudy-3d-kit';
 import { FACING, planOffice, route, tagName, type BotPlan, type OfficePlan, type Room, type Vec2 } from './office-layout';
@@ -21,7 +25,7 @@ const M = {
   plate: phys('#1d1e23', 0.5, { clearcoat: 0.4, clearcoatRoughness: 0.35 }),
   plateApprovals: phys('#221f1b', 0.5, { clearcoat: 0.4, clearcoatRoughness: 0.35 }),
   plateLounge: phys('#1b2023', 0.5, { clearcoat: 0.4, clearcoatRoughness: 0.35 }),
-  white: phys('#f1f1ee', 0.28, { clearcoat: 0.9, clearcoatRoughness: 0.15 }),
+  white: phys('#e4e4e1', 0.3, { clearcoat: 0.9, clearcoatRoughness: 0.15 }),
   pale: phys('#d9dadc', 0.4, { clearcoat: 0.5 }),
   dark: phys('#16171b', 0.3, { clearcoat: 0.8, clearcoatRoughness: 0.1 }),
   metal: phys('#8d9097', 0.3, { metalness: 0.8 }),
@@ -41,7 +45,7 @@ const G = {
   cyl: new THREE.CylinderGeometry(1, 1, 1, 24),
   sphere: new THREE.SphereGeometry(1, 32, 20),
   limb: new THREE.CapsuleGeometry(1, 1, 6, 14),
-  torso: new THREE.CapsuleGeometry(0.21, 0.26, 10, 20),
+  torso: new THREE.CapsuleGeometry(0.25, 0.2, 10, 20),
   disc: new THREE.CircleGeometry(1, 40),
   ring: new THREE.RingGeometry(0.82, 1, 48),
 };
@@ -84,8 +88,8 @@ function ringGeometry(w: number, d: number, grow: number, inset: number, a: stri
   g.setIndex(idx);
   return g;
 }
-const neonMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide });
-const haloMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false });
+const neonMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide, color: new THREE.Color(1.9, 1.9, 1.9) });
+const haloMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false });
 
 function NeonEdge({ room, a, b, bright }: { room: Room; a: string; b: string; bright: boolean }) {
   const line = useMemo(() => ringGeometry(room.w, room.d, 0, 0.07, a, b), [room.w, room.d, a, b]);
@@ -169,8 +173,9 @@ function DeskSet({ desk, seat, working }: { desk: Vec2; seat: Vec2; working: boo
   return (
     <group>
       <group position={[desk[0], 0.06, desk[1]]}>
-        <Box p={[0, 0.72, 0]} s={[1.3, 0.06, 0.62]} m={M.white} />
-        <Box p={[0, 0.36, 0]} s={[1.18, 0.68, 0.5]} m={M.white} />
+        {/* sleek white table: thin top on two slab legs */}
+        <Box p={[0, 0.72, 0]} s={[1.3, 0.045, 0.62]} m={M.white} />
+        {[-0.6, 0.6].map((lx) => <Box key={lx} p={[lx, 0.35, 0]} s={[0.045, 0.7, 0.56]} m={M.white} />)}
         {/* monitor facing the bot: its back faces the camera, the screen lights the bot's face */}
         <Box p={[0, 1.02, 0.12]} s={[0.62, 0.38, 0.03]} m={M.dark} />
         <mesh geometry={G.box} material={glow(working ? '#8fe9ff' : '#2b3340', working ? 1.6 : 0.4)} position={[0, 1.02, 0.1]} scale={[0.56, 0.32, 0.005]} dispose={null} />
@@ -216,12 +221,31 @@ function RoomView({ room, bots, missions, hovered, accent, onHover, onPick, onFl
       {/* label pill on the room's corner, like "SAMS HQ" / "Lounge" in the reference */}
       <Pill text={room.label} sub={sub} dot={room.kind === 'approvals' ? (waiting ? '#ffb347' : '#4be08a') : a}
         position={[x0 + Math.min(3, w * 0.24), 1.2, z0 + 0.15]} height={1.35} />
+      {room.kind === 'team' && <TeamScreen x={x0 + w * 0.62} z={z0 + 0.35} accent={a} working={working} total={here.length} />}
       {room.kind === 'team' && <>
         <Plant p={[x0 + 0.45, 0.06, back ? z0 + 0.45 : z0 + d - 0.45]} s={0.9} />
         <Plant p={[x0 + w - 0.45, 0.06, back ? z0 + 0.45 : z0 + d - 0.45]} s={0.75} />
       </>}
       {room.kind === 'approvals' && <ApprovalsDressing room={room} waiting={waiting} />}
       {room.kind === 'lounge' && <LoungeDressing room={room} />}
+    </group>
+  );
+}
+
+/** A glowing team screen on two legs at the back of each team room (the monitor wall in the reference video):
+ * a grid of tiles, one per bot, lit in the team colour when that bot is working. */
+function TeamScreen({ x, z, accent, working, total }: { x: number; z: number; accent: string; working: number; total: number }) {
+  const cols = 6; const n = Math.min(18, Math.max(6, total));
+  const rows = Math.ceil(n / cols);
+  const W = 2.6; const H = 0.5 + rows * 0.28;
+  return (
+    <group position={[x, 0.06, z]}>
+      {[-W / 2 + 0.15, W / 2 - 0.15].map((lx) => <Box key={lx} p={[lx, 0.8, 0]} s={[0.05, 1.6, 0.05]} m={M.metal} shadow={false} />)}
+      <Box p={[0, 1.6 + H / 2, 0]} s={[W, H, 0.06]} m={M.dark} />
+      {Array.from({ length: n }, (_, k) => (
+        <mesh key={k} geometry={G.box} material={k < working ? glow(accent, 2.2) : glow('#2b3340', 0.5)} dispose={null}
+          position={[-W / 2 + 0.3 + (k % cols) * ((W - 0.6) / (cols - 1)), 1.6 + H - 0.3 - Math.floor(k / cols) * 0.28, 0.035]} scale={[0.34, 0.18, 0.005]} />
+      ))}
     </group>
   );
 }
@@ -399,30 +423,30 @@ function Bot({ plan, bot, mission, selected, hovered, onHover, onPick, reduced, 
       {(selected || hovered) && <mesh geometry={G.ring} material={glow(selected ? EYE : '#ffffff', selected ? 2 : 1)} position={[0, 0.01, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={0.5} dispose={null} />}
       <group ref={(o) => { rig.current.body = o; }} scale={1.18}>
         {/* legs */}
-        {([['legL', -0.1], ['legR', 0.1]] as const).map(([k, x]) => (
+        {([['legL', -0.12], ['legR', 0.12]] as const).map(([k, x]) => (
           <group key={k} ref={(o) => { rig.current[k] = o; }} position={[x, 0.42, 0]}>
-            <mesh geometry={G.limb} material={body} position={[0, -0.2, 0]} scale={[0.085, 0.2, 0.085]} castShadow dispose={null} />
-            <mesh geometry={G.sphere} material={body} position={[0, -0.38, 0.04]} scale={[0.1, 0.065, 0.13]} castShadow dispose={null} />
+            <mesh geometry={G.limb} material={body} position={[0, -0.19, 0]} scale={[0.105, 0.17, 0.105]} castShadow dispose={null} />
+            <mesh geometry={G.sphere} material={body} position={[0, -0.37, 0.04]} scale={[0.12, 0.075, 0.15]} castShadow dispose={null} />
           </group>
         ))}
         <mesh geometry={G.torso} material={body} position={[0, 0.72, 0]} castShadow dispose={null} />
         {/* arms */}
-        {([['armL', -0.27], ['armR', 0.27]] as const).map(([k, x]) => (
+        {([['armL', -0.32], ['armR', 0.32]] as const).map(([k, x]) => (
           <group key={k} ref={(o) => { rig.current[k] = o; }} position={[x, 0.92, 0]}>
-            <mesh geometry={G.limb} material={body} position={[0, -0.17, 0]} scale={[0.07, 0.14, 0.07]} castShadow dispose={null} />
-            <mesh geometry={G.sphere} material={body} position={[0, -0.34, 0]} scale={0.075} dispose={null} />
+            <mesh geometry={G.limb} material={body} position={[0, -0.15, 0]} scale={[0.085, 0.12, 0.085]} castShadow dispose={null} />
+            <mesh geometry={G.sphere} material={body} position={[0, -0.31, 0]} scale={0.095} dispose={null} />
             {k === 'armR' && bot.goal === 'lounge' && <Cyl p={[0, -0.4, 0.06]} r={0.045} h={0.1} m={M.mug} />}
           </group>
         ))}
         {/* head: big rounded shell, black glossy visor, two cyan eyes */}
-        <group ref={(o) => { rig.current.head = o; }} position={[0, 1.22, 0]}>
-          <mesh geometry={G.sphere} material={body} scale={[0.37, 0.32, 0.34]} castShadow dispose={null} />
-          <mesh geometry={G.sphere} material={M.botVisor} position={[0, -0.01, 0.12]} scale={[0.3, 0.2, 0.23]} dispose={null} />
-          {[-0.1, 0.1].map((x) => <mesh key={x} geometry={G.sphere} material={eye} position={[x, 0.0, 0.345]} scale={[0.05, status === 'done' ? 0.014 : 0.06, 0.02]} dispose={null} />)}
+        <group ref={(o) => { rig.current.head = o; }} position={[0, 1.3, 0]}>
+          <mesh geometry={G.sphere} material={body} scale={[0.44, 0.38, 0.4]} castShadow dispose={null} />
+          <mesh geometry={G.sphere} material={M.botVisor} position={[0, -0.02, 0.13]} scale={[0.36, 0.25, 0.28]} dispose={null} />
+          {[-0.12, 0.12].map((x) => <mesh key={x} geometry={G.sphere} material={eye} position={[x, -0.01, 0.405]} scale={[0.062, status === 'done' ? 0.016 : 0.078, 0.02]} dispose={null} />)}
         </group>
       </group>
-      {!showTag && status !== 'done' && <mesh geometry={G.sphere} material={glow(color, 2)} position={[0, 2.02, 0]} scale={0.08} dispose={null} />}
-      <Pill text={tagName(mission)} dot={color} position={[0, 2.2, 0]} height={0.42} visible={showTag} />
+      {!showTag && status !== 'done' && <mesh geometry={G.sphere} material={glow(color, 2)} position={[0, 2.12, 0]} scale={0.08} dispose={null} />}
+      <Pill text={tagName(mission)} dot={color} position={[0, 2.32, 0]} height={0.42} visible={showTag} />
     </group>
   );
 }
@@ -466,6 +490,22 @@ function StudioEnvironment() {
   return null;
 }
 
+/** Bloom: the neon edges, eyes and screens glow like the reference (free, three.js UnrealBloomPass). */
+function Bloom() {
+  const { gl, scene, camera, size } = useThree();
+  const composer = useMemo(() => {
+    const c = new EffectComposer(gl);
+    c.addPass(new RenderPass(scene, camera));
+    c.addPass(new UnrealBloomPass(new THREE.Vector2(size.width, size.height), 0.5, 0.35, 1.35));
+    c.addPass(new OutputPass());
+    return c;
+  }, [gl, scene, camera]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { composer.setPixelRatio(gl.getPixelRatio()); composer.setSize(size.width, size.height); }, [composer, gl, size.width, size.height]);
+  useEffect(() => () => composer.dispose(), [composer]);
+  useFrame((_, dt) => composer.render(dt), 1);
+  return null;
+}
+
 export function OfficeScene({ missions, selectedId, onSelect, onStationSelect, hover, setHover, reduced, focus, onFocus }: {
   missions: RudyMission[]; selectedId: string | null; onSelect: (id: string) => void; onStationSelect: (id: string) => void;
   hover: Hover; setHover: (h: Hover) => void; reduced: boolean; focus: Focus; onFocus: (at: [number, number, number]) => void;
@@ -476,11 +516,18 @@ export function OfficeScene({ missions, selectedId, onSelect, onStationSelect, h
   const [minX, maxX, minZ, maxZ] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
   const cam = officeCamera(plan);
   const S = Math.max(maxX - minX, maxZ - minZ) / 2 + 4;
+
+if (!reduced) {
+  useFrame(({ clock }) => {
+    haloMat.opacity = 0.18 + Math.sin(clock.elapsedTime * 1.4) * 0.06;
+  });
+}
   return (
     <>
       <color attach="background" args={['#111216']} />
       <fog attach="fog" args={['#111216', cam.position[1] * 1.5, cam.position[1] * 3]} />
       <StudioEnvironment />
+      <Bloom />
       <hemisphereLight args={['#e6eeff', '#1a1b20', 0.55]} />
       <directionalLight position={[minX - 4, 16, maxZ + 6]} intensity={1.6} color="#ffffff" castShadow
         shadow-mapSize={[2048, 2048]} shadow-bias={-0.0012} shadow-normalBias={0.06}

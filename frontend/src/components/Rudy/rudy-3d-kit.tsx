@@ -285,8 +285,9 @@ export function animateAgent(rig: AgentRig, t: number, moving: boolean, pose: Po
 }
 
 // ── the glass status window ───────────────────────────────────────────────────────────────
-const panel = 'rudy-reveal pointer-events-none absolute right-3 top-11 w-72 rounded-xl border border-[#38e1ff]/60 bg-[#081426]/80 p-3 font-mono text-xs text-[#d8f3ff] shadow-[0_0_24px_rgba(56,225,255,0.25)] backdrop-blur-md';
-const tag = 'mb-1 block text-[11px] tracking-[0.2em] text-[#38e1ff]';
+// Dark pill card, like the SAMS agent office UI (user's saved TikTok, 2026-12-04).
+const panel = 'rudy-reveal pointer-events-none absolute right-3 top-16 w-72 rounded-3xl border border-white/10 bg-[#18191e]/92 p-4 text-[13px] text-white/80 shadow-[0_20px_60px_rgba(0,0,0,0.55)] backdrop-blur-2xl';
+const tag = 'mb-1 block text-[11px] font-medium uppercase tracking-[0.16em] text-white/45';
 
 export function Inspector({ hover, selected, missions }: { hover: Hover; selected: RudyMission | undefined; missions: RudyMission[] }) {
   const world = useMemo(() => buildWorld(missions), [missions]);
@@ -296,11 +297,11 @@ export function Inspector({ hover, selected, missions }: { hover: Hover; selecte
     const here = missions.filter((m) => (m.department || 'hq') === s.id);
     return (
       <aside key={`s-${s.id}`} className={panel} aria-live="polite">
-        <span className={tag}>[ STRUCTURE ]</span>
-        <p className="text-sm font-semibold">{s.label}</p>
+        <span className={tag}>Room</span>
+        <p className="text-base font-semibold text-white">{s.label}</p>
         <p>Type {s.kind} · Officer {s.officer}</p>
         <p>{s.active} active · {here.filter((m) => m.status === 'done').length} done</p>
-        <p className="mt-1 text-[#7fd8ff]">Click to open its workers</p>
+        <p className="mt-1 text-[#6ff3ff]">Click to open its workers</p>
       </aside>
     );
   }
@@ -311,15 +312,14 @@ export function Inspector({ hover, selected, missions }: { hover: Hover; selecte
   const done = Math.max(0, Math.min(m.step, total));
   return (
     <aside key={`m-${m.id}`} className={panel} aria-live="polite">
-      <span className={tag}>[ STATUS ]</span>
-      <p className="text-sm font-semibold">{m.worker ?? 'Unassigned worker'}</p>
-      <p>Class {departmentLabel(m.department || 'hq')} · Status <span style={{ color: statusColor(m.status) }}>{m.status}</span></p>
+      <p className="flex items-center gap-2 text-base font-semibold text-white"><i className="size-2.5 rounded-full" style={{ background: statusColor(m.status) }} />{m.worker ?? 'Unassigned worker'}</p>
+      <p className="mt-0.5">{departmentLabel(m.department || 'hq')} · <span style={{ color: statusColor(m.status) }}>{m.status}</span></p>
       {typeof m.used_tokens === 'number' && <p>Tokens used {m.used_tokens.toLocaleString()}</p>}
-      <span className={`${tag} mt-2`}>[ QUEST ]</span>
-      <p className="font-semibold">{m.playbook}</p>
+      <span className={`${tag} mt-3`}>Working on</span>
+      <p className="font-semibold text-white">{m.playbook}</p>
       {total > 0 ? <>
         <p>Step {Math.min(done + 1, total)} of {total}</p>
-        <div className="mt-1 h-1.5 rounded bg-[#163050]"><div className="rudy-bar h-1.5 rounded bg-[#38e1ff]" style={{ width: `${(100 * done) / total}%` }} /></div>
+        <div className="mt-1.5 h-1.5 rounded-full bg-white/10"><div className="rudy-bar h-1.5 rounded-full bg-[#6ff3ff]" style={{ width: `${(100 * done) / total}%` }} /></div>
       </> : <p>Step count unavailable</p>}
     </aside>
   );
