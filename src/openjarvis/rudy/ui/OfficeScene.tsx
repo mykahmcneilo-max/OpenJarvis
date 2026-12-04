@@ -1,0 +1,1 @@
+onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onPick(); }}, onDoubleClick={() => onFocus([b.spot[0], 0, b.spot[1]])}>
