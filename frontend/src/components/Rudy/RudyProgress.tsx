@@ -48,7 +48,7 @@ function Division({ g, caps, onOpen, onAct, busy }: { g: ProgressGroup; caps: Re
       <div className="flex items-center gap-3">
         <ProgressRing percent={g.percent} label={g.label} />
         <div className="min-w-0 flex-1">
-          <h3 className="truncate text-sm font-semibold">{g.label}</h3>
+          <h3 className="truncate text-sm font-semibold" title={g.label}>{g.label}</h3>
           <p className="text-xs text-white/75">{g.running} running · {g.done} done · {g.blocked} blocked</p>
         </div>
       </div>
