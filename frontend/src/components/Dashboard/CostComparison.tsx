@@ -36,7 +36,7 @@ export function CostComparison() {
 
       {/* Local stats */}
       <div
-        className="flex items-center gap-3 p-3 rounded-lg mb-3"
+        className="flex items-center gap-3 p-3 rounded-lg mb-3 focus-visible:ring focus-visible:ring-primary"
         style={{ background: 'var(--color-accent-subtle)', border: '1px solid var(--color-accent)' }}
       >
         <HardDrive size={18} style={{ color: 'var(--color-accent)' }} />
