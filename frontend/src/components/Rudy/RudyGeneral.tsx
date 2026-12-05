@@ -70,7 +70,7 @@ export function RudyGeneralOverlay({ overlay, say, onOpen }: { overlay: RefObjec
   }, [say]);
   const lines = fresh ? say.lines.slice(-3) : [];
   return (
-    <div ref={overlay} className="pointer-events-none absolute left-0 top-0 z-[5] flex w-56 flex-col items-center gap-1" style={{ visibility: 'hidden' }}>
+    <div ref={overlay} className="pointer-events-none absolute left-0 top-0 z-[5] flex w-56 flex-col items-center gap-1" aria-label="General overlay" style={{ visibility: 'hidden' }}>
       <div aria-live="polite" className="flex w-full flex-col items-center gap-1">
         {lines.map((b, i) => (
           <p key={`${i}-${b}`} className="rudy-pop max-w-full rounded-2xl rounded-bl-sm border border-white/50 bg-white/85 px-3 py-1.5 text-center text-xs text-[#0b1726] shadow-lg backdrop-blur-md">{b}</p>
