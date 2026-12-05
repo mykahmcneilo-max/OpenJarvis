@@ -1,0 +1,1 @@
+<div className='hud-element' aria-label='Health'>Health</div>
