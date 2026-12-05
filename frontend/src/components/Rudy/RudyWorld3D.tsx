@@ -140,7 +140,7 @@ function OfficeChip({ missions, total }: { missions: RudyMission[]; total: numbe
   const hrs = `${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')} HRS`;
   const pill = 'flex items-center gap-1.5 rounded-full border border-[#c9b880]/30 bg-[#191c13]/92 px-3 py-1.5 uppercase tracking-[0.08em] shadow-[0_8px_24px_rgba(0,0,0,0.5)] backdrop-blur-xl';
   return (
-    <div className="pointer-events-none absolute left-3 top-3 flex flex-wrap items-center gap-2 text-[13px] font-semibold text-[#f1ead6]" style={{ fontFamily: 'Bahnschrift, "Segoe UI", system-ui, sans-serif' }}>
+    <div role="status" aria-live="polite" aria-label="RUDY command status" className="pointer-events-none absolute left-3 top-3 flex flex-wrap items-center gap-2 text-[13px] font-semibold text-[#f1ead6]" style={{ fontFamily: 'Bahnschrift, "Segoe UI", system-ui, sans-serif' }}>
       <span className={pill}><span className="tracking-[0.18em]" style={{ fontFamily: 'Stencil, Impact, sans-serif', fontWeight: 400 }}>RUDY COMMAND</span><span className="font-medium text-[#d6c9a0]/70">{hrs}</span></span>
       <span className={pill}><i className="size-2 rounded-full bg-[#a6ff7a]" />{working} on duty</span>
       <span className={pill}><i className="size-2 rounded-full bg-[#ffb347]" />{waiting} awaiting orders</span>
