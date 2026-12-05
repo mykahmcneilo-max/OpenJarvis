@@ -19,6 +19,7 @@ export function OptInModal({ onClose }: OptInModalProps) {
   const [analyticsEnabled, setAnalyticsEnabled] = useState(false);
   const [analyticsLoading, setAnalyticsLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [isEmpty, setIsEmpty] = useState(false);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
   const dialogRef = useRef<HTMLDivElement>(null);
