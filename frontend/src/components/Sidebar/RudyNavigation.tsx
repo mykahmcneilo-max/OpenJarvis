@@ -44,7 +44,7 @@ export function RudyNavigation() {
         <ViewLinks views={mainViews} />
       </nav>
       <details key={pathname} open={moreViews.some(({ path }) => path === pathname) || undefined}>
-        <summary className="cursor-pointer rounded-lg px-3 py-2 text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-secondary)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]">More</summary>
+        <summary className="cursor-pointer rounded-lg px-3 py-2 text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-secondary)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]" aria-label="More views">More</summary>
         <nav aria-label="More OpenJarvis views" className="ml-3 flex flex-col gap-0.5">
           <ViewLinks views={moreViews} />
         </nav>
