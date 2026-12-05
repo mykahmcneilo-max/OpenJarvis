@@ -52,7 +52,7 @@ function SidebarItem({
         {state === 'connected' ? (
           <CheckCircle2 size={16} style={{ color: 'var(--color-accent)' }} />
         ) : state === 'connecting' ? (
-          <Loader2 size={16} className="animate-spin" style={{ color: 'var(--color-accent)' }} />
+          <Loader2 size={16} className="animate-spin" style={{ color: 'var(--color-accent)' }} aria-label="Loading source connection" />
         ) : state === 'skipped' ? (
           <SkipForward size={16} style={{ color: 'var(--color-text-tertiary)' }} />
         ) : state === 'error' ? (
