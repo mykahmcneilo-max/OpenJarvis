@@ -144,6 +144,7 @@ function OfficeChip({ missions, total }: { missions: RudyMission[]; total: numbe
       <span className={pill}><i className="size-2 rounded-full bg-[#a6ff7a]" />{working} on duty</span>
       <span className={pill}><i className="size-2 rounded-full bg-[#ffb347]" />{waiting} awaiting orders</span>
       <span className={pill}><i className="size-2 rounded-full bg-[#c9b880]" />{idle} at ease</span>
+      <span className={pill}><i className="size-2 rounded-full bg-[#9bd14b]" />$0.00 supply spend</span>
       {total > missions.length && <span className={`${pill} font-medium text-[#d6c9a0]/70`}>{missions.length} of {total} deployed</span>}
     </div>
   );
