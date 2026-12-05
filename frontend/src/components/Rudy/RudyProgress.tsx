@@ -30,7 +30,7 @@ function MissionRow({ m, onOpen, onAct, busy }: { m: ProgressMission; onOpen: (i
       <div className="flex flex-wrap gap-1.5">
         {SHOW_TROUBLESHOOTING && missionControls(m.status).map((c) => (
           <button key={c.id} type="button" className={btn} disabled={!c.enabled || busy}
-            title={c.note ? `${c.label}: ${c.note}` : undefined}
+            title={c.note ? `${c.label}: ${c.note}` : `Click to ${c.label}`}
             onClick={() => (c.id === 'cancel' || c.id === 'retry') && onAct(m.id, c.id)}>
             {c.label}{c.note ? ` (${c.note})` : ''}
           </button>
