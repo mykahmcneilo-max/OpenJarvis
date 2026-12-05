@@ -76,7 +76,7 @@ export function RudyGeneralOverlay({ overlay, say, onOpen }: { overlay: RefObjec
           <p key={`${i}-${b}`} className="rudy-pop max-w-full rounded-2xl rounded-bl-sm border border-white/50 bg-white/85 px-3 py-1.5 text-center text-xs text-[#0b1726] shadow-lg backdrop-blur-md">{b}</p>
         ))}
         {fresh && say.typing && (
-          <p role="status" aria-label="The General is typing" className="flex items-center gap-1 rounded-2xl bg-white/85 px-3 py-2 shadow-lg">
+          <p role="status" aria-label="The General is typing" aria-live="polite" className="flex items-center gap-1 rounded-2xl bg-white/85 px-3 py-2 shadow-lg">
             {[0, 1, 2].map((d) => <span key={d} className="rudy-typing size-1.5 rounded-full bg-[#4d6a85]" style={{ animationDelay: `${d * 140}ms` }} />)}
           </p>
         )}
