@@ -52,7 +52,7 @@ function Division({ g, caps, onOpen, onAct, busy }: { g: ProgressGroup; caps: Re
           <p className="text-xs text-white/75">{g.running} running · {g.done} done · {g.blocked} blocked</p>
         </div>
       </div>
-      {g.current && g.current.status !== 'blocked' && <p className="text-xs">{currentStepText(g.current)}</p>}
+      {g.current && g.current.status !== 'blocked' && <p className="text-xs" aria-live="polite">{currentStepText(g.current)}</p>}
       {output && <button type="button" className={btn} onClick={() => onOpen(output.id)}>See last output: {plainPlaybook(output.playbook)}</button>}
       {SHOW_TROUBLESHOOTING && g.blockedMissions.length > 0 && <ul aria-label={`${g.label} blocked work`} className="space-y-1.5">
         {g.blockedMissions.slice(0, 2).map((m) => <MissionRow key={m.id} m={m} onOpen={onOpen} onAct={onAct} busy={busy} />)}
