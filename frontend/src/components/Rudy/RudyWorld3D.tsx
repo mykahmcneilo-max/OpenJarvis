@@ -135,6 +135,7 @@ function OfficeChip({ missions, total }: { missions: RudyMission[]; total: numbe
   const working = count((s) => s === 'working');
   const waiting = count((s) => s === 'waiting' || s === 'blocked' || s === 'reviewing');
   const idle = count((s) => s === 'queued');
+  const done = count((s) => s === 'done');
   const d = new Date();
   const hrs = `${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')} HRS`;
   const pill = 'flex items-center gap-1.5 rounded-full border border-[#c9b880]/30 bg-[#191c13]/92 px-3 py-1.5 uppercase tracking-[0.08em] shadow-[0_8px_24px_rgba(0,0,0,0.5)] backdrop-blur-xl';
@@ -144,6 +145,7 @@ function OfficeChip({ missions, total }: { missions: RudyMission[]; total: numbe
       <span className={pill}><i className="size-2 rounded-full bg-[#a6ff7a]" />{working} on duty</span>
       <span className={pill}><i className="size-2 rounded-full bg-[#ffb347]" />{waiting} awaiting orders</span>
       <span className={pill}><i className="size-2 rounded-full bg-[#c9b880]" />{idle} at ease</span>
+      <span className={pill}><span className="h-1.5 w-16 overflow-hidden rounded-full bg-[#2a2f1f]"><span className="block h-full bg-[#a6ff7a]" style={{ width: `${missions.length ? Math.round((done / missions.length) * 100) : 0}%` }} /></span>{done} done</span>
       <span className={pill}><i className="size-2 rounded-full bg-[#9bd14b]" />$0.00 supply spend</span>
       {total > missions.length && <span className={`${pill} font-medium text-[#d6c9a0]/70`}>{missions.length} of {total} deployed</span>}
     </div>
