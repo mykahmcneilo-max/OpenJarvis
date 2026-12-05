@@ -83,7 +83,7 @@ function InlineConnectForm({
             key={f.name}
             value={inputs[f.name] || f.defaultValue || ''}
             onChange={(e) => update(f.name, e.target.value)}
-            aria-label={f.placeholder}
+            aria-label={f.placeholder} title="Add Data Source"
             style={{
               width: '100%', padding: '7px 10px',
               background: 'var(--color-bg)',
