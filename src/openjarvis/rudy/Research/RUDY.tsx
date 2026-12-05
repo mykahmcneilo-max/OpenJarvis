@@ -1,0 +1,1 @@
+<i className={`size-2 rounded-full bg-[#a6ff7a] ${working ? 'animate-pulse motion-reduce:animate-none' : ''}`} />
