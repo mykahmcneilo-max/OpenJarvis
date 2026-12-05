@@ -96,7 +96,7 @@ export function RudyAskWidget({ missions, onOpen, onOpenChange, openSignal = 0, 
 
   if (!open) {
     return (
-      <button type="button" onClick={() => setOpen(true)} aria-label="Ask RUDY"
+      <button type="button" onClick={() => setOpen(true)} aria-label="Ask RUDY" title="Ask RUDY about your missions"
         className="pointer-events-auto absolute bottom-4 right-4 flex items-center gap-2 rounded-full border border-white/40 bg-white/20 py-1.5 pl-1.5 pr-4 text-sm font-semibold text-white shadow-[0_8px_30px_rgba(0,0,0,0.25)] backdrop-blur-xl hover:bg-white/30">
         <span className="rudy-bob grid size-11 place-items-center rounded-full bg-white/80 shadow-inner"><BotIcon size={38} /></span>
         <span className="rounded-2xl rounded-bl-sm bg-white/90 px-3 py-1 text-[#0b1726]">Ask RUDY</span>
