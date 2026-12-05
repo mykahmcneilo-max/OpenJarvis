@@ -31,7 +31,7 @@ export function RudyForces({ onClose }: { onClose: () => void }) {
       className="pointer-events-auto absolute bottom-14 left-3 flex max-h-[70%] w-80 flex-col rounded-xl border border-[#38e1ff]/60 bg-[#081426]/90 font-mono text-xs text-[#d8f3ff] shadow-[0_0_24px_rgba(56,225,255,0.25)] backdrop-blur-md">
       <header className="flex items-center justify-between border-b border-[#38e1ff]/25 px-3 py-2">
         <span className="tracking-[0.2em] text-[#38e1ff]">[ ALLIED FORCES ]</span>
-        <button type="button" onClick={onClose} aria-label="Close forces" className="rounded px-1.5 text-[#7fd8ff] hover:bg-[#12304d]">✕</button>
+        <button type="button" onClick={onClose} aria-label="Close allied forces panel" className="rounded px-1.5 text-[#7fd8ff] hover:bg-[#12304d]">✕</button>
       </header>
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
         {!report.data && <p className="text-[#7fd8ff]">{report.unavailable ? 'Report unavailable.' : 'Loading forces…'}</p>}
