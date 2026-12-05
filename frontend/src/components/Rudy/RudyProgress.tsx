@@ -56,7 +56,7 @@ function Division({ g, caps, onOpen, onAct, busy }: { g: ProgressGroup; caps: Re
       {output && <button type="button" className={btn} onClick={() => onOpen(output.id)}>See last output: {plainPlaybook(output.playbook)}</button>}
       {SHOW_TROUBLESHOOTING && g.blockedMissions.length > 0 && <ul aria-label={`${g.label} blocked work`} className="space-y-1.5">
         {g.blockedMissions.slice(0, 2).map((m) => <MissionRow key={m.id} m={m} onOpen={onOpen} onAct={onAct} busy={busy} />)}
-        {g.blockedMissions.length > 2 && <li className="px-1 text-xs text-white/70">and {g.blockedMissions.length - 2} more stuck</li>}
+        {g.blockedMissions.length > 2 && <li className="px-1 text-xs text-white/70">and {g.blockedMissions.length - 2} more stuck missions</li>}
       </ul>}
       {SHOW_TROUBLESHOOTING && g.current && g.current.status !== 'blocked' && g.current.status !== 'done' && <ul aria-label={`${g.label} current work`}>
         <MissionRow m={g.current} onOpen={onOpen} onAct={onAct} busy={busy} />
