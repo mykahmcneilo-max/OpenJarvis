@@ -456,7 +456,7 @@ export function SavingsDashboard({ apiUrl }: { apiUrl: string }) {
               value={emailInput}
               onChange={(e) => { setEmailInput(e.target.value); setNameError(''); }}
               onKeyDown={(e) => { if (e.key === 'Enter') handleOptInJoin(); }}
-              placeholder="your@email.com"
+              placeholder="your@email.com" title="Your email address for leaderboard notifications"
               style={{
                 width: '100%',
                 padding: '8px 12px',
