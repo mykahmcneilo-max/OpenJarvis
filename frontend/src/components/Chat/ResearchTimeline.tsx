@@ -192,7 +192,7 @@ export function ResearchTimeline({ traces, isLive, hasContent }: Props) {
           border: 'none',
           padding: 0,
         }}
-        title={expanded ? 'Collapse search trace' : 'Expand search trace'}
+        aria-label={expanded ? 'Collapse search trace' : 'Expand search trace'}
       >
         <span>{summary}</span>
         <Chevron size={12} />
