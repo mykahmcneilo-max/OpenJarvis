@@ -61,7 +61,7 @@ export function AudioPlayer({ src }: AudioPlayerProps) {
 
   return (
     <div
-      className="flex items-center gap-3 px-4 py-3 rounded-xl mb-3"
+      className="flex items-center gap-3 px-4 py-3 rounded-xl mb-3 focus-within:ring-2 focus-within:ring-[#4d6a85]"
       style={{
         background: 'var(--color-surface)',
         border: '1px solid var(--color-border)',
