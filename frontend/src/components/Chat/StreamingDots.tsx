@@ -4,7 +4,7 @@ interface Props {
 
 export function StreamingDots({ phase }: Props) {
   return (
-    <div className="flex items-center gap-2 py-2">
+    <div className="flex items-center gap-2 py-2" aria-live="polite">
       <div className="flex gap-1">
         <span
           className="w-1.5 h-1.5 rounded-full animate-bounce"
