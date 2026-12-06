@@ -64,7 +64,7 @@ export function ToolCallCard({ toolCall }: Props) {
         <StatusIcon
           size={11}
           style={{ color: config.color, flexShrink: 0 }}
-          className={toolCall.status === 'running' ? 'animate-spin' : ''}
+          className={toolCall.status === 'running' ? 'animate-spin' : ''} aria-label="Tool Call Running"
         />
         <span
           style={{ color: 'var(--color-text)', fontWeight: 500, flexShrink: 0 }}
