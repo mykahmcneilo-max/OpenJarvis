@@ -146,7 +146,7 @@ export function SettingsPanel({ onSettingsChange }: SettingsPanelProps) {
           onChange={(e) =>
             setSettings((s) => ({ ...s, apiUrl: e.target.value }))
           }
-          placeholder="http://localhost:8000" title="Enter your RUDY server address"
+          placeholder="http://localhost:8000" title="Enter your RUDY server address" aria-label="RUDY server address"
         />
       </div>
 
