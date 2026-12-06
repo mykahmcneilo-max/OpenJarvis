@@ -46,6 +46,7 @@ function StepRow({
     >
       <div
         className="w-10 h-10 rounded-lg flex items-center justify-center shrink-0"
+        aria-label="Select option"
         style={{
           background: done ? 'var(--color-accent)' : 'var(--color-bg-tertiary)',
           color: done ? 'white' : 'var(--color-text-tertiary)',
