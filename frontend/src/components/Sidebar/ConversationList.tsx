@@ -51,7 +51,7 @@ export function ConversationList({ searchQuery }: Props) {
         return (
           <div
             key={conv.id}
-            className="group flex items-center rounded-lg cursor-pointer transition-colors"
+            className="group flex items-center rounded-lg cursor-pointer transition-colors focus-visible:ring-2 focus-visible:ring-blue-500"
             style={{
               background: isActive ? 'var(--color-bg-tertiary)' : 'transparent',
             }}
