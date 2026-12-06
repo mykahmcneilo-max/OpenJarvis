@@ -111,7 +111,7 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
           {menuOpen ? '✕ CLOSE' : '☰ ORDERS'}
         </button>
         {menuOpen && <nav id="rudy-glass-menu" aria-label="Command menu"
-          className="rudy-reveal pointer-events-auto w-64 space-y-1 rounded-3xl border border-[#c9b880]/25 bg-[#191c13]/94 p-2 text-sm text-[#f1ead6] shadow-[0_20px_60px_rgba(0,0,0,0.55)] backdrop-blur-2xl">
+          className="rudy-reveal pointer-events-auto w-64 space-y-1 rounded-3xl border border-[#c9b880]/25 bg-[#191c13]/94 p-2 text-sm text-[#f1ead6] shadow-[0_20px_60px_rgba(0,0,0,0.55)] backdrop-blur-2xl focus-visible:ring-2 focus-visible:ring-[#38e1ff]">
           <button type="button" aria-pressed={progress} onClick={() => { setProgress((v) => !v); setMenuOpen(false); }}
             className={`flex w-full items-center gap-2 rounded-2xl px-3 py-2 text-left ${progress ? 'bg-white text-[#111216]' : 'hover:bg-white/10'}`}><i className="size-2 shrink-0 rounded-full bg-[#a6ff7a]" />Sitrep · who's on what</button>
           <button type="button" aria-pressed={forces} onClick={() => setForces((v) => !v)}
