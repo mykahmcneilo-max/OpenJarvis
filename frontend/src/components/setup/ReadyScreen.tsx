@@ -57,7 +57,7 @@ function StarterCard({
   return (
     <button
       onClick={() => onSelect(query)}
-      className="flex items-center justify-between gap-3 w-full px-4 py-3 rounded-xl text-left transition-all group"
+      className="flex items-center justify-between gap-3 w-full px-4 py-3 rounded-xl text-left transition-all group focus-visible:ring focus-visible:ring-blue-500 focus-visible:ring-opacity-75"
       style={{
         background: 'var(--color-surface)',
         border: '1px solid var(--color-border)',
