@@ -17,7 +17,7 @@ export function ProgressRing({ percent, label }: { percent: number; label: strin
     <svg viewBox="0 0 48 48" className="size-12 shrink-0" role="img" aria-label={`${label}: ${percent} percent done`}>
       <circle cx="24" cy="24" r={R} fill="none" stroke="rgba(255,255,255,0.18)" strokeWidth="5" />
       <circle cx="24" cy="24" r={R} fill="none" stroke="#4cd0a0" strokeWidth="5" strokeLinecap="round"
-        strokeDasharray={`${(C * percent) / 100} ${C}`} transform="rotate(-90 24 24)" className="transition-[stroke-dasharray] duration-500 motion-reduce:transition-none" />
+        strokeDasharray={`${(C * percent) / 100} ${C}`} transform="rotate(-90 24 24)" className="transition-[stroke-dasharray] duration-500 motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-white/70" />
       <text x="24" y="28" textAnchor="middle" fontSize="12" fontWeight="600" fill="#fff">{percent}%</text>
     </svg>
   );
