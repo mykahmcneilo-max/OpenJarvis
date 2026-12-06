@@ -109,7 +109,7 @@ export function RudyMissionBoard({ view, missions }: { view: View; missions: Rud
             </label>}
             {rows.length > 0 && <RudyWorkerList missions={rows} selectedId={selectedId} onSelect={setSelectedId}
               label={view === 'command' ? 'Workers' : titles[view]} />}
-            {missions.length > 0 && !rows.length && <p className={rudyMuted}>No assignments match this filter.</p>}
+            {missions.length > 0 && !rows.length && <p className={rudyMuted}>No assignments match this filter. <span className="text-xs text-[#4d6a85]">Try adjusting your filters.</span></p>}
           </>
         )}
       </section>
