@@ -11,7 +11,7 @@ export function DashboardPage() {
       <div className="max-w-5xl mx-auto">
         <header className="mb-6">
           <div className="flex items-center justify-between">
-            <h1 className="text-lg font-semibold" style={{ color: 'var(--color-text)' }}>
+            <h1 className="text-lg font-semibold" aria-label="Dashboard" style={{ color: 'var(--color-text)' }}>
               System Overview
             </h1>
             <div className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
