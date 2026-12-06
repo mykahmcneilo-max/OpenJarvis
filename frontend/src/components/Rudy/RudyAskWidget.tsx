@@ -104,7 +104,7 @@ export function RudyAskWidget({ missions, onOpen, onOpenChange, openSignal = 0, 
     );
   }
   return (
-    <section aria-label="Ask RUDY" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } }}
+    <section aria-label="Ask RUDY" role="region" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } }}
       className="pointer-events-auto absolute bottom-4 right-4 flex max-h-[30rem] w-[22rem] flex-col rounded-[28px] border border-white/35 bg-white/15 text-sm text-white shadow-[0_20px_60px_rgba(0,0,0,0.35)] backdrop-blur-2xl">
       <header className="flex items-center justify-between px-4 pb-2 pt-3">
         <span className="flex items-center gap-2 font-semibold"><span className="grid size-9 place-items-center rounded-full bg-white/85"><BotIcon size={30} /></span> RUDY <span className="text-xs font-normal text-white/70">· your command assistant</span></span>
