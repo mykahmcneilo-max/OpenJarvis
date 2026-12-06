@@ -34,7 +34,7 @@ export function RudyWorkerList({ missions, selectedId, onSelect, label = 'Worker
           <li key={mission.id}>
             <button type="button" aria-controls={inspectorId} aria-pressed={selected}
               onClick={() => onSelect(mission.id)}
-              className={`grid w-full cursor-pointer gap-x-4 gap-y-1 rounded-lg px-3 py-2.5 text-left text-sm [overflow-wrap:anywhere] hover:bg-[var(--color-bg-tertiary)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--color-accent)] sm:grid-cols-[minmax(0,1fr)_auto] ${selected ? 'bg-[var(--color-accent-subtle)]' : ''}`}>
+              className={`grid w-full cursor-pointer gap-x-4 gap-y-1 rounded-lg px-3 py-2.5 text-left text-sm [overflow-wrap:anywhere] hover:bg-[var(--color-bg-tertiary)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--color-accent)] focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--color-accent)] sm:grid-cols-[minmax(0,1fr)_auto] ${selected ? 'bg-[var(--color-accent-subtle)]' : ''}`}>
               <span className="font-medium">{label === 'Missions' && <span className={rudyMuted}>Owner · </span>}{mission.worker || 'Unassigned worker'}</span>
               <MissionStatus status={mission.status} />
               <span className={rudyMuted}>{mission.playbook} · {departmentLabel(departmentId(mission))}</span>
