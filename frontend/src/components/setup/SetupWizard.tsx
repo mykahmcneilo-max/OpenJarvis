@@ -41,7 +41,7 @@ export function SetupWizard({ onComplete }: { onComplete: (firstQuery?: string) 
       style={{ background: 'var(--color-bg)' }}
     >
       <div
-        className="w-full max-w-2xl mx-6 p-8 rounded-2xl"
+        className="w-full max-w-2xl mx-6 p-8 rounded-2xl focus-visible:ring-2 focus-visible:ring-blue-500"
         style={{
           background: 'var(--color-bg-secondary)',
           border: '1px solid var(--color-border)',
