@@ -49,6 +49,7 @@ function Button({
   return (
     <ButtonPrimitive
       data-slot="button"
+      aria-label="Primary action"
       className={cn(buttonVariants({ variant, size, className }))}
       {...props}
     />
