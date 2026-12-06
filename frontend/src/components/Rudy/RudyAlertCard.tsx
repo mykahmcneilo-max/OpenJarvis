@@ -34,7 +34,7 @@ function Replay({ id, reduced }: { id: string; reduced: boolean }) {
   }, [events.length, reduced]);
   if (detail.unavailable && !detail.data) return <p className="text-[#ff8a95]">Replay unavailable: the mission feed is currently offline. Please check your connection and try again later.</p>;
   if (!detail.data) return <p className="text-[#7fd8ff]">Loading the mission's events…</p>;
-  if (!events.length) return <p className="text-[#7fd8ff]">No events recorded for this mission.</p>;
+  if (!events.length) return <p className="text-[#7fd8ff]">No events recorded for this mission. <span title="View mission events"></span></p>;
   return (
     <ol aria-label="Mission replay" className="max-h-32 space-y-0.5 overflow-y-auto">
       {events.map((e, i) => (
