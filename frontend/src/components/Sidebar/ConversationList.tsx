@@ -83,7 +83,7 @@ export function ConversationList({ searchQuery }: Props) {
                   <span
                     className="inline-flex items-center gap-1 rounded px-1 py-px text-[10px] font-medium"
                     style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-accent)' }}
-                    title="This conversation happens over iMessage"
+                    title="This conversation happens over iMessage" aria-label="View iMessage conversation"
                   >
                     <MessageCircle size={10} aria-hidden="true" /> iMessage
                   </span>
