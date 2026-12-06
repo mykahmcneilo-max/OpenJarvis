@@ -34,7 +34,7 @@ export function LogsPage() {
       <div className="max-w-4xl mx-auto w-full flex flex-col flex-1 overflow-hidden">
         <header className="mb-6 shrink-0">
           <div className="flex items-center justify-between gap-3">
-            <h1 className="text-lg font-semibold" style={{ color: 'var(--color-text)' }}>
+            <h1 className="text-lg font-semibold" style={{ color: 'var(--color-text)' }} aria-label="Logs">
               Logs
             </h1>
             <div className="flex items-center gap-2">
