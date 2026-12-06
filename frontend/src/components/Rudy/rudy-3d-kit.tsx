@@ -297,7 +297,7 @@ export function Inspector({ hover, selected, missions }: { hover: Hover; selecte
     const here = missions.filter((m) => (m.department || 'hq') === s.id);
     return (
       <aside key={`s-${s.id}`} className={panel} aria-live="polite">
-        <span className={tag}>Unit</span>
+        <span className={tag} aria-label="Unit section">Unit</span>
         <p className="text-base font-semibold text-white">{s.label}</p>
         <p>Type {s.kind} · Officer {s.officer}</p>
         <p>{s.active} active · {here.filter((m) => m.status === 'done').length} done</p>
