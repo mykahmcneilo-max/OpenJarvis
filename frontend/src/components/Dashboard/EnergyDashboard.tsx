@@ -52,7 +52,7 @@ function StatCard({
         <Icon size={12} style={{ color: 'var(--color-accent)' }} />
         <span className="hud-label">{label}</span>
       </div>
-      <div className="hud-mono text-2xl font-semibold truncate" style={{ color: 'var(--color-text)' }}>
+      <div className="hud-mono text-2xl font-semibold truncate" style={{ color: 'var(--color-text)' }} aria-label="Energy value display">
         {value}
         {unit && (
           <span className="hud-label ml-1" style={{ fontSize: '0.625rem', letterSpacing: '0.18em' }}>
