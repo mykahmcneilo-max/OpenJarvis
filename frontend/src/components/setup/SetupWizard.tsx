@@ -37,7 +37,7 @@ export function SetupWizard({ onComplete }: { onComplete: (firstQuery?: string) 
 
   return (
     <div
-      className="fixed inset-0 flex items-center justify-center"
+      className="fixed inset-0 flex items-center justify-center" title="Close setup wizard"
       style={{ background: 'var(--color-bg)' }}
     >
       <div
