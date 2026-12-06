@@ -50,7 +50,7 @@ export function RudyMinimap({ mode, missions, now, onFocus }: {
     open: 'bg-[#38e1ff]/70 border-[#9fefff]', idle: 'bg-[#1b3550] border-[#2f5675]',
   };
   return (
-    <nav aria-label="RUDY Minimap" className="pointer-events-auto absolute bottom-20 right-4 origin-bottom-right scale-[0.8] overflow-hidden rounded-3xl border border-white/35 bg-[#0b1726]/45 shadow-2xl backdrop-blur-xl"
+    <nav aria-label="RUDY Minimap" role="navigation" aria-live="polite" className="pointer-events-auto absolute bottom-20 right-4 origin-bottom-right scale-[0.8] overflow-hidden rounded-3xl border border-white/35 bg-[#0b1726]/45 shadow-2xl backdrop-blur-xl"
       style={{ width: W, height: H }}>
       {mode === 'cutaway' && <>
         <span aria-hidden="true" className="absolute left-1 right-1 top-[11px] h-px bg-[#38e1ff]/60" />
