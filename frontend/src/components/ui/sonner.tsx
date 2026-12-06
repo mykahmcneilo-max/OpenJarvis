@@ -4,7 +4,7 @@ import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon
 const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner
-      className="toaster group"
+      className="toaster group focus-visible:outline-2 focus-visible:outline-[#4d6a85]"
       icons={{
         success: (
           <CircleCheckIcon className="size-4" />
