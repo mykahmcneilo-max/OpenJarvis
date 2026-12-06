@@ -27,7 +27,7 @@ export function RudyReportCards({ report, org, themed = false }: {
 
   return (
     <>
-        <section aria-label="Usage" className={`${surfaceClass} flex flex-wrap gap-x-8 gap-y-2 text-sm`}>
+        <section aria-label="RUDY Usage Summary" className={`${surfaceClass} flex flex-wrap gap-x-8 gap-y-2 text-sm`}>
           {usage ? <>
             <span>Local tokens <strong>{count(usage.local_tokens)}</strong></span>
             <span>Premium calls <strong>{count(usage.premium_calls)}</strong></span>
