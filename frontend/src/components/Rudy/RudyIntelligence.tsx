@@ -52,7 +52,7 @@ function Panel({ title, children }: { title: string; children: ReactNode }) {
 }
 
 function NoteList({ notes }: { notes: Note[] }) {
-  if (!notes.length) return <p className={rudyMuted}>No notes available.</p>;
+  if (!notes.length) return <p role="status" className={rudyMuted}>No notes available.</p>;
   return <ul className="space-y-1">
     {notes.map(({ title, note }) => <li key={note}><NoteLink note={note}>{title}</NoteLink></li>)}
   </ul>;
