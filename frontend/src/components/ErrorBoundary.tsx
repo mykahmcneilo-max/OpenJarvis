@@ -40,7 +40,7 @@ export class ErrorBoundary extends Component<Props, State> {
               Something went wrong
             </h2>
             <p className="text-sm mb-4" style={{ color: 'var(--color-text-secondary)' }}>
-              {this.state.error?.message || 'An unexpected error occurred.'}
+              Oops! Something went wrong.
             </p>
             <button
               onClick={() => this.setState({ hasError: false, error: null })}
