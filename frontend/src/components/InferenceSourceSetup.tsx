@@ -94,7 +94,7 @@ export function InferenceSourceChooser({
           className="flex items-start gap-4 p-4 rounded-xl text-left transition-all cursor-pointer"
           style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
         >
-          <Cpu size={22} className="shrink-0 mt-0.5" aria-label="Ask a question" style={{ color: 'var(--color-accent)' }} />
+          <Cpu size={22} className="shrink-0 mt-0.5 focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] rounded-full" aria-label="Ask a question" style={{ color: 'var(--color-accent)' }} />
           <span>
             <span className="block text-sm font-semibold" style={{ color: 'var(--color-text)' }}>
               Local Ollama
