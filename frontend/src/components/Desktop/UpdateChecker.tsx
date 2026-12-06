@@ -125,7 +125,7 @@ export function UpdateChecker() {
         <div style={styles.row}>
           <span>Update available: <strong>v{version}</strong></span>
           <div style={styles.actions}>
-            <button style={styles.primaryBtn} onClick={handleDownload} title="Download the latest update">Download</button>
+            <button style={styles.primaryBtn} onClick={handleDownload} title="Download the latest update" aria-describedby="download-update-hint">Download</button>
             <button style={styles.secondaryBtn} onClick={() => setDismissed(true)}>Later</button>
             <button style={styles.muteBtn} onClick={handleDisable} aria-label="Disable automatic updates">Disable auto-updates</button>
           </div>
