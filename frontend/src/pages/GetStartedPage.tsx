@@ -114,7 +114,7 @@ function CodeBlock({ code }: { code: string }) {
 
   return (
     <div
-      className="relative group rounded-lg px-4 py-3 text-sm font-mono overflow-x-auto"
+      className="relative group rounded-lg px-4 py-3 text-sm font-mono overflow-x-auto focus-within:ring-2 focus-within:ring-[#12304d] focus-within:ring-opacity-50"
       style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text)' }}
     >
       <pre className="whitespace-pre-wrap break-all">{code}</pre>
