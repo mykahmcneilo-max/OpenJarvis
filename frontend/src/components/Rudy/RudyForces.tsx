@@ -27,7 +27,7 @@ export function RudyForces({ onClose }: { onClose: () => void }) {
   const paid = report.data?.usage?.paid_today;
   const forces = useMemo(() => buildForces(report.data?.teams ?? []), [report.data]);
   return (
-    <section aria-label="Allied forces: models and tools" onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}
+    <section aria-label="Allied forces: models and tools" onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }} role="region"
       className="pointer-events-auto absolute bottom-14 left-3 flex max-h-[70%] w-80 flex-col rounded-xl border border-[#38e1ff]/60 bg-[#081426]/90 font-mono text-xs text-[#d8f3ff] shadow-[0_0_24px_rgba(56,225,255,0.25)] backdrop-blur-md">
       <header className="flex items-center justify-between border-b border-[#38e1ff]/25 px-3 py-2">
         <span className="tracking-[0.2em] text-[#38e1ff]">[ ALLIED FORCES ]</span>
