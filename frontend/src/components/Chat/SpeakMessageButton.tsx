@@ -29,15 +29,7 @@ export function SpeakMessageButton({ messageId, content }: Props) {
           color: busy ? 'var(--color-accent)' : 'var(--color-text-tertiary)',
           opacity: busy ? 1 : undefined,
         }}
-        title={
-          messageError ||
-          (isMine && state === 'loading'
-            ? 'Synthesizing...'
-            : isMine && state === 'speaking'
-              ? 'Stop'
-              : 'Read aloud')
-        }
-        aria-label={busy ? 'Stop reading message' : 'Read message aloud'}
+        aria-label={busy ? 'Stop reading message' : 'Read message aloud'} title="Read message aloud"
       >
         {busy ? <Square size={14} /> : <Volume2 size={14} />}
       </button>
