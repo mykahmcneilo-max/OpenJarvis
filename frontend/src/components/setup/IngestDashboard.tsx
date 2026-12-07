@@ -24,7 +24,7 @@ function ProgressRow({
         : 0;
 
   return (
-    <div className="flex flex-col gap-1.5 p-4 rounded-xl"
+    <div className="flex flex-col gap-1.5 p-4 rounded-xl" aria-label="Ingest Dashboard"
       style={{
         background: 'var(--color-surface)',
         border: '1px solid var(--color-border)',
