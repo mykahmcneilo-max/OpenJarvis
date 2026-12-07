@@ -31,6 +31,7 @@ export const FACING = 0;
 
 /** A1 emote over a bot's head by mission status (nothing while working). */
 export const emoteFor = (status: string): string => (status === 'waiting' || status === 'blocked' ? '?' : status === 'reviewing' ? '…' : status === 'retry' ? '!' : status === 'done' ? '✓' : status === 'queued' ? 'Zz' : '');
+/** Where a mission's bot should be, from its status (BagIdea spatial states). */
 export function goalFor(status: string): Goal {
   if (status === 'waiting' || status === 'blocked' || status === 'reviewing') return 'approvals';
   if (status === 'queued') return 'lounge';
