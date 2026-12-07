@@ -1,5 +1,5 @@
 import type { RudyMission } from '../../lib/rudy-feed';
-import { departmentId, departmentLabel, floorDepartments } from './floor-layout';
+import { departmentId, departmentLabel, floorDepartments, zoneRank } from './floor-layout';
 
 /** RUDY Office floor plan (Pixel Agents / BagIdea Office concept): one open-front room per team with a desk for every
  *  bot, an Approvals room where bots that need a yes queue up, and a Lounge where idle bots hang out. Two rows of rooms
@@ -72,7 +72,7 @@ export function planOffice(missions: RudyMission[]): OfficePlan {
   const width = (row: Draft[]) => row.reduce((s, r) => s + r.w + GAP, 0);
   for (const r of [...drafts].sort((a, b) => b.w - a.w || a.id.localeCompare(b.id))) (width(back) <= width(front) ? back : front).push(r);
   back.push(approvals); front.unshift(lounge);
-  const keep = (row: Draft[]) => row.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)); // stable left-to-right by team order
+  const keep = (row: Draft[]) => row.sort((a, b) => zoneRank(a.id) - zoneRank(b.id) || order.indexOf(a.id) - order.indexOf(b.id)); // stable left-to-right by team order
   keep(back); keep(front);
   back.sort((a, b) => (a.kind === 'approvals' ? 1 : 0) - (b.kind === 'approvals' ? 1 : 0)); // Approvals at the right end
   front.sort((a, b) => (a.kind === 'lounge' ? -1 : 0) - (b.kind === 'lounge' ? -1 : 0)); // Lounge at the left end
