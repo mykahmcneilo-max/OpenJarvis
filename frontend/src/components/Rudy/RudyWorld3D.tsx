@@ -89,7 +89,7 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
   const view = (
     <div className={`${full ? 'fixed inset-0 z-[9999] h-screen' : 'relative h-[min(72vh,52rem)] min-h-[30rem] rounded-lg'} w-full overflow-hidden bg-[#bfe0f2] outline-none focus-visible:ring-2 focus-visible:ring-[#38e1ff]`}
       tabIndex={0} role="application" onKeyDown={onKeyDown} onPointerMove={() => keyInspect && setKeyInspect(false)}
-      aria-label="RUDY Office 3D view: every bot at its desk, bots that need a yes in Approvals, idle bots in the Lounge. Use the left and right arrow keys to step through workers; the worker list button shows every worker as text.">
+      aria-label="RUDY Office 3D view: every bot at its desk, bots that need a yes in Approvals, idle bots in the Lounge. Use the left and right arrow keys to step through workers; the worker list button shows every worker as text. Double-click a building for street view; press M or Esc for the map view.">
       <Canvas key={mode} shadows="soft" dpr={[1, 1.75]} frameloop={visible ? 'always' : 'never'}
         camera={{ position: cam.position, fov: cam.fov, near: 0.1, far: 400 }}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
@@ -109,7 +109,7 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
         {detail}
       </aside>}
       {/* Glass drop-down (user: "no sidebars, just the world, a glass drop-down at the side with all the stuff"). */}
-      <div className="pointer-events-none absolute right-3 top-3 flex flex-col items-end gap-2">
+      <div className="pointer-events-none absolute right-3 top-3 flex flex-col items-end gap-2"> <button type="button" onClick={mapView} title="Back to the whole base (M or Esc)" className="pointer-events-auto rounded-full border border-[#c9b880]/30 bg-[#191c13]/92 px-4 py-2 text-sm font-semibold tracking-[0.12em] text-[#f1ead6] shadow-[0_8px_24px_rgba(0,0,0,0.45)] backdrop-blur-xl hover:bg-[#24252b]">⌖ MAP VIEW</button>
         <button type="button" aria-expanded={menuOpen} aria-controls="rudy-glass-menu" onClick={() => setMenuOpen((v) => !v)}
           className="pointer-events-auto rounded-full border border-[#c9b880]/30 bg-[#191c13]/92 px-4 py-2 text-sm font-semibold tracking-[0.12em] text-[#f1ead6] shadow-[0_8px_24px_rgba(0,0,0,0.45)] backdrop-blur-xl hover:bg-[#24252b]">
           {menuOpen ? '✕ CLOSE' : '☰ ORDERS'}
