@@ -619,7 +619,7 @@ function Bot({ plan, bot, mission, selected, hovered, onHover, onPick, reduced, 
         {/* rigged, animated low-poly soldier (Quaternius CC0, public/rudy/models); officers use the officer figure */}
         <Suspense fallback={null}><RudyGlbAgent clip={clip} tint={accent} officer={officer} scale={SOLDIER_SCALE} /></Suspense>
       </group>
-      {!showTag && status !== 'done' && <mesh geometry={G.sphere} material={glow(color, 2)} position={[0, 2.12, 0]} scale={0.08} dispose={null} />}
+      {!showTag && status !== 'done' && <mesh geometry={G.sphere} material={glow(color, 2)} position={[0, 2.12, 0]} scale={0.08} dispose={null} />} {!showTag && emoteFor(mission.status) && <Pill text={emoteFor(mission.status)} position={[0, 2.55, 0]} height={0.34} />}
       <Pill text={`${officer ? 'CPT' : 'PVT'} ${tagName(mission).toUpperCase()}`} dot={color} position={[0, 2.32, 0]} height={0.42} visible={showTag} />
     </group>
   );
