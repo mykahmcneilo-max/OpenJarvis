@@ -254,7 +254,7 @@ function Kenney({ name, p, s = 3.2, r = 0 }: { name: string; p: V3; s?: number; 
 }
 
 /** Small seeded random so the scenery is the same on every load. */
-function seeded(n: number) { const x = Math.sin(n * 12.9898) * 43758.5453; return x - Math.floor(x); }
+function seeded(n: number) { const x = Math.sin(n * 12.9898) * 43758.5453; return x - Math.floor(x); } /** W3 desk-edge dressing: the base is a toy on a real wooden desk, with a giant pencil, a coffee mug and a desk lamp past its edge. */ const pencilTip = new THREE.ConeGeometry(1, 1, 24); function DeskEdge({ minX, maxX, minZ, maxZ }: { minX: number; maxX: number; minZ: number; maxZ: number }) { const x0 = minX - 4.5; const x1 = maxX + 4.5; const z0 = minZ - 4.5; const z1 = maxZ + 4.5; const y = -3.1; return (<group><mesh geometry={rbox(x1 - x0 + 70, 0.4, z1 - z0 + 50)} material={M.deskTop} position={[(x0 + x1) / 2, y - 0.2, (z0 + z1) / 2]} receiveShadow dispose={null} /><group position={[x0 + 5, y + 0.5, z1 + 3.5]} rotation={[0, 0.3, Math.PI / 2]}><Cyl p={[0, 0, 0]} r={0.5} h={14} m={M.pencil} /><mesh geometry={pencilTip} material={M.pencilWood} position={[0, -7.9, 0]} rotation={[Math.PI, 0, 0]} scale={[0.5, 1.8, 0.5]} castShadow dispose={null} /></group><group position={[x1 + 4, y, z1 - 3]}><Cyl p={[0, 2.2, 0]} r={2.1} h={4.4} m={M.ceramic} /><mesh geometry={G.disc} material={M.coffee} position={[0, 4.41, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={1.85} dispose={null} /><mesh geometry={G.band} material={M.ceramic} position={[2.1, 2.3, 0]} scale={1.1} castShadow dispose={null} /></group><group position={[x0 - 4, y, z0 + 3]}><Cyl p={[0, 0.25, 0]} r={2} h={0.5} m={M.lampMetal} /><Box p={[0.8, 4, 0]} s={[0.35, 8, 0.35]} r={[0, 0, -0.25]} m={M.lampMetal} /><mesh geometry={G.helmet} material={M.lampMetal} position={[2.2, 7.3, 0]} scale={[2.2, 1.6, 2.2]} castShadow dispose={null} /><mesh geometry={G.sphere} material={M.amber} position={[2.2, 7.1, 0]} scale={0.6} dispose={null} /></group>{/* desk props */}</group>); }
 
 /** The floating grass island, a fortified fence round the edge, and trees, rocks and grass on the margins. */
 function Island({ minX, maxX, minZ, maxZ }: { minX: number; maxX: number; minZ: number; maxZ: number }) {
@@ -736,7 +736,7 @@ export function OfficeScene({ missions, selectedId, onSelect, onStationSelect, h
         shadow-mapSize={[4096, 4096]} shadow-bias={-0.0012} shadow-normalBias={0.06}
         shadow-camera-left={-S} shadow-camera-right={S} shadow-camera-top={S} shadow-camera-bottom={-S} shadow-camera-near={1} shadow-camera-far={100} />
       <directionalLight position={[maxX + 6, 6, minZ - 8]} intensity={0.45} color="#bcdcff" />
-      <Island minX={minX} maxX={maxX} minZ={minZ} maxZ={maxZ} />
+      <Island minX={minX} maxX={maxX} minZ={minZ} maxZ={maxZ} /> <DeskEdge minX={minX} maxX={maxX} minZ={minZ} maxZ={maxZ} />
       {/* packed-dirt road between the two rows of rooms, with painted hazard lines */}
       <mesh geometry={rbox(maxX - minX + 6, 0.04, 2.6)} material={M.corridor} position={[(minX + maxX) / 2, 0.01, 0]} receiveShadow dispose={null} />
       {plan.rooms.map((r) => (
