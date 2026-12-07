@@ -90,7 +90,7 @@ export function XRayFooter({ usage, telemetry, isResearch = false }: Props) {
         <span
           className="w-1 h-1 rounded-full shrink-0"
           style={{ background: 'var(--color-accent)' }}
-          title="Indicator status"
+          title="Indicator status" aria-label="Indicator status"
         />
         <span
           className="text-[11px] flex-1"
