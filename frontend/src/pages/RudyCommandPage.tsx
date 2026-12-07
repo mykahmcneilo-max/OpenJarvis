@@ -45,7 +45,7 @@ export function RudyReportCards({ report, org, themed = false }: {
               </li>
             ))}
           </ul>
-          {!teams.length && <p className={mutedClass}>{report.data ? 'No teams reported.' : report.unavailable ? 'Teams unavailable.' : 'Loading teams…'}</p>}
+          {!teams.length && <p className={mutedClass}>No teams reported. Please assign teams to continue.</p>}
         </section>
         {(org.data || org.unavailable) && (
           <section className="space-y-3">
