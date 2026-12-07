@@ -18,6 +18,7 @@ import { VignetteShader } from 'three/examples/jsm/shaders/VignetteShader.js';
 import type { RudyMission } from '../../lib/rudy-feed';
 import { Controls, type Focus, type Hover } from './rudy-3d-kit';
 import { FACING, planOffice, route, tagName, type BotPlan, type OfficePlan, type Room, type Vec2 } from './office-layout';
+import { buildingFor } from './floor-layout';
 import { statusColor } from './world-layout';
 
 // Look (user 2026-12-04, "it all still looks terrible" -> picked "Sunny toy diorama"): the base sits on a floating
@@ -367,7 +368,7 @@ function RoomView({ room, bots, missions, hovered, accent, onHover, onPick, onFl
   const working = here.filter((b) => officeStatus(missions.get(b.missionId)?.status ?? '') === 'working').length;
   const waiting = bots.filter((b) => b.goal === 'approvals').length;
   const title = room.kind === 'approvals' ? 'CHECKPOINT' : room.kind === 'lounge' ? 'MESS HALL'
-    : room.id === 'hq' ? 'COMMAND' : `${room.label.toUpperCase()} UNIT`;
+    : room.id === 'hq' ? 'COMMAND TENT' : buildingFor(room.id).building !== 'Command tent' ? buildingFor(room.id).building.toUpperCase() + ' · ' + room.label.toUpperCase() : `${room.label.toUpperCase()} UNIT`;
   const sub = room.kind === 'team' ? `${here.length} SOLDIERS · ${working} ON DUTY`
     : room.kind === 'approvals' ? (waiting ? `${waiting} AWAITING CLEARANCE` : 'ALL CLEAR')
       : `${bots.filter((b) => b.goal === 'lounge').length} AT EASE`;
