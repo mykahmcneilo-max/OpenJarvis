@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RudyMission } from '../../lib/rudy-feed';
-import { CORRIDOR, dioramaSky, emoteFor, goalFor, planOffice, roomAt, route, tagName } from './office-layout';
+import { CORRIDOR, dioramaSky, emoteFor, goalFor, planOffice, questsFor, roomAt, route, tagName } from './office-layout';
 
 const m = (id: string, status: string, department = 'reliability'): RudyMission =>
   ({ id, status, department, playbook: `p.${id}`, worker: `${id}-bot (x)`, step: 0, total_steps: 1 }) as RudyMission;
