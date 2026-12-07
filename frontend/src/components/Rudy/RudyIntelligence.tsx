@@ -73,7 +73,7 @@ export function IntelligencePanels({ feed, now }: { feed: RudyFeed<IntelligenceS
           <NoteList notes={picks} />
         </div>)}
       </Panel>
-      <Panel title="Source freshness">
+      <Panel title="Source freshness" aria-label="Check source data freshness">
         <dl className="space-y-2">
           {sources.map(({ name, note, basis, last_success }) => <div key={name}>
             <dt>{note ? <NoteLink note={note}>{name}</NoteLink> : name}</dt>
