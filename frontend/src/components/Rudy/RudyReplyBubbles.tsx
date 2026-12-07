@@ -28,7 +28,7 @@ export function ReplyBubbles({ id, text, icon, onSay }: { id: string; text: stri
           <p key={i} className="rudy-pop rounded-2xl rounded-bl-sm bg-white/90 px-3 py-2 text-[#0b1726]">{b}</p>
         ))}
         {typing && (
-          <p aria-label="RUDY is typing" role="status" className="flex items-center gap-1 rounded-2xl rounded-bl-sm bg-white/90 px-3 py-3">
+          <p aria-label="RUDY is typing" role="status" className="flex items-center gap-1 rounded-2xl rounded-bl-sm bg-white/90 px-3 py-3" aria-live="polite">
             {[0, 1, 2].map((d) => <span key={d} className="rudy-typing size-1.5 rounded-full bg-[#4d6a85]" style={{ animationDelay: `${d * 140}ms` }} />)}
           </p>
         )}
