@@ -92,3 +92,12 @@ describe('quest tracker (U1)', () => {
     expect(questsFor([])).toEqual([]);
   });
 });
+
+describe('diorama sky (W5)', () => {
+  it('keeps the sunny daytime look and dims for dusk and night', () => {
+    expect(dioramaSky('day')).toEqual({ sky: '#bfe0f2', sun: 2.1, sunColor: '#fff0d6', hemi: 0.6 });
+    expect(dioramaSky('dusk').sun).toBeLessThan(dioramaSky('day').sun);
+    expect(dioramaSky('night').sun).toBeLessThan(dioramaSky('dusk').sun);
+    expect(dioramaSky('night').hemi).toBeLessThan(dioramaSky('day').hemi);
+  });
+});
