@@ -36,7 +36,7 @@ The 3D base reads real data: every department has a room, day and night follow t
 
 Every piece has a sketch, an inspiration and a Blender render in one style, collected on this page.
 
-- **Builds:** LOOK-1 Command/Intel/MotorPool/QA rooms, LOOK-2 all 18 buildings + Model HQ (blender_endstate.py), LOOK-3 crew, model and local bots in Blender, LOOK-4 app screens as glass mockups
+- **Builds:** LOOK-1 Command/Intel/MotorPool/QA rooms (done), LOOK-2 all 18 buildings + Model HQ (done), LOOK-3 model, local and crew bots (blockout done), LOOK-4 app screens as glass mockups, Sketch redos: cursors, security, quartermaster, engineer (queued)
 - **Who:** Blender scripts (free, local); Claude sets them up
 - **Done when:** Mykah marks each piece look-locked on this page.
 
@@ -68,7 +68,7 @@ Each AI model is a character. Sleeping models lie on cots with live countdowns; 
 
 Runners use roads, every building's hero prop shows its live data, art swaps in as glb.
 
-- **Builds:** W2a roadGraph(), W2 runners on roads, B3 hero props x17, B4 glb art per building, W4b street view
+- **Builds:** W2a roadGraph(), W2 runners on roads, B3 hero props x17, B4 glb per building (blockout exported; final art later), W4b street view
 - **Who:** local builder, one building per batch; Blender export for art
 - **Done when:** Each of the 18 buildings shows the live value in its spec; runners never cut through walls.
 
@@ -384,12 +384,12 @@ Toy soldiers: red helmet, goggles, olive uniform. One body for everyone; the cos
 
 - **Sketch:** `concepts/crew-anime.jpg`, `concepts/crew.jpg`
 - **Inspiration:** `inspiration/3-bold-outline_crossover.jpg`, `inspiration/1-screen-face_groklet.jpg`
-- **Blender render:** `studio-bot-final-34.png`
+- **Blender render:** `renders/bots-crew-army.jpg`
 - **size:** about 2 units tall (0.85 scale)
 - **palette:** olive drab, helmet red, black face screen
 - **materials:** matte vinyl
 - **liveData:** /api/workers
-- **note:** Redo before 3D: security guard, quartermaster, engineer.
+- **note:** Blender costumes for security guard, quartermaster and engineer are bigger and readable; their sketch redos (local Z-Image) run when the PC has 21 GB RAM free and land in concepts/redo/.
 - **Files:** `docs/rudy/studio-bot.glb`, `frontend/src/components/Rudy/RudyGlbAgent.tsx`, `frontend/src/components/Rudy/RudyWorkers.tsx`
 - **Tickets:** A3
 
@@ -405,24 +405,24 @@ The screen face shows the mission state; the walk target follows the event.
 - **Files:** `frontend/src/components/Rudy/office-layout.ts`, `frontend/src/components/Rudy/RudyMarch.tsx`
 - **Tickets:** A1, A2a, A2b, A2
 
-#### Model bots (`bots-models`, planned)
+#### Model bots (`bots-models`, building)
 
 One character per AI model, same body: Claude scholar mage, Codex hacker hoodie, ChatGPT class president, DeepSeek diver, Grok punk rocker, Gemini star cape, Qwen mecha pilot, Gemma crystal knight, Kimi moon ninja.
 
 - **Sketch:** `concepts/model-bots-lineup.jpg`
 - **Inspiration:** `inspiration/model-characters_claude-vs-codex.jpg`
-- **Blender render:** to do
-- **note:** Blender render still to do (LOOK-3).
+- **Blender render:** `renders/bots-models.jpg`
+- **note:** Blockout on the shared rig: recoloured helmet shell, screen-face visor, costume pieces and prop. Costume glbs in frontend/public/rudy/models/costumes/.
 - **Tickets:** A3, LOOK-3
 
-#### Local bots (`bots-local`, planned)
+#### Local bots (`bots-local`, building)
 
 The free GPU workforce in anime costumes: squad captain, speedster, mecha pilot, code medic (purple bracket badge, no red cross), courier ninja, detective, crystal paladin, engineer hero, sentai trio.
 
 - **Sketch:** `concepts/local-bots-anime.jpg`
 - **Inspiration:** `inspiration/model-characters_cube-buddy.jpg`
-- **Blender render:** to do
-- **note:** Blender render still to do (LOOK-3). Qwen line shares purple.
+- **Blender render:** `renders/bots-local.jpg`
+- **note:** Blockout on the shared rig; Qwen line shares purple; code medic wears a purple badge, no red cross.
 - **Tickets:** A3, LOOK-3
 
 ### Screens
@@ -477,5 +477,5 @@ Tiny see-through cursors on your desktop, one per working agent, with its goal a
 - **Sketch:** none yet
 - **Inspiration:** none yet
 - **Blender render:** to do
-- **note:** Sketch lives on the plan sketches board.
+- **note:** Sketch queued on the local image model (rudy_redo.py); it lands in concepts/redo/ when the PC has 21 GB RAM free.
 - **Tickets:** P6 agent cursor overlay

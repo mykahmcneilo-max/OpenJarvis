@@ -314,10 +314,11 @@
    "status": "building",
    "goal": "Every piece has a sketch, an inspiration and a Blender render in one style, collected on this page.",
    "tickets": [
-    "LOOK-1 Command/Intel/MotorPool/QA rooms",
-    "LOOK-2 all 18 buildings + Model HQ (blender_endstate.py)",
-    "LOOK-3 crew, model and local bots in Blender",
-    "LOOK-4 app screens as glass mockups"
+    "LOOK-1 Command/Intel/MotorPool/QA rooms (done)",
+    "LOOK-2 all 18 buildings + Model HQ (done)",
+    "LOOK-3 model, local and crew bots (blockout done)",
+    "LOOK-4 app screens as glass mockups",
+    "Sketch redos: cursors, security, quartermaster, engineer (queued)"
    ],
    "who": "Blender scripts (free, local); Claude sets them up",
    "doneWhen": "Mykah marks each piece look-locked on this page."
@@ -376,7 +377,7 @@
     "W2a roadGraph()",
     "W2 runners on roads",
     "B3 hero props x17",
-    "B4 glb art per building",
+    "B4 glb per building (blockout exported; final art later)",
     "W4b street view"
    ],
    "who": "local builder, one building per batch; Blender export for art",
@@ -433,7 +434,8 @@
     "W3",
     "W5",
     "L1"
-   ]
+   ],
+   "glb": "frontend/public/rudy/models/buildings/shell.glb (shared shell), shell-glass-tall.glb (Exec), index.json"
   },
   {
    "id": "roads",
@@ -489,7 +491,8 @@
    "tickets": [
     "B2a",
     "B3a"
-   ]
+   ],
+   "glb": "frontend/public/rudy/models/buildings/command.glb"
   },
   {
    "id": "intel",
@@ -512,7 +515,8 @@
    },
    "tickets": [
     "B3"
-   ]
+   ],
+   "glb": "frontend/public/rudy/models/buildings/intel.glb"
   },
   {
    "id": "scout",
@@ -535,7 +539,8 @@
    },
    "tickets": [
     "B3"
-   ]
+   ],
+   "glb": "frontend/public/rudy/models/buildings/scout.glb"
   },
   {
    "id": "arena",
@@ -558,7 +563,8 @@
    },
    "tickets": [
     "B3"
-   ]
+   ],
+   "glb": "frontend/public/rudy/models/buildings/arena.glb"
   },
   {
    "id": "armory",
@@ -581,7 +587,8 @@
    },
    "tickets": [
     "B3"
-   ]
+   ],
+   "glb": "frontend/public/rudy/models/buildings/armory.glb"
   },
   {
    "id": "motorpool",
@@ -604,7 +611,8 @@
    },
    "tickets": [
     "B3"
-   ]
+   ],
+   "glb": "frontend/public/rudy/models/buildings/motorpool.glb"
   },
   {
    "id": "swarm",
@@ -627,7 +635,8 @@
    },
    "tickets": [
     "B3"
-   ]
+   ],
+   "glb": "frontend/public/rudy/models/buildings/swarm.glb"
   },
   {
    "id": "studio3d",
@@ -650,7 +659,8 @@
    },
    "tickets": [
     "B3"
-   ]
+   ],
+   "glb": "frontend/public/rudy/models/buildings/studio3d.glb"
   },
   {
    "id": "school",
@@ -673,7 +683,8 @@
    },
    "tickets": [
     "B3"
-   ]
+   ],
+   "glb": "frontend/public/rudy/models/buildings/school.glb"
   },
   {
    "id": "exec",
@@ -697,7 +708,8 @@
    },
    "tickets": [
     "B3"
-   ]
+   ],
+   "glb": "frontend/public/rudy/models/buildings/exec.glb"
   },
   {
    "id": "design",
@@ -720,7 +732,8 @@
    },
    "tickets": [
     "B3"
-   ]
+   ],
+   "glb": "frontend/public/rudy/models/buildings/design.glb"
   },
   {
    "id": "foundry",
@@ -743,7 +756,8 @@
    },
    "tickets": [
     "B3"
-   ]
+   ],
+   "glb": "frontend/public/rudy/models/buildings/foundry.glb"
   },
   {
    "id": "qa",
@@ -766,7 +780,8 @@
    },
    "tickets": [
     "B3"
-   ]
+   ],
+   "glb": "frontend/public/rudy/models/buildings/qa.glb"
   },
   {
    "id": "security",
@@ -790,7 +805,8 @@
    },
    "tickets": [
     "B3"
-   ]
+   ],
+   "glb": "frontend/public/rudy/models/buildings/security.glb"
   },
   {
    "id": "release",
@@ -814,7 +830,8 @@
    },
    "tickets": [
     "B3"
-   ]
+   ],
+   "glb": "frontend/public/rudy/models/buildings/release.glb"
   },
   {
    "id": "library",
@@ -837,7 +854,8 @@
    },
    "tickets": [
     "B3"
-   ]
+   ],
+   "glb": "frontend/public/rudy/models/buildings/library.glb"
   },
   {
    "id": "helpdesk",
@@ -860,7 +878,8 @@
    },
    "tickets": [
     "B3"
-   ]
+   ],
+   "glb": "frontend/public/rudy/models/buildings/helpdesk.glb"
   },
   {
    "id": "modelhq",
@@ -897,7 +916,8 @@
     "M2",
     "M3",
     "M4"
-   ]
+   ],
+   "glb": "frontend/public/rudy/models/buildings/modelhq.glb"
   },
   {
    "id": "bots-crew",
@@ -913,13 +933,13 @@
     "inspiration/3-bold-outline_crossover.jpg",
     "inspiration/1-screen-face_groklet.jpg"
    ],
-   "render": "studio-bot-final-34.png",
+   "render": "renders/bots-crew-army.jpg",
    "spec": {
     "size": "about 2 units tall (0.85 scale)",
     "palette": "olive drab, helmet red, black face screen",
     "materials": "matte vinyl",
     "liveData": "/api/workers",
-    "note": "Redo before 3D: security guard, quartermaster, engineer."
+    "note": "Blender costumes for security guard, quartermaster and engineer are bigger and readable; their sketch redos (local Z-Image) run when the PC has 21 GB RAM free and land in concepts/redo/."
    },
    "files": [
     "docs/rudy/studio-bot.glb",
@@ -928,7 +948,9 @@
    ],
    "tickets": [
     "A3"
-   ]
+   ],
+   "alsoRender": "renders/bots-crew-company.jpg",
+   "glb": "frontend/public/rudy/models/costumes/<id>.glb + index.json"
   },
   {
    "id": "bots-faces",
@@ -963,7 +985,7 @@
    "id": "bots-models",
    "group": "Bots",
    "name": "Model bots",
-   "status": "planned",
+   "status": "building",
    "what": "One character per AI model, same body: Claude scholar mage, Codex hacker hoodie, ChatGPT class president, DeepSeek diver, Grok punk rocker, Gemini star cape, Qwen mecha pilot, Gemma crystal knight, Kimi moon ninja.",
    "sketch": [
     "concepts/model-bots-lineup.jpg"
@@ -971,20 +993,21 @@
    "inspiration": [
     "inspiration/model-characters_claude-vs-codex.jpg"
    ],
-   "render": null,
+   "render": "renders/bots-models.jpg",
    "spec": {
-    "note": "Blender render still to do (LOOK-3)."
+    "note": "Blockout on the shared rig: recoloured helmet shell, screen-face visor, costume pieces and prop. Costume glbs in frontend/public/rudy/models/costumes/."
    },
    "tickets": [
     "A3",
     "LOOK-3"
-   ]
+   ],
+   "glb": "frontend/public/rudy/models/costumes/<id>.glb + index.json"
   },
   {
    "id": "bots-local",
    "group": "Bots",
    "name": "Local bots",
-   "status": "planned",
+   "status": "building",
    "what": "The free GPU workforce in anime costumes: squad captain, speedster, mecha pilot, code medic (purple bracket badge, no red cross), courier ninja, detective, crystal paladin, engineer hero, sentai trio.",
    "sketch": [
     "concepts/local-bots-anime.jpg"
@@ -992,14 +1015,15 @@
    "inspiration": [
     "inspiration/model-characters_cube-buddy.jpg"
    ],
-   "render": null,
+   "render": "renders/bots-local.jpg",
    "spec": {
-    "note": "Blender render still to do (LOOK-3). Qwen line shares purple."
+    "note": "Blockout on the shared rig; Qwen line shares purple; code medic wears a purple badge, no red cross."
    },
    "tickets": [
     "A3",
     "LOOK-3"
-   ]
+   ],
+   "glb": "frontend/public/rudy/models/costumes/<id>.glb + index.json"
   },
   {
    "id": "quests",
@@ -1109,11 +1133,16 @@
    "render": null,
    "sketchBoard": "https://claude.ai/artifact/1JFNZETB8zFe64hDfNRopq",
    "spec": {
-    "note": "Sketch lives on the plan sketches board."
+    "note": "Sketch queued on the local image model (rudy_redo.py); it lands in concepts/redo/ when the PC has 21 GB RAM free."
    },
    "tickets": [
     "P6 agent cursor overlay"
    ]
   }
+ ],
+ "renderScripts": [
+  "renders/blender_endstate.py",
+  "renders/blender_bots.py",
+  "renders/export_glb.py"
  ]
 }

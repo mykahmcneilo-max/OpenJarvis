@@ -551,7 +551,7 @@ def shoot_all():
     return [shoot(n) for n in ["endstate", "endstate-army", "endstate-company", *ROOMS.keys()]]
 
 
-if bpy.app.background:
+if bpy.app.background and not __import__("os").environ.get("RUDY_NO_RENDER"):
     import sys
     names = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     print([shoot(n) for n in names] if names else shoot_all())

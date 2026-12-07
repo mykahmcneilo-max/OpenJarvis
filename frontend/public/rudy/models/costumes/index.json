@@ -1,0 +1,181 @@
+{
+ "rig": "docs/rudy/studio-bot.glb (copy into the app's models when A3 lands)",
+ "note": "Each glb holds the visor and costume pieces only; place it on the rig's origin.",
+ "bots": {
+  "claude": {
+   "group": "models",
+   "title": "Claude",
+   "file": "costumes/claude.glb"
+  },
+  "codex": {
+   "group": "models",
+   "title": "Codex",
+   "file": "costumes/codex.glb"
+  },
+  "chatgpt": {
+   "group": "models",
+   "title": "ChatGPT",
+   "file": "costumes/chatgpt.glb"
+  },
+  "deepseek": {
+   "group": "models",
+   "title": "DeepSeek",
+   "file": "costumes/deepseek.glb"
+  },
+  "grok": {
+   "group": "models",
+   "title": "Grok",
+   "file": "costumes/grok.glb"
+  },
+  "gemini": {
+   "group": "models",
+   "title": "Gemini",
+   "file": "costumes/gemini.glb"
+  },
+  "qwen": {
+   "group": "models",
+   "title": "Qwen",
+   "file": "costumes/qwen.glb"
+  },
+  "gemma": {
+   "group": "models",
+   "title": "Gemma",
+   "file": "costumes/gemma.glb"
+  },
+  "kimi": {
+   "group": "models",
+   "title": "Kimi",
+   "file": "costumes/kimi.glb"
+  },
+  "qwen3-14b": {
+   "group": "local",
+   "title": "Squad captain",
+   "file": "costumes/qwen3-14b.glb"
+  },
+  "qwen35-9b": {
+   "group": "local",
+   "title": "Speedster",
+   "file": "costumes/qwen35-9b.glb"
+  },
+  "coder-32b": {
+   "group": "local",
+   "title": "Mecha pilot",
+   "file": "costumes/coder-32b.glb"
+  },
+  "coder-14b": {
+   "group": "local",
+   "title": "Code medic",
+   "file": "costumes/coder-14b.glb"
+  },
+  "qwen25-7b": {
+   "group": "local",
+   "title": "Courier ninja",
+   "file": "costumes/qwen25-7b.glb"
+  },
+  "deepseek-r1": {
+   "group": "local",
+   "title": "Steampunk detective",
+   "file": "costumes/deepseek-r1.glb"
+  },
+  "gemma3": {
+   "group": "local",
+   "title": "Crystal paladin",
+   "file": "costumes/gemma3.glb"
+  },
+  "rudy-builder": {
+   "group": "local",
+   "title": "Engineer hero",
+   "file": "costumes/rudy-builder.glb"
+  },
+  "free-helpers": {
+   "group": "local",
+   "title": "Sentai trio (free)",
+   "file": "costumes/free-helpers.glb"
+  },
+  "general": {
+   "group": "crew",
+   "title": "General",
+   "file": "costumes/general.glb"
+  },
+  "intel": {
+   "group": "crew",
+   "title": "Intel analyst",
+   "file": "costumes/intel.glb"
+  },
+  "scout": {
+   "group": "crew",
+   "title": "Scout",
+   "file": "costumes/scout.glb"
+  },
+  "redteam": {
+   "group": "crew",
+   "title": "Red team",
+   "file": "costumes/redteam.glb"
+  },
+  "blueteam": {
+   "group": "crew",
+   "title": "Blue team",
+   "file": "costumes/blueteam.glb"
+  },
+  "quartermaster": {
+   "group": "crew",
+   "title": "Quartermaster",
+   "file": "costumes/quartermaster.glb"
+  },
+  "mechanic": {
+   "group": "crew",
+   "title": "Mechanic",
+   "file": "costumes/mechanic.glb"
+  },
+  "swarm": {
+   "group": "crew",
+   "title": "Swarm scientist",
+   "file": "costumes/swarm.glb"
+  },
+  "artist3d": {
+   "group": "crew",
+   "title": "3D artist",
+   "file": "costumes/artist3d.glb"
+  },
+  "ceo": {
+   "group": "crew",
+   "title": "CEO",
+   "file": "costumes/ceo.glb"
+  },
+  "designer": {
+   "group": "crew",
+   "title": "Designer",
+   "file": "costumes/designer.glb"
+  },
+  "engineer": {
+   "group": "crew",
+   "title": "Engineer",
+   "file": "costumes/engineer.glb"
+  },
+  "qa": {
+   "group": "crew",
+   "title": "QA tester",
+   "file": "costumes/qa.glb"
+  },
+  "security": {
+   "group": "crew",
+   "title": "Security guard",
+   "file": "costumes/security.glb"
+  },
+  "release": {
+   "group": "crew",
+   "title": "Release pilot",
+   "file": "costumes/release.glb"
+  },
+  "librarian": {
+   "group": "crew",
+   "title": "Librarian",
+   "file": "costumes/librarian.glb"
+  },
+  "support": {
+   "group": "crew",
+   "title": "Support",
+   "file": "costumes/support.glb"
+  }
+ }
+}

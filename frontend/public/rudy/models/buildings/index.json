@@ -1,0 +1,114 @@
+{
+ "units": "metres, glTF Y-up",
+ "shell": {
+  "footprint": [
+   9,
+   7
+  ],
+  "wallHeight": 5.5,
+  "floorTop": 0.3,
+  "openSides": "front (-Z in glTF) and right (+X)"
+ },
+ "files": {
+  "shell": {
+   "file": "shell.glb",
+   "objects": 6,
+   "kb": 61
+  },
+  "shell-glass-tall": {
+   "file": "shell-glass-tall.glb",
+   "objects": 6,
+   "kb": 59
+  },
+  "command": {
+   "file": "command.glb",
+   "objects": 17,
+   "kb": 74
+  },
+  "intel": {
+   "file": "intel.glb",
+   "objects": 12,
+   "kb": 102
+  },
+  "scout": {
+   "file": "scout.glb",
+   "objects": 11,
+   "kb": 63
+  },
+  "arena": {
+   "file": "arena.glb",
+   "objects": 11,
+   "kb": 61
+  },
+  "armory": {
+   "file": "armory.glb",
+   "objects": 22,
+   "kb": 93
+  },
+  "motorpool": {
+   "file": "motorpool.glb",
+   "objects": 17,
+   "kb": 109
+  },
+  "swarm": {
+   "file": "swarm.glb",
+   "objects": 28,
+   "kb": 163
+  },
+  "studio3d": {
+   "file": "studio3d.glb",
+   "objects": 7,
+   "kb": 51
+  },
+  "school": {
+   "file": "school.glb",
+   "objects": 16,
+   "kb": 97
+  },
+  "exec": {
+   "file": "exec.glb",
+   "objects": 11,
+   "kb": 101
+  },
+  "design": {
+   "file": "design.glb",
+   "objects": 18,
+   "kb": 42
+  },
+  "foundry": {
+   "file": "foundry.glb",
+   "objects": 13,
+   "kb": 89
+  },
+  "qa": {
+   "file": "qa.glb",
+   "objects": 10,
+   "kb": 90
+  },
+  "security": {
+   "file": "security.glb",
+   "objects": 13,
+   "kb": 82
+  },
+  "release": {
+   "file": "release.glb",
+   "objects": 15,
+   "kb": 79
+  },
+  "library": {
+   "file": "library.glb",
+   "objects": 101,
+   "kb": 866
+  },
+  "helpdesk": {
+   "file": "helpdesk.glb",
+   "objects": 9,
+   "kb": 82
+  },
+  "modelhq": {
+   "file": "modelhq.glb",
+   "objects": 36,
+   "kb": 229
+  }
+ }
+}

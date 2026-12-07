@@ -175,6 +175,7 @@ function renderPieces(){
   $('pieceList').innerHTML=list.map(p=>{
     const spec=Object.entries(p.spec||{}).map(([k,v])=>`<div><dt>${esc(k.replace(/([A-Z])/g,' $1').toLowerCase())}</dt><dd>${esc(v)}</dd></div>`).join('');
     const files=(p.files||[]).map(f=>`<code>${esc(f)}</code>`).join(' ');
+    const glb=p.glb?`<div><dt>3D model (glb)</dt><dd><code>${esc(p.glb)}</code></dd></div>`:'';
     const extra=p.mockup?`<div><dt>clickable mockup</dt><dd><code>docs/rudy/${esc(p.mockup)}</code></dd></div>`:'';
     const board=p.sketchBoard?`<div><dt>sketch board</dt><dd><a href="${esc(p.sketchBoard)}">Plan sketches board</a></dd></div>`:'';
     const renderNote=p.render?'':'Blender render still to do';
@@ -182,7 +183,7 @@ function renderPieces(){
       <header><div><span class="grp">${esc(p.group)}</span><h3>${esc(p.name)}</h3></div>${badge(p.status)}</header>
       <p style="margin-top:8px">${esc(p.what)}</p>
       <div class="trio">${fig(p.sketch?.[0],'Sketch',p.sketch?.length?'':'No sketch yet')}${fig(p.inspiration?.[0],'Inspiration',p.inspiration?.length?'':'No reference yet')}${fig(p.render,'Blender render',renderNote)}</div>
-      <dl class="spec">${spec}${extra}${board}${files?`<div><dt>files</dt><dd>${files}</dd></div>`:''}<div><dt>tickets</dt><dd>${(p.tickets||[]).map(esc).join(', ')}</dd></div></dl>
+      <dl class="spec">${spec}${glb}${extra}${board}${files?`<div><dt>files</dt><dd>${files}</dd></div>`:''}<div><dt>tickets</dt><dd>${(p.tickets||[]).map(esc).join(', ')}</dd></div></dl>
     </article>`;}).join('')||'<p class="note">No pieces in this group.</p>';
 }
 function render(){
