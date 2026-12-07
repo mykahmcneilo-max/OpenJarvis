@@ -95,7 +95,7 @@ function MissionOperator({ mission, detail }: {
 
   const missing = (label: string) => (
     <span key={label} className="flex flex-wrap items-center gap-2">
-      <button type="button" className={rudyControl} disabled>{label}</button>
+      <button type="button" className={rudyControl} disabled aria-label={`{label}`} >{label}</button>
       <span className={rudyMuted}>needs backend M3A</span>
     </span>
   );
