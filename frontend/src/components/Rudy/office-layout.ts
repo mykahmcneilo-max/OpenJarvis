@@ -15,7 +15,7 @@ export type Room = {
   spots: Vec2[];
 };
 export type Desk = { missionId: string; roomId: string; seat: Vec2; desk: Vec2 };
-export type Goal = 'desk' | 'approvals' | 'lounge';
+export type Goal = 'desk' | 'approvals' | 'lounge'; export type Face = 'neutral' | 'focused' | 'thinking' | 'sweat' | 'question' | 'happy' | 'flat' | 'sleep';
 export type BotPlan = { missionId: string; desk: Desk; goal: Goal; spot: Vec2; roomId: string };
 export type WalkTarget = 'command' | 'desk' | 'qa' | 'checkpoint' | 'bin' | 'cot';
 export type OfficePlan = { rooms: Room[]; bots: BotPlan[]; width: number; depth: number; corridor: [number, number] };
