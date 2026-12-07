@@ -29,7 +29,8 @@ const SEAT_BEHIND = 0.8; // the chair sits this far behind the desk centre (away
 /** Bots sit facing the camera across their desk, like Pixel Agents: you see their faces. three.js yaw for +z. */
 export const FACING = 0;
 
-/** Where a mission's bot should be, from its status (BagIdea spatial states). */
+/** A1 emote over a bot's head by mission status (nothing while working). */
+export const emoteFor = (status: string): string => (status === 'waiting' || status === 'blocked' ? '?' : status === 'reviewing' ? '…' : status === 'retry' ? '!' : status === 'done' ? '✓' : status === 'queued' ? 'Zz' : '');
 export function goalFor(status: string): Goal {
   if (status === 'waiting' || status === 'blocked' || status === 'reviewing') return 'approvals';
   if (status === 'queued') return 'lounge';
