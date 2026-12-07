@@ -47,6 +47,13 @@ function teamGrid(n: number) {
   return { cols, rows: Math.max(1, Math.ceil(n / cols)) };
 }
 
+/** Diorama lighting per time of day (W5): sunny table by day, warm dusk, cool moonlit night. */
+export function dioramaSky(phase: 'day' | 'dusk' | 'night') {
+  return phase === 'night' ? { sky: '#22304d', sun: 0.6, sunColor: '#a9c2ff', hemi: 0.3 }
+    : phase === 'dusk' ? { sky: '#f3cfa8', sun: 1.4, sunColor: '#ffc184', hemi: 0.45 }
+      : { sky: '#bfe0f2', sun: 2.1, sunColor: '#fff0d6', hemi: 0.6 };
+}
+
 /** Lay out the office for the missions on show. Deterministic: same missions, same office. */
 export function planOffice(missions: RudyMission[]): OfficePlan {
   const order = floorDepartments(missions);

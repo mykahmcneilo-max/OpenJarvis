@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RudyMission } from '../../lib/rudy-feed';
-import { CORRIDOR, goalFor, planOffice, roomAt, route, tagName } from './office-layout';
+import { CORRIDOR, dioramaSky, goalFor, planOffice, roomAt, route, tagName } from './office-layout';
 
 const m = (id: string, status: string, department = 'reliability'): RudyMission =>
   ({ id, status, department, playbook: `p.${id}`, worker: `${id}-bot (x)`, step: 0, total_steps: 1 }) as RudyMission;
@@ -70,5 +70,14 @@ describe('office plan', () => {
     const empty = planOffice([]);
     expect(empty.bots).toEqual([]);
     expect(empty.rooms.length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe('diorama sky (W5)', () => {
+  it('keeps the sunny daytime look and dims for dusk and night', () => {
+    expect(dioramaSky('day')).toEqual({ sky: '#bfe0f2', sun: 2.1, sunColor: '#fff0d6', hemi: 0.6 });
+    expect(dioramaSky('dusk').sun).toBeLessThan(dioramaSky('day').sun);
+    expect(dioramaSky('night').sun).toBeLessThan(dioramaSky('dusk').sun);
+    expect(dioramaSky('night').hemi).toBeLessThan(dioramaSky('day').hemi);
   });
 });
