@@ -78,7 +78,7 @@ export function Label({ text, sub, position, scale = [4, 1] }: {
   );
 }
 
-export type Focus = { at: [number, number, number]; n: number } | null;
+export type Focus = { at: [number, number, number]; n: number; pos?: [number, number, number] } | null;
 
 /** Pan/zoom camera; rotation only where the view allows it (the Cutaway is a flat cross-section).
  *  `focus` flies the camera to a spot (minimap click or double-click); any drag cancels the flight. */
