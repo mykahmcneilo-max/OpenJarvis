@@ -83,7 +83,7 @@ export function IntelligencePanels({ feed, now }: { feed: RudyFeed<IntelligenceS
           </div>)}
         </dl>
       </Panel>
-      <Panel title="School status">
+      <Panel title="School status" aria-label="View current school operational status">
         <p>Report checked {school.checked ? <DateTime value={school.checked} /> : 'time unavailable'}</p>
         <p>Assignments due (overdue and next 7 days) · {school.due ?? 'Unavailable'}</p>
         <NoteList notes={[school.report, school.tracker].filter((note) => note !== null)} />
