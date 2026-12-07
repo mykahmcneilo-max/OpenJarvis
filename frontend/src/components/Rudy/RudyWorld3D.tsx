@@ -103,7 +103,7 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
       <RudyAskWidget missions={missions} onOpen={onSelect} onOpenChange={setAskOpen} openSignal={openSignal} onSay={setSay} />
       {progress && <RudyProgress missions={missions} onOpenMission={onSelect} onClose={() => setProgress(false)} />}
       {forces && <RudyForces onClose={() => setForces(false)} />}
-      <OfficeChip missions={shown} total={missions.length} />
+      <OfficeChip missions={shown} total={missions.length} />{!detail && <QuestTracker missions={missions} />}
       {detail && <aside aria-label="Selected bot" tabIndex={0} className="rudy-reveal pointer-events-auto absolute bottom-4 left-3 top-20 z-10 w-[24rem] max-w-[calc(100%-1.5rem)] overflow-y-auto rounded-3xl border border-[#c9b880]/25 bg-[#191c13]/92 text-[#f1ead6] shadow-[0_20px_60px_rgba(0,0,0,0.55)] backdrop-blur-2xl">
         {onCloseDetail && <button type="button" onClick={onCloseDetail} aria-label="Close details" className="sticky top-2 z-10 float-right m-2 rounded-full border border-white/15 bg-[#24252b] px-2.5 py-1 text-sm text-white hover:bg-[#30323a]">✕</button>}
         {detail}
@@ -133,7 +133,7 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
   return full ? createPortal(view, document.body) : view;
 }
 
-/** Status pills, top left: the base at a glance, in army wording and military time. */
+/** U1 quest tracker: frosted-glass card under the status pills, the busiest missions as quests (step n of N). */ function QuestTracker({ missions }: { missions: RudyMission[] }) { const quests = questsFor(missions); if (!quests.length) return null; return (<section aria-label="Quest tracker" className="pointer-events-none absolute left-3 top-16 z-[4] w-72 space-y-2 rounded-3xl border border-white/20 bg-white/10 p-3 text-[#f1ead6] shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_12px_40px_rgba(0,0,0,0.45)] backdrop-blur-2xl backdrop-saturate-150"><p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#d6c9a0]/80">Quests</p>{quests.map((q) => (<div key={q.id} className="rounded-2xl bg-black/25 px-3 py-2"><p className="truncate text-sm font-semibold capitalize">{q.title}</p><p className="truncate text-xs text-white/70">{q.building} · {q.worker}</p><div className="mt-1.5 flex items-center gap-2 text-[11px] tabular-nums text-white/70"><span className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/15"><span className="block h-full bg-[#a6ff7a]" style={{ width: Math.round((q.step / q.total) * 100) + '%' }} /></span>step {q.step} of {q.total}</div></div>))}</section>); } /** Status pills, top left: the base at a glance, in army wording and military time. */
 function OfficeChip({ missions, total }: { missions: RudyMission[]; total: number }) {
   const count = (pred: (s: string) => boolean) => missions.filter((m) => pred(m.status)).length;
   const working = count((s) => s === 'working');
