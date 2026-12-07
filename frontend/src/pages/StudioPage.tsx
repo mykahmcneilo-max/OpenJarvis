@@ -104,7 +104,7 @@ function newestActivity<T extends Activity>(items: T[], limit: number) {
 function StudioTime({ at, className }: { at: string; className?: string }) {
   const timestamp = Date.parse(at);
   if (!Number.isFinite(timestamp)) return null;
-  return <time dateTime={at} className={className} title="Event timestamp">{dateTime.format(timestamp)}</time>;
+  return <time dateTime={at} className={className} title="Event timestamp" data-rudy-tooltip="Timestamp of the event">{dateTime.format(timestamp)}</time>;
 }
 
 function ReleaseCountdown({ nextTrain }: { nextTrain: string | null }) {
