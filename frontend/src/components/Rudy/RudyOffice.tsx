@@ -17,7 +17,7 @@ import { VerticalTiltShiftShader } from 'three/examples/jsm/shaders/VerticalTilt
 import { VignetteShader } from 'three/examples/jsm/shaders/VignetteShader.js';
 import type { RudyMission } from '../../lib/rudy-feed';
 import { Controls, skyFor, type Focus, type Hover } from './rudy-3d-kit';
-import { FACING, planOffice, route, tagName, type BotPlan, type OfficePlan, type Room, type Vec2 } from './office-layout';
+import { dioramaSky, FACING, planOffice, route, tagName, type BotPlan, type OfficePlan, type Room, type Vec2 } from './office-layout';
 import { buildingFor } from './floor-layout';
 import { statusColor } from './world-layout';
 
@@ -719,18 +719,20 @@ export function OfficeScene({ missions, selectedId, onSelect, onStationSelect, h
   const xs = plan.rooms.flatMap((r) => [r.x0, r.x0 + r.w]); const zs = plan.rooms.flatMap((r) => [r.z0, r.z0 + r.d]);
   const [minX, maxX, minZ, maxZ] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
   const cam = officeCamera(plan);
+  // W5 day/night: the diorama's sky, sun and fill light follow the local clock (re-read when the scene re-renders).
+  const sky = dioramaSky(skyFor(new Date().getHours(), 0, 1).phase);
   const S = Math.max(maxX - minX, maxZ - minZ) / 2 + 4;
   // Neon breathing (Build List, local builder B060): room outlines gently pulse; still when reduced motion is on.
   useFrame(({ clock }) => { haloMat.opacity = reduced ? 0.16 : 0.16 + Math.sin(clock.elapsedTime * 1.4) * 0.06; });
   return (
     <>
-      <color attach="background" args={['#bfe0f2']} />
-      <fog attach="fog" args={['#bfe0f2', cam.position[1] * 2.2, cam.position[1] * 4.5]} />
+      <color attach="background" args={[sky.sky]} />
+      <fog attach="fog" args={[sky.sky, cam.position[1] * 2.2, cam.position[1] * 4.5]} />
       <StudioEnvironment />
       <Bloom />
-      <hemisphereLight args={['#dcefff', '#6f8a4a', 0.6]} />
+      <hemisphereLight args={['#dcefff', '#6f8a4a', sky.hemi]} />
       {/* warm late-morning sun from the front left: long soft toy shadows */}
-      <directionalLight position={[minX - 8, 32, maxZ + 10]} intensity={2.1} color="#fff0d6" castShadow
+      <directionalLight position={[minX - 8, 32, maxZ + 10]} intensity={sky.sun} color={sky.sunColor} castShadow
         shadow-mapSize={[4096, 4096]} shadow-bias={-0.0012} shadow-normalBias={0.06}
         shadow-camera-left={-S} shadow-camera-right={S} shadow-camera-top={S} shadow-camera-bottom={-S} shadow-camera-near={1} shadow-camera-far={100} />
       <directionalLight position={[maxX + 6, 6, minZ - 8]} intensity={0.45} color="#bcdcff" />
