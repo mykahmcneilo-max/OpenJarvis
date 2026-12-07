@@ -113,7 +113,7 @@ export function Controls({ rotate = true, target = [0, 0, 0], minDistance = 10, 
     if (!focus) return;
     const t = new THREE.Vector3(...focus.at);
     const dir = camera.position.clone().sub(controls.target).normalize();
-    const c = t.clone().add(dir.multiplyScalar(focusDistance));
+    const c = focus.pos ? new THREE.Vector3(...focus.pos) : t.clone().add(dir.multiplyScalar(focusDistance));
     if (reduced) {
       controls.target.copy(t);
       camera.position.copy(c);
