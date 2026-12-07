@@ -1,0 +1,1119 @@
+{
+ "_about": "RUDY visual master plan, machine-readable. Paths are relative to docs/rudy/. The page VISUAL-PLAN.html and VISUAL-PLAN.md are built from this file; edit here first. Status words: live (in the app today), building (in progress), planned (agreed, not started), idea (not decided). step_writer and other bots: pick work from phases[].tickets in phase order; each piece says what it must look like and which file it lives in.",
+ "updated": "2026-12-07",
+ "renderScript": "renders/blender_endstate.py",
+ "endState": {
+  "title": "RUDY, finished",
+  "summary": "A desktop app whose main screen is a lamp-lit wooden desk with a toy army base on it. Eighteen open-front dollhouse buildings sit in two zones (Army fort on the left, Company campus on the right) around a glass-domed Model HQ, joined by masking-tape roads. Toy-soldier bots with screen faces walk the roads carrying real work. Every building has one big hero prop that shows live data. Frosted-glass panels float over the scene: the quest tracker, bot cards and the General's chat. A small always-on-top General widget lives on your Windows desktop.",
+  "render": "renders/endstate.jpg",
+  "alsoSee": [
+   "renders/all-buildings.jpg",
+   "renders/endstate-army.jpg",
+   "renders/endstate-company.jpg",
+   "look-four-rooms.png"
+  ],
+  "pins": {
+   "command": [
+    12.7,
+    27.5
+   ],
+   "intel": [
+    24.7,
+    27.5
+   ],
+   "scout": [
+    36.8,
+    27.5
+   ],
+   "arena": [
+    8.6,
+    38.7
+   ],
+   "armory": [
+    22.0,
+    38.7
+   ],
+   "motorpool": [
+    35.4,
+    38.7
+   ],
+   "swarm": [
+    3.5,
+    52.8
+   ],
+   "studio3d": [
+    18.5,
+    52.8
+   ],
+   "school": [
+    33.6,
+    52.8
+   ],
+   "modelhq": [
+    50.0,
+    37.1
+   ],
+   "exec": [
+    63.6,
+    21.0
+   ],
+   "design": [
+    75.3,
+    27.5
+   ],
+   "foundry": [
+    87.3,
+    27.5
+   ],
+   "qa": [
+    64.6,
+    38.7
+   ],
+   "security": [
+    78.0,
+    38.7
+   ],
+   "release": [
+    91.4,
+    38.7
+   ],
+   "library": [
+    66.4,
+    52.8
+   ],
+   "helpdesk": [
+    81.5,
+    52.8
+   ]
+  },
+  "pinsNote": "Percent of image width/height for the top of each building in renders/endstate.jpg; recompute with bpy_extras world_to_camera_view if the camera moves.",
+  "renderNote": "Blockout renders: layout, hero props and colours are locked; finished art (glb) swaps in during P5."
+ },
+ "style": {
+  "name": "Toy army base, 3D soft realism",
+  "rules": [
+   "One theme: army base of toy soldiers. Olive drab crew with red helmets, stencil sign plates, sandbags, crates and flags. No random rainbow bots.",
+   "Every building is the same open-front shell: floor plate, back wall and left wall, trim cap. Only the hero prop and one accent colour change.",
+   "Lighting: one warm desk lamp against cool blue night air, plus a small warm glow inside each room. Matte vinyl, not glossy.",
+   "Bots share one body: big head with a black screen face and glowing pixel eyes, big hands. Costume shows the job, face shows the state.",
+   "UI floats over the 3D scene as frosted glass: blur 22px, saturate 170%, top-edge highlight. Text stays readable on dense glass.",
+   "Original designs only. Pop-culture flavour (superheroes, space opera, anime, Cartoon Network) without copied characters or logos."
+  ],
+  "palette": {
+   "cream wall": "#DBCCAD",
+   "trim": "#8C6B4D",
+   "floor": "#B3B3AD",
+   "olive drab": "#3D4A21",
+   "steel": "#525C61",
+   "desk wood": "#5C331A",
+   "helmet red": "#BF140D",
+   "holo cyan": "#0DBFE6",
+   "lamp warm": "#FFC780",
+   "night air": "#0A0E1A"
+  },
+  "shell": {
+   "footprintBlenderUnits": [
+    9,
+    7
+   ],
+   "wallHeight": 5.5,
+   "plate": 0.3,
+   "wallThickness": 0.3,
+   "trimCap": 0.12
+  }
+ },
+ "process": {
+  "art": [
+   {
+    "step": "Sketch",
+    "who": "free local image model or Claude marker sketch",
+    "where": "concepts/",
+    "done": "Mykah has seen the sheet and picked a favourite"
+   },
+   {
+    "step": "Match inspiration",
+    "who": "Claude",
+    "where": "inspiration/ and the TikTok saves",
+    "done": "each piece names the reference it borrows from"
+   },
+   {
+    "step": "Blender look pass",
+    "who": "Blender script (free, local)",
+    "where": "renders/blender_endstate.py, ~/.openjarvis/rudy/blender_rooms*.py",
+    "done": "a render in the Command-room style sits on this page"
+   },
+   {
+    "step": "Mykah OK",
+    "who": "Mykah",
+    "where": "this page",
+    "done": "piece marked look-locked"
+   },
+   {
+    "step": "Export glb",
+    "who": "Blender (shells, props); Hunyuan3D for organic shapes",
+    "where": "frontend/public/rudy/models/",
+    "done": "glb under 2 MB loads in the app"
+   },
+   {
+    "step": "Build into the app",
+    "who": "local builder from step_writer tickets",
+    "where": "frontend/src/components/Rudy/",
+    "done": "tsc and vitest pass; nightly screenshot matches the render"
+   }
+  ],
+  "code": [
+   {
+    "step": "Ticket",
+    "who": "Claude",
+    "where": "~/.openjarvis/rudy/step_writer_tickets.json",
+    "done": "goal, files and status todo"
+   },
+   {
+    "step": "Step writer",
+    "who": "free or local models (nemotron, gemma, qwen)",
+    "where": "~/.openjarvis/rudy/step_writer.py",
+    "done": "one-line find/replace steps that pass the mechanical check"
+   },
+   {
+    "step": "Feature Queue",
+    "who": "watch.py",
+    "where": "Jarvis Notes/Agents/RUDY Feature Queue.md",
+    "done": "step handed over [>]"
+   },
+   {
+    "step": "Local builder",
+    "who": "rudy-builder on the local GPU",
+    "where": "RUDY Build List",
+    "done": "edit applied"
+   },
+   {
+    "step": "Tests",
+    "who": "local builder",
+    "where": "tsc + vitest",
+    "done": "green, or step marked [!] and parked in Needs a look"
+   },
+   {
+    "step": "Commit",
+    "who": "local builder",
+    "where": "rudy/main",
+    "done": "commit landed; Claude reviews and reverts anything harmful"
+   }
+  ]
+ },
+ "day": [
+  {
+   "time": "07:00",
+   "what": "The desk brightens from moonlight to morning. The General widget on your desktop shows the sitrep: missions running, done overnight, models asleep.",
+   "pieces": [
+    "world",
+    "widget"
+   ]
+  },
+  {
+   "time": "07:30",
+   "what": "You tell the General what matters today. A new pin lights on the Command holo table and a runner walks the order down the tape road to Engineering.",
+   "pieces": [
+    "command",
+    "general",
+    "roads"
+   ]
+  },
+  {
+   "time": "09:00",
+   "what": "The Intel bunker clip wall fills with last night's scored TikToks and links.",
+   "pieces": [
+    "intel"
+   ]
+  },
+  {
+   "time": "10:30",
+   "what": "A coder bot sits at the Engineering conveyor with a focused face. The quest tracker shows step 3 of 6.",
+   "pieces": [
+    "foundry",
+    "quests",
+    "bots-faces"
+   ]
+  },
+  {
+   "time": "12:00",
+   "what": "A free cloud model hits its rate limit. Its bot walks into Model HQ, lies on a cot and a countdown clock starts. When it hits zero it wakes and goes back to work.",
+   "pieces": [
+    "modelhq",
+    "screen-modelhq"
+   ]
+  },
+  {
+   "time": "13:15",
+   "what": "The QA gate lamp turns green. The bot carries the paper back to Command and stamps it done with a happy face.",
+   "pieces": [
+    "qa",
+    "command",
+    "bots-faces"
+   ]
+  },
+  {
+   "time": "15:00",
+   "what": "Red/Blue arena scoreboard: two findings from Red Team, two fixes from Blue Team.",
+   "pieces": [
+    "arena"
+   ]
+  },
+  {
+   "time": "17:00",
+   "what": "A version is ready. The Release pad rocket waits on its gantry until you say yes to the push, then launches.",
+   "pieces": [
+    "release"
+   ]
+  },
+  {
+   "time": "18:30",
+   "what": "Dusk: room windows glow warm, runners head home along the roads, the quest tracker shows what finished today.",
+   "pieces": [
+    "world",
+    "quests"
+   ]
+  },
+  {
+   "time": "22:00",
+   "what": "Claude rests at its usage cap. Local bots keep working. Library shelves glow with every note written today.",
+   "pieces": [
+    "library",
+    "bots-local"
+   ]
+  },
+  {
+   "time": "23:30",
+   "what": "The nightly screenshot and a short summary land on your phone.",
+   "pieces": [
+    "world"
+   ]
+  }
+ ],
+ "phases": [
+  {
+   "id": "P0",
+   "name": "Foundations",
+   "status": "live",
+   "goal": "The 3D base reads real data: every department has a room, day and night follow the clock, missions show as quests.",
+   "tickets": [
+    "B1",
+    "W1",
+    "W5",
+    "W3",
+    "W4",
+    "A1",
+    "U1",
+    "U1b"
+   ],
+   "who": "Claude-written steps, local builder",
+   "doneWhen": "All listed tickets committed on rudy/main (done 2026-12-07)."
+  },
+  {
+   "id": "P1",
+   "name": "Look lock",
+   "status": "building",
+   "goal": "Every piece has a sketch, an inspiration and a Blender render in one style, collected on this page.",
+   "tickets": [
+    "LOOK-1 Command/Intel/MotorPool/QA rooms",
+    "LOOK-2 all 18 buildings + Model HQ (blender_endstate.py)",
+    "LOOK-3 crew, model and local bots in Blender",
+    "LOOK-4 app screens as glass mockups"
+   ],
+   "who": "Blender scripts (free, local); Claude sets them up",
+   "doneWhen": "Mykah marks each piece look-locked on this page."
+  },
+  {
+   "id": "P2",
+   "name": "Dollhouse in the app",
+   "status": "planned",
+   "goal": "The app's rooms become the cream dollhouse shells under a warm lamp, with Command's holo table live.",
+   "tickets": [
+    "L1 lamp light",
+    "B2a shell component",
+    "B2b removable front wall + prop slot",
+    "B3a Command holo table reads /api/missions"
+   ],
+   "who": "step_writer (free models) to local builder",
+   "doneWhen": "/rudy shows the shells; Command table shows active missions; tsc + vitest green; nightly screenshot looks like renders/command.jpg."
+  },
+  {
+   "id": "P3",
+   "name": "Bots come alive",
+   "status": "planned",
+   "goal": "Bots walk to the right place with the right face for every mission event.",
+   "tickets": [
+    "A2b faceFor()",
+    "A2a walkTarget()",
+    "A2 event state machine",
+    "A1 face-screen texture (8 expressions)",
+    "A3 costume pieces on one rig"
+   ],
+   "who": "local builder for logic; Blender for costume glbs",
+   "doneWhen": "Queue a test mission: a bot walks Command to building to QA to Command and its face changes at each step."
+  },
+  {
+   "id": "P4",
+   "name": "Model HQ",
+   "status": "planned",
+   "goal": "Each AI model is a character. Sleeping models lie on cots with live countdowns; you can chat with free and local ones.",
+   "tickets": [
+    "M1 GET /api/models",
+    "M2a sleepClock()",
+    "M2 cots + clocks",
+    "U2a modelCards()",
+    "U2 Model HQ card grid",
+    "M3 chat booth (free/local only)"
+   ],
+   "who": "local builder; Claude only for the API shape",
+   "doneWhen": "A rate-limited model shows on a cot with the right reset time and wakes by itself when the clock hits zero."
+  },
+  {
+   "id": "P5",
+   "name": "Roads and every hero prop",
+   "status": "planned",
+   "goal": "Runners use roads, every building's hero prop shows its live data, art swaps in as glb.",
+   "tickets": [
+    "W2a roadGraph()",
+    "W2 runners on roads",
+    "B3 hero props x17",
+    "B4 glb art per building",
+    "W4b street view"
+   ],
+   "who": "local builder, one building per batch; Blender export for art",
+   "doneWhen": "Each of the 18 buildings shows the live value in its spec; runners never cut through walls."
+  },
+  {
+   "id": "P6",
+   "name": "Desktop app and widget",
+   "status": "planned",
+   "goal": "An installable Windows app plus the General widget and agent cursors on your desktop.",
+   "tickets": [
+    "U3 General widget (TK-015)",
+    "Tauri packaging",
+    "Agent cursor overlay",
+    "Org chart view",
+    "Nightly version screenshots",
+    "M4 tournament bracket"
+   ],
+   "who": "local builder; Claude for packaging decisions",
+   "doneWhen": "You can live the day walkthrough without opening a terminal."
+  }
+ ],
+ "pieces": [
+  {
+   "id": "world",
+   "group": "World",
+   "name": "The desk and the base",
+   "status": "building",
+   "what": "Wooden desk under a big lamp, the base in the middle, giant pencil and mug at the edge, masking-tape roads. Zones: Army left, Company right, Model HQ centre.",
+   "sketch": [
+    "concepts/world.jpg",
+    "concepts/world-blueprint.jpg",
+    "concepts/sketch-4-base-overview_3.jpg"
+   ],
+   "inspiration": [
+    "inspiration/9-cinematic-light_opus-arcane-moth.jpg",
+    "inspiration/5-diorama-office_resume-7-claudes.jpg"
+   ],
+   "render": "renders/endstate.jpg",
+   "spec": {
+    "size": "desk 100 x 52 units; rooms on a 11 x 10 grid",
+    "palette": "desk wood, tape #D1B885, night air",
+    "materials": "coated wood, matte tape, metal lamp",
+    "props": "lamp, pencil, mug, tape roads",
+    "liveData": "clock (day/night), /api/org for which rooms exist"
+   },
+   "files": [
+    "frontend/src/components/Rudy/RudyOffice.tsx",
+    "frontend/src/components/Rudy/office-layout.ts",
+    "frontend/src/components/Rudy/RudyBaseDressing.tsx"
+   ],
+   "tickets": [
+    "W1",
+    "W3",
+    "W5",
+    "L1"
+   ]
+  },
+  {
+   "id": "roads",
+   "group": "World",
+   "name": "Roads and camera",
+   "status": "planned",
+   "what": "Masking-tape roads between room doors. Map view shows the whole desk; double-click a building drops to street view.",
+   "sketch": [
+    "concepts/world.jpg"
+   ],
+   "inspiration": [
+    "inspiration/5-diorama-office_resume-7-claudes.jpg"
+   ],
+   "render": "renders/endstate-army.jpg",
+   "spec": {
+    "size": "tape 1.5 units wide",
+    "palette": "tape #D1B885",
+    "materials": "matte paper",
+    "props": "runner bots carrying paper",
+    "liveData": "/api/events moves runners"
+   },
+   "files": [
+    "frontend/src/components/Rudy/office-layout.ts",
+    "frontend/src/components/Rudy/RudyMarch.tsx",
+    "frontend/src/components/Rudy/RudyMinimap.tsx"
+   ],
+   "tickets": [
+    "W2a",
+    "W2",
+    "W4",
+    "W4b"
+   ]
+  },
+  {
+   "id": "command",
+   "group": "Army",
+   "name": "Command tent",
+   "status": "building",
+   "accent": "#0DBFE6",
+   "what": "War room. Holo map table in the middle, wall screen, red phone, cork board, flag. The General runs things here.",
+   "sketch": [
+    "concepts/buildings/command.jpg"
+   ],
+   "inspiration": [
+    "inspiration/5-diorama-office_resume-7-claudes.jpg"
+   ],
+   "render": "renders/command.jpg",
+   "spec": {
+    "departments": "Army Command, Mission Control",
+    "heroProp": "holo map table",
+    "liveData": "/api/missions: one glowing pin per active mission"
+   },
+   "tickets": [
+    "B2a",
+    "B3a"
+   ]
+  },
+  {
+   "id": "intel",
+   "group": "Army",
+   "name": "Intel bunker",
+   "status": "building",
+   "accent": "#0DBFE6",
+   "what": "Radar dish and a clip wall of glowing video tiles over an analyst desk.",
+   "sketch": [
+    "concepts/buildings/intel.jpg"
+   ],
+   "inspiration": [
+    "inspiration/5-diorama-office_resume-7-claudes.jpg"
+   ],
+   "render": "renders/intel.jpg",
+   "spec": {
+    "departments": "Intelligence, TikTok Intel, Link Research, Knowledge",
+    "heroProp": "clip wall",
+    "liveData": "newest scored videos and links"
+   },
+   "tickets": [
+    "B3"
+   ]
+  },
+  {
+   "id": "scout",
+   "group": "Army",
+   "name": "Scout tower",
+   "status": "planned",
+   "accent": "#2E8C2E",
+   "what": "Treehouse with two decks, a telescope and a zipline to the wall; lead map with coloured pins.",
+   "sketch": [
+    "concepts/buildings/scout.jpg"
+   ],
+   "inspiration": [
+    "inspiration/3-bold-outline_crossover.jpg"
+   ],
+   "render": "renders/scout.jpg",
+   "spec": {
+    "departments": "Scouts, Pathfinders, Recruiters",
+    "heroProp": "telescope treehouse",
+    "liveData": "new leads found today"
+   },
+   "tickets": [
+    "B3"
+   ]
+  },
+  {
+   "id": "arena",
+   "group": "Army",
+   "name": "Red/Blue arena",
+   "status": "planned",
+   "accent": "#BF140D",
+   "what": "Turf floor, red wall versus blue wall, cover blocks and a scoreboard.",
+   "sketch": [
+    "concepts/buildings/arena.jpg"
+   ],
+   "inspiration": [
+    "inspiration/7-bot-crowd-bracket_ai-tournament.jpg"
+   ],
+   "render": "renders/arena.jpg",
+   "spec": {
+    "departments": "Red Team, Blue Team",
+    "heroProp": "scoreboard",
+    "liveData": "findings vs fixes"
+   },
+   "tickets": [
+    "B3"
+   ]
+  },
+  {
+   "id": "armory",
+   "group": "Army",
+   "name": "Armory",
+   "status": "planned",
+   "accent": "#FFC780",
+   "what": "Three backlit tool racks like a hero gear vault, a workbench and crates.",
+   "sketch": [
+    "concepts/buildings/armory.jpg"
+   ],
+   "inspiration": [
+    "inspiration/9-cinematic-light_opus-arcane-moth.jpg"
+   ],
+   "render": "renders/armory.jpg",
+   "spec": {
+    "departments": "Armory",
+    "heroProp": "tool racks",
+    "liveData": "shared tool catalog count"
+   },
+   "tickets": [
+    "B3"
+   ]
+  },
+  {
+   "id": "motorpool",
+   "group": "Army",
+   "name": "Motor pool",
+   "status": "building",
+   "accent": "#33E64D",
+   "what": "Jeep on a two-post lift and a health panel of green and red lamps.",
+   "sketch": [
+    "concepts/buildings/motorpool.jpg"
+   ],
+   "inspiration": [
+    "inspiration/5-diorama-office_resume-7-claudes.jpg"
+   ],
+   "render": "renders/motorpool.jpg",
+   "spec": {
+    "departments": "Ops, Reliability, Agent Ops",
+    "heroProp": "health panel + jeep lift",
+    "liveData": "health components green/red"
+   },
+   "tickets": [
+    "B3"
+   ]
+  },
+  {
+   "id": "swarm",
+   "group": "Army",
+   "name": "Swarm lab",
+   "status": "planned",
+   "accent": "#0DBFE6",
+   "what": "Glass tank of tiny drones with cyan lights and a control console.",
+   "sketch": [
+    "concepts/buildings/swarm.jpg"
+   ],
+   "inspiration": [
+    "inspiration/7-bot-crowd-bracket_ai-tournament.jpg"
+   ],
+   "render": "renders/swarm.jpg",
+   "spec": {
+    "departments": "Swarm Lab",
+    "heroProp": "drone tank",
+    "liveData": "active swarm jobs = drones flying"
+   },
+   "tickets": [
+    "B3"
+   ]
+  },
+  {
+   "id": "studio3d",
+   "group": "Army",
+   "name": "3D studio",
+   "status": "planned",
+   "accent": "#0DBFE6",
+   "what": "Turntable with a bot model on it, two monitors and a softbox light.",
+   "sketch": [
+    "concepts/buildings/studio3d.jpg"
+   ],
+   "inspiration": [
+    "inspiration/9-cinematic-light_opus-arcane-moth.jpg"
+   ],
+   "render": "renders/studio3d.jpg",
+   "spec": {
+    "departments": "3D Studio, Media & Org",
+    "heroProp": "turntable",
+    "liveData": "latest render spins on it"
+   },
+   "tickets": [
+    "B3"
+   ]
+  },
+  {
+   "id": "school",
+   "group": "Army",
+   "name": "Schoolhouse",
+   "status": "planned",
+   "accent": "#123320",
+   "what": "Chalkboard with tally marks, rows of small desks and a bell.",
+   "sketch": [
+    "concepts/buildings/school.jpg"
+   ],
+   "inspiration": [
+    "inspiration/6-papercraft-stage_learning-platform.jpg"
+   ],
+   "render": "renders/school.jpg",
+   "spec": {
+    "departments": "School",
+    "heroProp": "chalkboard",
+    "liveData": "due work count as tally marks"
+   },
+   "tickets": [
+    "B3"
+   ]
+  },
+  {
+   "id": "exec",
+   "group": "Company",
+   "name": "Exec tower",
+   "status": "planned",
+   "accent": "#BF140D",
+   "what": "Taller glass-walled tower with a mezzanine, boardroom table, city skyline and a hero cape banner for the CEO.",
+   "sketch": [
+    "concepts/buildings/exec.jpg"
+   ],
+   "inspiration": [
+    "inspiration/3-bold-outline_crossover.jpg"
+   ],
+   "render": "renders/exec.jpg",
+   "spec": {
+    "departments": "Executive, Finance, Legal, People Ops",
+    "heroProp": "boardroom screen",
+    "liveData": "CEO memo top 3",
+    "note": "Superhero mood must show: cape and star."
+   },
+   "tickets": [
+    "B3"
+   ]
+  },
+  {
+   "id": "design",
+   "group": "Company",
+   "name": "Design studio",
+   "status": "planned",
+   "accent": "#F27399",
+   "what": "Mood board of coloured cards, tilted drafting desk and sketches pinned on the side wall.",
+   "sketch": [
+    "concepts/buildings/design.jpg"
+   ],
+   "inspiration": [
+    "inspiration/6-papercraft-stage_learning-platform.jpg"
+   ],
+   "render": "renders/design.jpg",
+   "spec": {
+    "departments": "Product, Design, Inspiration, Critique",
+    "heroProp": "mood board",
+    "liveData": "inspiration picks"
+   },
+   "tickets": [
+    "B3"
+   ]
+  },
+  {
+   "id": "foundry",
+   "group": "Company",
+   "name": "Engineering foundry",
+   "status": "planned",
+   "accent": "#F2B30D",
+   "what": "Conveyor of code packets, a yellow robot arm, overhead gantry with lamps and a build screen.",
+   "sketch": [
+    "concepts/buildings/foundry.jpg"
+   ],
+   "inspiration": [
+    "inspiration/5-diorama-office_resume-7-claudes.jpg"
+   ],
+   "render": "renders/foundry.jpg",
+   "spec": {
+    "departments": "the 6 Engineering squads",
+    "heroProp": "conveyor",
+    "liveData": "builder tasks in flight = packets on the belt"
+   },
+   "tickets": [
+    "B3"
+   ]
+  },
+  {
+   "id": "qa",
+   "group": "Company",
+   "name": "QA grounds",
+   "status": "building",
+   "accent": "#33E64D",
+   "what": "Pass/fail gate over a conveyor, green PASS and red FAIL lamps, checklist on the wall.",
+   "sketch": [
+    "concepts/buildings/qa.jpg"
+   ],
+   "inspiration": [
+    "inspiration/6-papercraft-stage_learning-platform.jpg"
+   ],
+   "render": "renders/qa.jpg",
+   "spec": {
+    "departments": "QA",
+    "heroProp": "pass/fail gate",
+    "liveData": "last test results"
+   },
+   "tickets": [
+    "B3"
+   ]
+  },
+  {
+   "id": "security",
+   "group": "Company",
+   "name": "Security gate",
+   "status": "planned",
+   "accent": "#0DBFE6",
+   "what": "Glowing shield door in a steel frame, a scanner arch with a red alarm and wall cameras.",
+   "sketch": [
+    "concepts/buildings/security.jpg"
+   ],
+   "inspiration": [
+    "inspiration/9-cinematic-light_opus-arcane-moth.jpg"
+   ],
+   "render": "renders/security.jpg",
+   "spec": {
+    "departments": "Security",
+    "heroProp": "shield door",
+    "liveData": "open security items",
+    "note": "The shield door must glow."
+   },
+   "tickets": [
+    "B3"
+   ]
+  },
+  {
+   "id": "release",
+   "group": "Company",
+   "name": "Release pad",
+   "status": "planned",
+   "accent": "#BF140D",
+   "what": "A big red-and-white rocket on a launch pad beside a yellow gantry, taller than the walls, with a countdown board.",
+   "sketch": [
+    "concepts/buildings/release.jpg"
+   ],
+   "inspiration": [
+    "inspiration/3-bold-outline_crossover.jpg"
+   ],
+   "render": "renders/release.jpg",
+   "spec": {
+    "departments": "Release",
+    "heroProp": "rocket",
+    "liveData": "next version; launches after an approved push",
+    "note": "The rocket is the hero, not a tiny model."
+   },
+   "tickets": [
+    "B3"
+   ]
+  },
+  {
+   "id": "library",
+   "group": "Company",
+   "name": "Library",
+   "status": "planned",
+   "accent": "#FFC780",
+   "what": "Three tall shelves of coloured books with warm glow strips, a reading desk and lamp.",
+   "sketch": [
+    "concepts/buildings/library.jpg"
+   ],
+   "inspiration": [
+    "inspiration/9-cinematic-light_opus-arcane-moth.jpg"
+   ],
+   "render": "renders/library.jpg",
+   "spec": {
+    "departments": "Docs, Obsidian",
+    "heroProp": "glowing shelves",
+    "liveData": "notes written today light shelf rows"
+   },
+   "tickets": [
+    "B3"
+   ]
+  },
+  {
+   "id": "helpdesk",
+   "group": "Company",
+   "name": "Help desk",
+   "status": "planned",
+   "accent": "#F2731A",
+   "what": "Counter with a ticket printer, queue board, service window and orange waiting chairs.",
+   "sketch": [
+    "concepts/buildings/helpdesk.jpg"
+   ],
+   "inspiration": [
+    "inspiration/8-desk-character-clock_sales-agent.jpg"
+   ],
+   "render": "renders/helpdesk.jpg",
+   "spec": {
+    "departments": "Support",
+    "heroProp": "ticket printer",
+    "liveData": "open support tickets"
+   },
+   "tickets": [
+    "B3"
+   ]
+  },
+  {
+   "id": "modelhq",
+   "group": "Model HQ",
+   "name": "Model HQ",
+   "status": "planned",
+   "accent": "#0DBFE6",
+   "what": "Round glass dome in the centre of the desk. Sleep cots with countdown clocks on the left, chat booths on the right, tournament bracket at the back.",
+   "sketch": [
+    "concepts/buildings/modelhq.jpg",
+    "concepts/model-bot-asleep.jpg",
+    "concepts/sketch-2-model-barracks_3.jpg",
+    "concepts/sketch-3-tournament_3.jpg"
+   ],
+   "inspiration": [
+    "inspiration/7-bot-crowd-bracket_ai-tournament.jpg",
+    "inspiration/8-desk-character-clock_sales-agent.jpg"
+   ],
+   "render": "renders/modelhq.jpg",
+   "spec": {
+    "size": "dome radius 6.2",
+    "heroProp": "cots with countdown clocks",
+    "liveData": "GET /api/models: awake / asleep with reset time / off (needs your OK)",
+    "note": "Keep it uncluttered so the cots and clocks read."
+   },
+   "files": [
+    "src/openjarvis/rudy/server.py",
+    "~/.openjarvis/rudy/model_seats.py",
+    "docs/rudy/model-hq-design.md"
+   ],
+   "tickets": [
+    "M1",
+    "M2a",
+    "M2",
+    "M3",
+    "M4"
+   ]
+  },
+  {
+   "id": "bots-crew",
+   "group": "Bots",
+   "name": "Crew bots",
+   "status": "building",
+   "what": "Toy soldiers: red helmet, goggles, olive uniform. One body for everyone; the costume piece shows the building's job.",
+   "sketch": [
+    "concepts/crew-anime.jpg",
+    "concepts/crew.jpg"
+   ],
+   "inspiration": [
+    "inspiration/3-bold-outline_crossover.jpg",
+    "inspiration/1-screen-face_groklet.jpg"
+   ],
+   "render": "studio-bot-final-34.png",
+   "spec": {
+    "size": "about 2 units tall (0.85 scale)",
+    "palette": "olive drab, helmet red, black face screen",
+    "materials": "matte vinyl",
+    "liveData": "/api/workers",
+    "note": "Redo before 3D: security guard, quartermaster, engineer."
+   },
+   "files": [
+    "docs/rudy/studio-bot.glb",
+    "frontend/src/components/Rudy/RudyGlbAgent.tsx",
+    "frontend/src/components/Rudy/RudyWorkers.tsx"
+   ],
+   "tickets": [
+    "A3"
+   ]
+  },
+  {
+   "id": "bots-faces",
+   "group": "Bots",
+   "name": "Faces and event animations",
+   "status": "planned",
+   "what": "The screen face shows the mission state; the walk target follows the event.",
+   "sketch": [
+    "concepts/model-bot-asleep.jpg"
+   ],
+   "inspiration": [
+    "inspiration/1-screen-face_groklet.jpg",
+    "inspiration/8-desk-character-clock_sales-agent.jpg"
+   ],
+   "render": "studio-bot-final-front.png",
+   "spec": {
+    "events": "queued: walk to building, neutral | working: desk, focused, progress n/N | reviewing: carry to QA, thinking dots | retry: back to desk, sweat | blocked: Checkpoint, ? eyes | done: stamp at Command, happy | cancelled: bin, flat line | model out: Model HQ cot, closed eyes",
+    "liveData": "/api/events"
+   },
+   "files": [
+    "frontend/src/components/Rudy/office-layout.ts",
+    "frontend/src/components/Rudy/RudyMarch.tsx"
+   ],
+   "tickets": [
+    "A1",
+    "A2a",
+    "A2b",
+    "A2"
+   ]
+  },
+  {
+   "id": "bots-models",
+   "group": "Bots",
+   "name": "Model bots",
+   "status": "planned",
+   "what": "One character per AI model, same body: Claude scholar mage, Codex hacker hoodie, ChatGPT class president, DeepSeek diver, Grok punk rocker, Gemini star cape, Qwen mecha pilot, Gemma crystal knight, Kimi moon ninja.",
+   "sketch": [
+    "concepts/model-bots-lineup.jpg"
+   ],
+   "inspiration": [
+    "inspiration/model-characters_claude-vs-codex.jpg"
+   ],
+   "render": null,
+   "spec": {
+    "note": "Blender render still to do (LOOK-3)."
+   },
+   "tickets": [
+    "A3",
+    "LOOK-3"
+   ]
+  },
+  {
+   "id": "bots-local",
+   "group": "Bots",
+   "name": "Local bots",
+   "status": "planned",
+   "what": "The free GPU workforce in anime costumes: squad captain, speedster, mecha pilot, code medic (purple bracket badge, no red cross), courier ninja, detective, crystal paladin, engineer hero, sentai trio.",
+   "sketch": [
+    "concepts/local-bots-anime.jpg"
+   ],
+   "inspiration": [
+    "inspiration/model-characters_cube-buddy.jpg"
+   ],
+   "render": null,
+   "spec": {
+    "note": "Blender render still to do (LOOK-3). Qwen line shares purple."
+   },
+   "tickets": [
+    "A3",
+    "LOOK-3"
+   ]
+  },
+  {
+   "id": "quests",
+   "group": "Screens",
+   "name": "Quest tracker",
+   "status": "live",
+   "what": "Frosted-glass card over the 3D base: the busiest missions as quests with building, worker and step n of N. Click opens the mission.",
+   "sketch": [
+    "concepts/app-screens.jpg"
+   ],
+   "inspiration": [
+    "inspiration/6-papercraft-stage_learning-platform.jpg"
+   ],
+   "render": null,
+   "mockup": "mockups/rudy-glass.html",
+   "spec": {
+    "liveData": "/api/missions"
+   },
+   "files": [
+    "frontend/src/components/Rudy/RudyWorld3D.tsx"
+   ],
+   "tickets": [
+    "U1",
+    "U1b"
+   ]
+  },
+  {
+   "id": "screen-modelhq",
+   "group": "Screens",
+   "name": "Model HQ screen",
+   "status": "planned",
+   "what": "Grid of model cards: status light, live countdown on sleeping cards, Off: needs your OK, chat panel on the side.",
+   "sketch": [
+    "concepts/app-screens.jpg"
+   ],
+   "inspiration": [
+    "inspiration/7-bot-crowd-bracket_ai-tournament.jpg"
+   ],
+   "render": null,
+   "mockup": "mockups/rudy-glass.html",
+   "spec": {
+    "liveData": "GET /api/models"
+   },
+   "tickets": [
+    "U2a",
+    "U2"
+   ]
+  },
+  {
+   "id": "general",
+   "group": "Screens",
+   "name": "Command screen and the General",
+   "status": "live",
+   "what": "Left nav, the live 3D base in the centre, missions and bot cards on the right. Click the General to chat; replies float as bubbles.",
+   "sketch": [
+    "concepts/app-screens.jpg"
+   ],
+   "inspiration": [
+    "inspiration/8-desk-character-clock_sales-agent.jpg"
+   ],
+   "render": null,
+   "mockup": "mockups/rudy-glass.html",
+   "spec": {
+    "liveData": "/api/missions, /api/report"
+   },
+   "files": [
+    "frontend/src/components/Rudy/RudyGeneral.tsx"
+   ],
+   "tickets": [
+    "restyle with .glass tokens"
+   ]
+  },
+  {
+   "id": "widget",
+   "group": "Screens",
+   "name": "General widget",
+   "status": "planned",
+   "what": "Small always-on-top glass card on your Windows desktop: camo tent, the General waving, a sitrep bubble and three counters.",
+   "sketch": [
+    "concepts/app-screens.jpg"
+   ],
+   "inspiration": [
+    "inspiration/model-characters_cube-buddy.jpg"
+   ],
+   "render": null,
+   "mockup": "mockups/rudy-glass.html",
+   "spec": {
+    "liveData": "/api/report"
+   },
+   "files": [
+    "docs/rudy/general-widget.md",
+    "docs/rudy/general-widget-tasks.json"
+   ],
+   "tickets": [
+    "U3",
+    "TK-015"
+   ]
+  },
+  {
+   "id": "cursors",
+   "group": "Screens",
+   "name": "Agent cursors",
+   "status": "planned",
+   "what": "Tiny see-through cursors on your desktop, one per working agent, with its goal and a live action line. Idle agents sit in a corner dock; right-click to hide.",
+   "sketch": [],
+   "inspiration": [],
+   "render": null,
+   "sketchBoard": "https://claude.ai/artifact/1JFNZETB8zFe64hDfNRopq",
+   "spec": {
+    "note": "Sketch lives on the plan sketches board."
+   },
+   "tickets": [
+    "P6 agent cursor overlay"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RUDY visual master plan</title>
+<meta name="claude:search" content="A scrollable visual master plan for RUDY, a desktop app that shows an AI company as a toy army base on a lamp-lit desk. It shows the finished base as a 3D render, a day using it, the build phases in order, the sketch-to-app and ticket-to-commit pipelines, and every building, bot and screen with its sketch, inspiration image and Blender render. Like a game studio's art bible and roadmap in one page.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Barlow:wght@400;500;600;700&display=swap">
+<style>
+/* VOICE: a field manual for a toy army: plain, warm, confident.
+   IDEA: the briefing board in the Command tent: one big lit map, pinned cards, a marching order.
+   PICTURE: the Blender render of the finished base, full width, with numbered pins on each building.
+   COLOUR and TYPE: olive drab field, khaki paper cards, helmet red accent, holo cyan for live data; Saira Stencil One titles, Barlow text.
+   LAYOUT: render first, then the day, how it fits, the phases, the two pipelines, then one card per piece. */
+:root{color-scheme:light dark;
+--bg:light-dark(#ebe4cf,#12160e);--ink:light-dark(#1d2312,#ece5cf);--soft:light-dark(#4b513c,#b9b49c);
+--card:light-dark(#f8f3e5,#1d2217);--line:light-dark(#cfc5a8,#343b2a);--olive:#3d4a21;--olive2:light-dark(#56652f,#7f9147);
+--red:#bf2a1a;--cyan:light-dark(#0a7f99,#3fd3ef);--khaki:#d1b885;--live:light-dark(#2e7d32,#6fd27a);--plan:light-dark(#6b6b6b,#9a9a8a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Saira Stencil One",Barlow,sans-serif;font-weight:400;line-height:1.05;text-wrap:balance;margin:0}
+h1{font-size:clamp(36px,6vw,64px)}h2{font-size:clamp(30px,4vw,44px);margin-bottom:10px}h3{font-size:22px}
+p{margin:0 0 12px;max-width:70ch}a{color:var(--cyan)}
+.band{padding:clamp(28px,4vw,64px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--olive);color:#efe7cf}.top p{color:#d9d3b8;font-size:18px}
+.top .lede{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:28px;align-items:end;margin-bottom:22px}
+.hero{position:relative;border-radius:14px;overflow:hidden;box-shadow:0 30px 60px -30px #000;background:#0a0e1a}
+.hero img{display:block;width:100%;height:auto}
+.pin{position:absolute;transform:translate(-50%,-100%);width:28px;height:28px;border-radius:50% 50% 50% 0;rotate:-45deg;background:var(--red);border:2px solid #fff3d6;color:#fff;font:600 12px Barlow;display:grid;place-items:center;cursor:pointer;box-shadow:0 4px 10px #0008;padding:0}
+.pin span{rotate:45deg}.pin:hover,.pin:focus-visible{background:#0a7f99;outline:none}
+.pin[hidden]{display:none}
+.tog{margin-top:12px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;color:#d9d3b8;font-size:15px}
+nav.scroll{display:flex;gap:8px;overflow-x:auto;padding:12px max(5vw,16px);background:var(--card);border-bottom:1px solid var(--line)}
+nav.scroll a{flex:none;text-decoration:none;color:var(--ink);padding:8px 14px;border-radius:99px;border:1px solid var(--line);font-weight:600;font-size:15px}
+nav.scroll a:hover{background:var(--olive);color:#efe7cf}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+html{scroll-padding-top:72px}
+button,.chip{font:inherit}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid #efe7cf55;background:#ffffff14;color:inherit;cursor:pointer}
+.btn:focus-visible,.chip:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
+.day{display:grid;gap:0;margin-top:18px}
+.day li{display:grid;grid-template-columns:6.5em minmax(0,1fr);gap:18px;padding:16px 0;border-top:1px solid var(--line);list-style:none}
+.day{padding:0}.day time{font-family:"Saira Stencil One";font-size:30px;color:var(--olive2);white-space:nowrap}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chip{font-size:13px;padding:3px 10px;border-radius:99px;border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none;cursor:pointer}
+.flow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:20px;position:relative}
+.col{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.col h3{font-size:19px;margin-bottom:8px;color:var(--olive2)}.col ul{margin:0;padding-left:18px}.col li{margin:4px 0}
+.col .arrow{float:right;font-size:22px;color:var(--red)}
+.live{color:var(--cyan);font-weight:600}
+.phases{position:relative;margin-top:20px;padding-left:34px}
+.phases:before{content:"";position:absolute;left:12px;top:6px;bottom:6px;width:4px;border-radius:4px;background:repeating-linear-gradient(var(--khaki) 0 14px,transparent 14px 22px)}
+.ph{position:relative;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:14px}
+.ph:before{content:"";position:absolute;left:-30px;top:20px;width:18px;height:18px;border-radius:50%;background:var(--plan);border:3px solid var(--bg)}
+.ph.live:before{background:var(--live)}.ph.building:before{background:var(--red)}
+.ph .row{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr);gap:16px;margin-top:8px}
+.lbl{font-size:13px;color:var(--soft);font-weight:600;display:block}
+.st{font-size:13px;font-weight:700;padding:2px 9px;border-radius:99px;color:#fff;background:var(--plan);vertical-align:middle;white-space:nowrap}
+.st.live{background:var(--live);color:#0b1a0b}.st.building{background:var(--red)}.st.idea{background:#8a6d3b}
+.lanes{display:grid;gap:18px;margin-top:18px}
+.lane h3{font-size:20px;margin-bottom:8px}
+.steps{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px}
+.step{flex:0 0 220px;scroll-snap-align:start;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;position:relative}
+.step b{display:block;font-size:17px}.step .n{font-family:"Saira Stencil One";color:var(--red);font-size:22px}
+.step small{display:block;color:var(--soft);font-size:14px;margin-top:4px}
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 20px}
+.filters button{min-height:44px;padding:0 16px;border-radius:99px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;font-weight:600}
+.filters button[aria-pressed=true]{background:var(--olive);color:#efe7cf;border-color:var(--olive)}
+.piece{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:18px;scroll-margin-top:80px}
+.piece header{display:flex;flex-wrap:wrap;gap:10px;align-items:baseline;justify-content:space-between}
+.piece .grp{color:var(--soft);font-size:14px;font-weight:600}
+.trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}
+.trio figure{margin:0}.trio .ph0{aspect-ratio:16/10;border-radius:10px;overflow:hidden;background:var(--bg);border:1px solid var(--line);display:grid;place-items:center;text-align:center;color:var(--soft);font-size:14px;padding:10px}
+.trio img{width:100%;height:100%;object-fit:cover;display:block;cursor:zoom-in}
+.trio figcaption{font-size:13px;color:var(--soft);margin-top:4px;font-weight:600}
+.spec{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px 18px;margin:0}
+.spec div{border-top:1px solid var(--line);padding-top:6px}.spec dt{font-size:13px;color:var(--soft);font-weight:600}.spec dd{margin:0;font-size:15px}
+code{font-size:13px;overflow-wrap:anywhere;background:var(--bg);padding:1px 5px;border-radius:5px}
+.swatches{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}.sw{display:flex;align-items:center;gap:8px;font-size:14px}.sw i{width:26px;height:26px;border-radius:7px;border:1px solid #0003}
+dialog{border:0;padding:0;background:transparent;max-width:min(96vw,1400px)}dialog::backdrop{background:#000c}
+dialog img{max-width:100%;max-height:86vh;display:block;border-radius:10px}dialog p{color:#eee;margin:8px 0 0}
+.close{position:absolute;right:8px;top:8px}
+.note{font-size:14px;color:var(--soft)}
+@media(max-width:860px){.top .lede,.flow,.ph .row{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.trio{grid-template-columns:minmax(0,1fr)}.day li{grid-template-columns:minmax(0,1fr);gap:2px}.pin{width:22px;height:22px;font-size:10px}}
+@media(prefers-reduced-motion:no-preference){.pin{transition:background .15s}.piece:target{animation:flash 1.6s}@keyframes flash{0%{box-shadow:0 0 0 4px var(--cyan)}100%{box-shadow:0 0 0 0 transparent}}}
+</style>
+</head>
+<body>
+<section class="band top" id="end-state"><div class="wrap">
+  <div class="lede">
+    <div><h1>RUDY, finished</h1></div>
+    <p id="summary">A lamp-lit wooden desk with a toy army base on it: eighteen open-front buildings, a glass-domed Model HQ in the middle and toy-soldier bots carrying real work along tape roads.</p>
+  </div>
+  <div class="hero" id="hero"><img id="heroImg" src="renders/endstate.jpg" alt="Blender render of the finished RUDY base: Army buildings on the left, Company buildings on the right, the Model HQ glass dome in the centre, on a wooden desk under a big lamp"></div>
+  <div class="tog"><button class="btn" id="pinsBtn" aria-pressed="true">Hide pins</button><span>Each pin is a building. Tap one to jump to its plan card. Real Blender render, made from <code style="background:#0003;color:inherit">renders/blender_endstate.py</code>. These are blockout renders: layout, hero props and colours are locked; finished art swaps in during P5.</span></div>
+</div></section>
+<nav class="scroll" aria-label="Sections">
+  <a href="#day">A day with RUDY</a><a href="#together">How it comes together</a><a href="#phases">Phases</a><a href="#process">Process</a><a href="#style">Style rules</a><a href="#pieces">Every piece</a><a href="#for-bots">For bots</a>
+</nav>
+
+<section class="band" id="day"><div class="wrap">
+  <h2>A day with RUDY</h2>
+  <p>What you see from morning to night once every phase below has shipped. Each line names the pieces it uses.</p>
+  <ol class="day" id="dayList"></ol>
+</div></section>
+
+<section class="band" id="together" style="background:var(--card)"><div class="wrap">
+  <h2>How it all comes together</h2>
+  <p>Real data goes in on the left, the RUDY server turns it into events, and the base on the desk shows them. Two pipelines feed the app itself: art comes in as glb models, code comes in as tested commits from the free builder.</p>
+  <div class="flow">
+    <div class="col"><span class="arrow" aria-hidden="true">→</span><h3>What happens</h3><ul>
+      <li>Missions and their steps</li><li>Mission events: queued, working, reviewing, retry, blocked, done</li><li>The 200-seat org, by branch and department</li><li>Model seats: awake, asleep, off</li><li>Reports, tests, releases, notes</li></ul></div>
+    <div class="col"><span class="arrow" aria-hidden="true">→</span><h3>RUDY server</h3><ul>
+      <li><code>/api/missions</code>, <code>/api/events</code></li><li><code>/api/org</code>, <code>/api/workers</code></li><li><code>/api/models</code> <span class="note">(P4)</span></li><li><code>/api/report</code></li><li>Department → building map (B1)</li></ul></div>
+    <div class="col"><h3>What you see</h3><ul>
+      <li><span class="live">Buildings</span>: one hero prop per job shows its live number</li><li><span class="live">Bots</span>: walk to where the work is, face shows the state</li><li><span class="live">Model HQ</span>: cots and countdowns for resting models</li><li><span class="live">Glass panels</span>: quests, bot cards, General chat</li><li><span class="live">Desktop</span>: General widget and agent cursors</li></ul></div>
+  </div>
+  <figure style="margin:22px 0 0"><img src="renders/all-buildings.jpg" alt="All eighteen buildings rendered in Blender, each the same cream dollhouse shell with a different hero prop" style="width:100%;border-radius:12px;display:block"><figcaption class="note" style="margin-top:6px">One shared shell, eighteen hero props: every building is built the same way, so the app needs one shell component and a prop slot (B2), not eighteen models.</figcaption></figure>
+  <div class="flow" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+    <div class="col"><h3>Art pipeline feeds the look</h3><p class="note" style="margin:0">Sketch → inspiration → Blender look pass → your OK → glb → React Three Fiber component.</p></div>
+    <div class="col"><h3>Code pipeline feeds the features</h3><p class="note" style="margin:0">Ticket → step writer (free models) → Feature Queue → local builder → tsc + vitest → commit.</p></div>
+  </div>
+</div></section>
+
+<section class="band" id="phases"><div class="wrap">
+  <h2>Every step, in order</h2>
+  <p>Seven phases from today to the finished app. Green is shipped, red is in progress, grey is next. Who builds each part is named, and so is the check that says it is done.</p>
+  <div class="phases" id="phaseList"></div>
+</div></section>
+
+<section class="band" id="process" style="background:var(--card)"><div class="wrap">
+  <h2>The process</h2>
+  <p>Every piece goes through both lanes. Free and local tools do the volume work; Claude writes tickets, sets up Blender scripts, reviews and unblocks.</p>
+  <div class="lanes" id="lanes"></div>
+</div></section>
+
+<section class="band" id="style"><div class="wrap">
+  <h2>Style rules every piece follows</h2>
+  <ul id="rules"></ul>
+  <div class="swatches" id="swatches"></div>
+</div></section>
+
+<section class="band" id="pieces" style="padding-top:0"><div class="wrap">
+  <h2>Every piece: sketch, inspiration, render</h2>
+  <p>Left is your sketch, middle is the reference it borrows from, right is the real Blender render in the Command-room style. The spec under each says what it shows, the live data behind it, where the code lives and which tickets build it.</p>
+  <div class="filters" id="filters" role="group" aria-label="Filter pieces"></div>
+  <div id="pieceList"><p class="note">Loading the plan…</p></div>
+</div></section>
+
+<section class="band" id="for-bots" style="background:var(--olive);color:#efe7cf"><div class="wrap">
+  <h2>For bots and new chats</h2>
+  <p style="color:#d9d3b8">Everything on this page comes from one file in the repo: <code style="background:#0003;color:inherit">docs/rudy/visual-plan.json</code>. Read it to know what a piece must look like, its files and its tickets. The step writer picks tickets in phase order. To change the plan, edit the JSON, re-run the Blender script for new renders, then republish this page.</p>
+  <p class="note" style="color:#c9c3a8" id="updated"></p>
+</div></section>
+
+<dialog id="lb"><button class="btn close" id="lbClose" style="background:#000a;color:#fff">Close</button><img id="lbImg" alt=""><p id="lbCap"></p></dialog>
+
+<script>
+{
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
+const stName={live:'Live',building:'Building',planned:'Planned',idea:'Idea'};
+const badge=s=>`<span class="st ${esc(s)}">${esc(stName[s]||s)}</span>`;
+let plan=null,filter='All';
+
+function fig(src,cap,alt){
+  if(!src) return `<figure><div class="ph0">${esc(alt)}</div><figcaption>${esc(cap)}</figcaption></figure>`;
+  return `<figure><div class="ph0" style="padding:0"><img loading="lazy" src="${esc(src)}" alt="${esc(cap+': '+alt)}" data-cap="${esc(cap+' · '+src)}"></div><figcaption>${esc(cap)}</figcaption></figure>`;
+}
+function renderPieces(){
+  const list=plan.pieces.filter(p=>filter==='All'||p.group===filter);
+  $('pieceList').innerHTML=list.map(p=>{
+    const spec=Object.entries(p.spec||{}).map(([k,v])=>`<div><dt>${esc(k.replace(/([A-Z])/g,' $1').toLowerCase())}</dt><dd>${esc(v)}</dd></div>`).join('');
+    const files=(p.files||[]).map(f=>`<code>${esc(f)}</code>`).join(' ');
+    const extra=p.mockup?`<div><dt>clickable mockup</dt><dd><code>docs/rudy/${esc(p.mockup)}</code></dd></div>`:'';
+    const board=p.sketchBoard?`<div><dt>sketch board</dt><dd><a href="${esc(p.sketchBoard)}">Plan sketches board</a></dd></div>`:'';
+    const renderNote=p.render?'':'Blender render still to do';
+    return `<article class="piece" id="p-${esc(p.id)}">
+      <header><div><span class="grp">${esc(p.group)}</span><h3>${esc(p.name)}</h3></div>${badge(p.status)}</header>
+      <p style="margin-top:8px">${esc(p.what)}</p>
+      <div class="trio">${fig(p.sketch?.[0],'Sketch',p.sketch?.length?'':'No sketch yet')}${fig(p.inspiration?.[0],'Inspiration',p.inspiration?.length?'':'No reference yet')}${fig(p.render,'Blender render',renderNote)}</div>
+      <dl class="spec">${spec}${extra}${board}${files?`<div><dt>files</dt><dd>${files}</dd></div>`:''}<div><dt>tickets</dt><dd>${(p.tickets||[]).map(esc).join(', ')}</dd></div></dl>
+    </article>`;}).join('')||'<p class="note">No pieces in this group.</p>';
+}
+function render(){
+  $('summary').textContent=plan.endState.summary;
+  $('updated').textContent='Plan updated '+plan.updated+'.';
+  const names=Object.fromEntries(plan.pieces.map(p=>[p.id,p.name]));
+  $('dayList').innerHTML=plan.day.map(d=>`<li><time>${esc(d.time)}</time><div>${esc(d.what)}<div class="chips">${d.pieces.map(id=>`<a class="chip" href="#p-${esc(id)}">${esc(names[id]||id)}</a>`).join('')}</div></div></li>`).join('');
+  $('phaseList').innerHTML=plan.phases.map(ph=>`<div class="ph ${esc(ph.status)}"><h3>${esc(ph.id)} · ${esc(ph.name)} ${badge(ph.status)}</h3><p style="margin:6px 0 0">${esc(ph.goal)}</p>
+    <div class="row"><div><span class="lbl">What gets built</span><div class="chips">${ph.tickets.map(t=>`<span class="chip">${esc(t)}</span>`).join('')}</div></div>
+    <div><span class="lbl">Who builds it</span>${esc(ph.who)}</div><div><span class="lbl">Done when</span>${esc(ph.doneWhen)}</div></div></div>`).join('');
+  const lane=(title,steps)=>`<div class="lane"><h3>${esc(title)}</h3><div class="steps" tabindex="0" aria-label="${esc(title)}">${steps.map((s,i)=>`<div class="step"><span class="n">${i+1}</span><b>${esc(s.step)}</b><small><strong>Who:</strong> ${esc(s.who)}</small><small><strong>Where:</strong> ${esc(s.where)}</small><small><strong>Done:</strong> ${esc(s.done)}</small></div>`).join('')}</div></div>`;
+  $('lanes').innerHTML=lane('Art lane: sketch to 3D room in the app',plan.process.art)+lane('Code lane: feature plan to free bot to tests to commit',plan.process.code);
+  $('rules').innerHTML=plan.style.rules.map(r=>`<li>${esc(r)}</li>`).join('');
+  $('swatches').innerHTML=Object.entries(plan.style.palette).map(([k,v])=>`<span class="sw"><i style="background:${/^#[0-9a-f]{6}$/i.test(v)?v:'transparent'}"></i>${esc(k)} <code>${esc(v)}</code></span>`).join('');
+  const groups=['All',...new Set(plan.pieces.map(p=>p.group))];
+  $('filters').innerHTML=groups.map(g=>`<button type="button" data-g="${esc(g)}" aria-pressed="${g===filter}">${esc(g)}</button>`).join('');
+  const pins=plan.endState.pins||{};
+  $('hero').insertAdjacentHTML('beforeend',Object.entries(pins).map(([id,[x,y]],i)=>`<button class="pin" style="left:${+x}%;top:${+y}%" data-id="${esc(id)}" title="${esc(names[id]||id)}" aria-label="${esc(names[id]||id)}"><span>${i+1}</span></button>`).join(''));
+  renderPieces();
+  if(location.hash) document.querySelector(location.hash)?.scrollIntoView();
+}
+$('filters').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;filter=b.dataset.g;[...$('filters').children].forEach(x=>x.setAttribute('aria-pressed',x===b));renderPieces();});
+$('hero').addEventListener('click',e=>{const b=e.target.closest('.pin');if(!b)return;filter='All';[...$('filters').children].forEach(x=>x.setAttribute('aria-pressed',x.dataset.g==='All'));renderPieces();document.getElementById('p-'+b.dataset.id)?.scrollIntoView({behavior:'smooth'});});
+$('pinsBtn').addEventListener('click',e=>{const on=e.currentTarget.getAttribute('aria-pressed')!=='true';e.currentTarget.setAttribute('aria-pressed',on);e.currentTarget.textContent=on?'Hide pins':'Show pins';document.querySelectorAll('.pin').forEach(p=>p.hidden=!on);});
+document.addEventListener('error',e=>{const im=e.target;if(im.tagName!=='IMG'||im.id==='lbImg')return;const box=im.parentElement;if(im.id==='heroImg'){im.alt='Rendering the finished base…';return;}box.style.padding='10px';box.textContent='Rendering in Blender… back soon';},true);
+const lb=$('lb');
+$('pieceList').addEventListener('click',e=>{const im=e.target.closest('img');if(!im)return;$('lbImg').src=im.src;$('lbImg').alt=im.alt;$('lbCap').textContent=im.dataset.cap;try{lb.showModal()}catch{}});
+$('lbClose').addEventListener('click',()=>lb.close());
+lb.addEventListener('click',e=>{if(e.target===lb)lb.close();});
+fetch('visual-plan.json').then(r=>r.json()).then(j=>{plan=j;render();}).catch(()=>{$('pieceList').innerHTML='<p class="note">The plan file visual-plan.json did not load. Open docs/rudy/visual-plan.json in the repo.</p>';});
+}
+</script>
+</body>
+</html>
