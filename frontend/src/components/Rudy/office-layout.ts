@@ -1,5 +1,5 @@
 import type { RudyMission } from '../../lib/rudy-feed';
-import { departmentId, departmentLabel, floorDepartments, zoneRank } from './floor-layout';
+import { buildingFor, departmentId, departmentLabel, floorDepartments, zoneRank } from './floor-layout';
 
 /** RUDY Office floor plan (Pixel Agents / BagIdea Office concept): one open-front room per team with a desk for every
  *  bot, an Approvals room where bots that need a yes queue up, and a Lounge where idle bots hang out. Two rows of rooms
