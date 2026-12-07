@@ -69,11 +69,14 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
   const fly = (at: [number, number, number]) => setFocus((f) => ({ at, n: (f?.n ?? 0) + 1 })); const mapView = () => setFocus((f) => ({ at: cam.target, pos: cam.position, n: (f?.n ?? 0) + 1 }));
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    // One Esc dismisses the keyboard inspector and leaves full window together.
-    if (event.key === 'Escape' && (progress || keyInspect || menuOpen || (full && !immersive))) {
-      event.preventDefault(); setKeyInspect(false); setMenuOpen(false); setProgress(false); if (!immersive) setFull(false); return;
-    }
-    if (!missions.length || (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft')) return;
+  const targetCheck = event.target === event.currentTarget; // Ensure key press is on the main div
+  // One Esc dismisses the keyboard inspector and leaves full window together.
+  if ((event.key === 'm' || event.key === 'M' || event.key === 'Escape') && targetCheck) {
+    event.preventDefault();
+    mapView();
+    return;
+  }
+  if (!missions.length || (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft')) return;
     event.preventDefault();
     const i = missions.findIndex((m) => m.id === selectedId);
     const step = event.key === 'ArrowRight' ? 1 : -1;
