@@ -103,7 +103,7 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
       <RudyAskWidget missions={missions} onOpen={onSelect} onOpenChange={setAskOpen} openSignal={openSignal} onSay={setSay} />
       {progress && <RudyProgress missions={missions} onOpenMission={onSelect} onClose={() => setProgress(false)} />}
       {forces && <RudyForces onClose={() => setForces(false)} />}
-      <OfficeChip missions={shown} total={missions.length} />{!detail && <QuestTracker missions={missions} />}
+      <OfficeChip missions={shown} total={missions.length} />{!detail && <QuestTracker missions={missions} onOpen={onSelect} />}
       {detail && <aside aria-label="Selected bot" tabIndex={0} className="rudy-reveal pointer-events-auto absolute bottom-4 left-3 top-20 z-10 w-[24rem] max-w-[calc(100%-1.5rem)] overflow-y-auto rounded-3xl border border-[#c9b880]/25 bg-[#191c13]/92 text-[#f1ead6] shadow-[0_20px_60px_rgba(0,0,0,0.55)] backdrop-blur-2xl">
         {onCloseDetail && <button type="button" onClick={onCloseDetail} aria-label="Close details" className="sticky top-2 z-10 float-right m-2 rounded-full border border-white/15 bg-[#24252b] px-2.5 py-1 text-sm text-white hover:bg-[#30323a]">✕</button>}
         {detail}
