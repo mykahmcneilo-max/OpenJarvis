@@ -312,7 +312,7 @@ export function Inspector({ hover, selected, missions }: { hover: Hover; selecte
   const done = Math.max(0, Math.min(m.step, total));
   return (
     <aside key={`m-${m.id}`} className={panel} aria-live="polite">
-      <p className="flex items-center gap-2 text-base font-semibold text-white"><i className="size-2.5 rounded-full" style={{ background: statusColor(m.status) }} />{m.worker ?? 'Unassigned worker'}</p>
+      <p className="flex items-center gap-2 text-base font-semibold text-white"><i className="size-2.5 rounded-full" style={{ background: statusColor(m.status) }} aria-label="Worker status icon" />{m.worker ?? 'Unassigned worker'}</p>
       <p className="mt-0.5">{departmentLabel(m.department || 'hq')} · <span style={{ color: statusColor(m.status) }}>{m.status}</span></p>
       {typeof m.used_tokens === 'number' && <p>Tokens used {m.used_tokens.toLocaleString()}</p>}
       <span className={`${tag} mt-3`}>Mission</span>
