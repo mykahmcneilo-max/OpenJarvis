@@ -138,7 +138,7 @@ export function ChatArea() {
       <div className="flex items-center justify-end px-3 py-1.5 shrink-0">
         <button
           onClick={toggleSystemPanel}
-          className="p-1.5 rounded-md transition-colors cursor-pointer focus-visible:ring focus-visible:ring-2 focus-visible:ring-blue-500"
+          className="p-1.5 rounded-md transition-colors cursor-pointer focus-visible:ring focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-opacity-75"
           style={{ color: 'var(--color-text-tertiary)' }}
           title={`${systemPanelOpen ? 'Hide' : 'Show'} system panel (${navigator.platform.includes('Mac') ? '⌘' : 'Ctrl'}+I)`}
         >
