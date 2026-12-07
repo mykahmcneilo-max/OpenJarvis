@@ -35,8 +35,7 @@ export function MicButton({ state, onClick, disabled, reason }: MicButtonProps) 
       <button
         onClick={onClick}
         disabled={isInactive}
-        className="p-2 rounded-xl transition-all shrink-0"
-        title="Select microphone input"
+        title="Select microphone input" aria-label="Select microphone input"
         style={{
           background: state === 'recording'
             ? 'var(--color-error)'
