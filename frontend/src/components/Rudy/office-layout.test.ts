@@ -83,11 +83,12 @@ describe('bot emotes (A1)', () => {
   });
 });
 
-describe('diorama sky (W5)', () => {
-  it('keeps the sunny daytime look and dims for dusk and night', () => {
-    expect(dioramaSky('day')).toEqual({ sky: '#bfe0f2', sun: 2.1, sunColor: '#fff0d6', hemi: 0.6 });
-    expect(dioramaSky('dusk').sun).toBeLessThan(dioramaSky('day').sun);
-    expect(dioramaSky('night').sun).toBeLessThan(dioramaSky('dusk').sun);
-    expect(dioramaSky('night').hemi).toBeLessThan(dioramaSky('day').hemi);
+describe('quest tracker (U1)', () => {
+  it('lists the busiest missions first with their building and step n of N', () => {
+    const q = questsFor(missions);
+    expect(q.length).toBe(4);
+    expect(q[0].status).toBe('working');
+    expect(q.every((x) => x.step >= 1 && x.step <= x.total && x.building.length > 0)).toBe(true);
+    expect(questsFor([])).toEqual([]);
   });
 });
