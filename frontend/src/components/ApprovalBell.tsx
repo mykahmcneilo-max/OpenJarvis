@@ -79,7 +79,7 @@ export function ApprovalBell() {
       {/* Bell trigger */}
       <button
         onClick={() => setOpen(o => !o)}
-        className="relative p-2 rounded-lg transition-colors cursor-pointer"
+        className="relative p-2 rounded-lg transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#4d6a85]"
         title="Approve or reject agent requests" aria-label="Approve or reject agent requests"
         style={{
           color: count > 0 ? 'var(--color-text)' : 'var(--color-text-secondary)',
