@@ -144,7 +144,7 @@ export function RudyAskWidget({ missions, onOpen, onOpenChange, openSignal = 0, 
         ))}
       </div>
       <form onSubmit={submit} className="flex gap-2 p-3 pt-1">
-        <input ref={input} value={text} onChange={(e) => setText(e.target.value)} placeholder="Message RUDY…" aria-label="Ask RUDY a question"
+        <input ref={input} value={text} onChange={(e) => setText(e.target.value)} placeholder="Message RUDY…" aria-label="Ask RUDY"
           className="min-w-0 flex-1 rounded-full border border-white/40 bg-white/85 px-4 py-2 text-[#0b1726] outline-none placeholder:text-[#4d6a85] focus:ring-2 focus:ring-[#0a84ff]" />
         <button type="submit" className="rounded-full bg-[#0a84ff] px-4 py-2 font-semibold text-white">Ask</button>
       </form>
