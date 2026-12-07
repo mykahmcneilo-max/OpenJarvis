@@ -29,6 +29,18 @@ const SEAT_BEHIND = 0.8; // the chair sits this far behind the desk centre (away
 /** Bots sit facing the camera across their desk, like Pixel Agents: you see their faces. three.js yaw for +z. */
 export const FACING = 0;
 
+/** U1 quest tracker: active missions as quests, busiest first (working, then review/retry, then waiting, then queued), at most 4. */ export function questsFor(missions: RudyMission[]) {
+  const rank: Record<string, number> = { working: 0, reviewing: 1, retry: 1, blocked: 2, waiting: 2, queued: 3 };
+  return missions.filter((m) => m.status in rank).sort((a, b) => rank[a.status] - rank[b.status]).slice(0, 4).map((m) => ({
+    id: m.id,
+    title: m.playbook.replace(/[_.-]+/g, ' '),
+    building: buildingFor(departmentId(m)).building,
+    worker: m.worker ?? 'unassigned',
+    step: Math.min(m.step + 1, Math.max(m.total_steps, 1)),
+    total: Math.max(m.total_steps, 1),
+    status: m.status
+  }));
+}
 /** A1 emote over a bot's head by mission status (nothing while working). */
 export const emoteFor = (status: string): string => (status === 'waiting' || status === 'blocked' ? '?' : status === 'reviewing' ? '…' : status === 'retry' ? '!' : status === 'done' ? '✓' : status === 'queued' ? 'Zz' : '');
 /** Where a mission's bot should be, from its status (BagIdea spatial states). */
