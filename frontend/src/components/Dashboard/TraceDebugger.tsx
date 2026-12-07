@@ -52,6 +52,7 @@ function TraceCard({ trace, isActive, onClick }: { trace: TraceSummary; isActive
     <button
       onClick={onClick}
       className="w-full text-left p-3 rounded-lg transition-colors cursor-pointer"
+      title="Debug Trace"
       style={{
         background: isActive ? 'var(--color-bg-tertiary)' : 'transparent',
         border: isActive ? '1px solid var(--color-border)' : '1px solid transparent',
