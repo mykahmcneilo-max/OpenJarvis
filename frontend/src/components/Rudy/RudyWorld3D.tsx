@@ -118,7 +118,7 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
             className={`flex w-full items-center gap-2 rounded-2xl px-3 py-2 text-left ${forces ? 'bg-white text-[#111216]' : 'hover:bg-white/10'}`}><i className="size-2 shrink-0 rounded-full bg-[#ffb347]" />Armory · models and usage</button>
           {/* No dashboard pages (user, 2026-12-04): only Settings leaves the office. */}
           <div className="my-1 h-px bg-white/10" />
-          <button type="button" onClick={() => { setMenuOpen(false); setFull(false); navigate('/settings'); }} title="Open settings"
+          <button type="button" onClick={() => { setMenuOpen(false); setFull(false); navigate('/settings'); }} title="Open settings" aria-label="Open settings"
             className="flex w-full items-center gap-2 rounded-2xl px-3 py-2 text-left text-white/75 hover:bg-white/10"><i className="size-2 shrink-0 rounded-full bg-white/40" />Settings</button>
           {!immersive && <button type="button" aria-pressed={full} onClick={() => setFull((v) => !v)} aria-label={full ? 'Exit full window (Esc)' : 'Open full window'}
             className="w-full rounded-2xl px-3 py-2 text-left hover:bg-white/10">{full ? 'Exit full window' : 'Open full window'}</button>}
