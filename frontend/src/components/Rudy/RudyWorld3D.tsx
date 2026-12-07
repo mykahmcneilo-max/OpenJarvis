@@ -66,7 +66,7 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
   const selected = missions.find((m) => m.id === selectedId);
   const shown = useMemo(() => missions.slice(0, FLOOR_ASSIGNMENT_LIMIT), [missions]);
   const cam = useMemo(() => officeCamera(planOffice(shown)), [shown]);
-  const fly = (at: [number, number, number]) => setFocus((f) => ({ at, n: (f?.n ?? 0) + 1 }));
+  const fly = (at: [number, number, number]) => setFocus((f) => ({ at, n: (f?.n ?? 0) + 1 })); const mapView = () => setFocus((f) => ({ at: cam.target, pos: cam.position, n: (f?.n ?? 0) + 1 }));
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     // One Esc dismisses the keyboard inspector and leaves full window together.
