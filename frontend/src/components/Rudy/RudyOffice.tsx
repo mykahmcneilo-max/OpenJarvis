@@ -17,7 +17,7 @@ import { VerticalTiltShiftShader } from 'three/examples/jsm/shaders/VerticalTilt
 import { VignetteShader } from 'three/examples/jsm/shaders/VignetteShader.js';
 import type { RudyMission } from '../../lib/rudy-feed';
 import { Controls, skyFor, type Focus, type Hover } from './rudy-3d-kit';
-import { dioramaSky, FACING, planOffice, route, tagName, type BotPlan, type OfficePlan, type Room, type Vec2 } from './office-layout';
+import { dioramaSky, emoteFor, FACING, planOffice, route, tagName, type BotPlan, type OfficePlan, type Room, type Vec2 } from './office-layout';
 import { buildingFor } from './floor-layout';
 import { statusColor } from './world-layout';
 
