@@ -52,7 +52,7 @@ export function planOffice(missions: RudyMission[]): OfficePlan {
   const order = floorDepartments(missions);
   const byTeam = new Map<string, RudyMission[]>();
   for (const m of missions) byTeam.set(departmentId(m), [...(byTeam.get(departmentId(m)) ?? []), m]);
-  const teams = order.filter((id) => byTeam.has(id));
+  const teams = [...order];
   if (!teams.length) teams.push('hq');
 
   type Draft = Omit<Room, 'x0' | 'z0' | 'row' | 'spots'> & { n: number };

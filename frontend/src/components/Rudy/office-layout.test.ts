@@ -15,7 +15,10 @@ describe('office plan', () => {
   const plan = planOffice(missions);
 
   it('has a room per team plus Approvals and the Lounge, with no overlaps', () => {
-    expect(plan.rooms.map((r) => r.id).sort()).toEqual(['approvals', 'hq', 'lounge', 'reliability', 'school']);
+    // every department gets a room (idle ones stand "at ease"), plus Approvals and the Lounge
+    const ids = plan.rooms.map((r) => r.id);
+    expect(ids).toEqual(expect.arrayContaining(['approvals', 'hq', 'lounge', 'reliability', 'school', 'scouts', 'finance']));
+    expect(new Set(ids).size).toBe(ids.length);
     for (const a of plan.rooms) for (const b of plan.rooms) {
       if (a === b) continue;
       const overlap = a.x0 < b.x0 + b.w && b.x0 < a.x0 + a.w && a.z0 < b.z0 + b.d && b.z0 < a.z0 + a.d;
