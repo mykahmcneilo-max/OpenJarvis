@@ -67,7 +67,7 @@ export function IntelligencePanels({ feed, now }: { feed: RudyFeed<IntelligenceS
   return <>
     {unavailable && <p role="status" className={rudyMuted}>Intelligence feed offline. Showing the last snapshot.</p>}
     <div className="grid gap-4 @min-[49rem]:grid-cols-2">
-      <Panel title="Research feed">
+      <Panel title="Research feed" aria-label="View research intelligence feed">
         {research.map(({ name, picks }) => <div key={name} className="space-y-1">
           <h3 className="font-medium">{name}</h3>
           <NoteList notes={picks} />
