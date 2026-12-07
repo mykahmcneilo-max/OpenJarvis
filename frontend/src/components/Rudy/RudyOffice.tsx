@@ -61,7 +61,7 @@ const M = {
   stripeWhite: phys('#e9e4d4', 0.5),
   botVisor: phys('#0c0d0a', 0.08, { clearcoat: 1, clearcoatRoughness: 0.03 }),
   botJoint: phys('#2a2c26', 0.35, { metalness: 0.4 }),
-  amber: new THREE.MeshStandardMaterial({ color: '#ffb347', emissive: '#ffb347', emissiveIntensity: 2.2, toneMapped: false }),
+  amber: new THREE.MeshStandardMaterial({ color: '#ffb347', emissive: '#ffb347', emissiveIntensity: 2.2, toneMapped: false }), deskTop: phys('#9a6b43', 0.6, { clearcoat: 0.3, clearcoatRoughness: 0.4 }), pencil: phys('#f2c230', 0.5), pencilWood: phys('#e8c99a', 0.8), ceramic: phys('#ece7db', 0.3, { clearcoat: 0.6 }), coffee: phys('#3b2414', 0.15), lampMetal: phys('#2f3a44', 0.35, { metalness: 0.6 }),
 };
 const G = {
   box: new THREE.BoxGeometry(1, 1, 1),
