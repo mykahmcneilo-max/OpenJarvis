@@ -98,9 +98,18 @@ dialog img{max-width:100%;max-height:86vh;display:block;border-radius:10px}dialo
   <div class="tog"><button class="btn" id="pinsBtn" aria-pressed="true">Hide pins</button><span>Each pin is a building. Tap one to jump to its plan card. Real Blender render, made from <code style="background:#0003;color:inherit">renders/blender_endstate.py</code>. These are blockout renders: layout, hero props and colours are locked; finished art swaps in during P5.</span></div>
 </div></section>
 <nav class="scroll" aria-label="Sections">
-  <a href="#day">A day with RUDY</a><a href="#together">How it comes together</a><a href="#phases">Phases</a><a href="#process">Process</a><a href="#style">Style rules</a><a href="#pieces">Every piece</a><a href="#for-bots">For bots</a>
+  <a href="#look">Movie look</a><a href="#day">A day with RUDY</a><a href="#together">How it comes together</a><a href="#phases">Phases</a><a href="#process">Process</a><a href="#style">Style rules</a><a href="#pieces">Every piece</a><a href="#for-bots">For bots</a>
 </nav>
 
+<section class="band" id="look" style="background:#0b0d12;color:#ece5cf"><div class="wrap">
+  <h2>The movie look</h2>
+  <p style="color:#c9c3a8">The same Command room, before and after the cinematic pass. Everything below is rendered by one free local script, so every room and bot can get this look.</p>
+  <div class="trio" style="grid-template-columns:repeat(2,minmax(0,1fr))" id="beforeAfter"></div>
+  <div class="steps" id="heroShots" tabindex="0" aria-label="Hero shots" style="margin-top:14px"></div>
+  <h3 style="margin-top:22px;font-size:20px">The recipe</h3>
+  <ol id="recipe" style="color:#d9d3b8"></ol>
+  <p class="note" id="lookNext" style="color:#c9c3a8"></p>
+</div></section>
 <section class="band" id="day"><div class="wrap">
   <h2>A day with RUDY</h2>
   <p>What you see from morning to night once every phase below has shipped. Each line names the pieces it uses.</p>
@@ -202,6 +211,13 @@ function render(){
   $('filters').innerHTML=groups.map(g=>`<button type="button" data-g="${esc(g)}" aria-pressed="${g===filter}">${esc(g)}</button>`).join('');
   const pins=plan.endState.pins||{};
   $('hero').insertAdjacentHTML('beforeend',Object.entries(pins).map(([id,[x,y]],i)=>`<button class="pin" style="left:${+x}%;top:${+y}%" data-id="${esc(id)}" title="${esc(names[id]||id)}" aria-label="${esc(names[id]||id)}"><span>${i+1}</span></button>`).join(''));
+  const cin=plan.cinematic;
+  if(cin){
+    $('beforeAfter').innerHTML=fig(cin.before,'Before: EEVEE blockout','')+fig(cin.after,'After: cinematic pass','');
+    $('heroShots').innerHTML=cin.shots.map(x=>`<figure class="step" style="flex-basis:min(520px,85vw);padding:0;overflow:hidden;background:#000"><img loading="lazy" src="${esc(x.file)}" alt="${esc(x.name)} cinematic render" data-cap="${esc(x.name+' · '+x.file)}" style="width:100%;display:block;cursor:zoom-in"><figcaption style="padding:8px 12px;color:#ece5cf">${esc(x.name)}</figcaption></figure>`).join('');
+    $('recipe').innerHTML=cin.recipe.map(r=>`<li>${esc(r)}</li>`).join('');
+    $('lookNext').textContent=cin.next;
+  }
   renderPieces();
   if(location.hash) document.querySelector(location.hash)?.scrollIntoView();
 }
@@ -210,7 +226,8 @@ $('hero').addEventListener('click',e=>{const b=e.target.closest('.pin');if(!b)re
 $('pinsBtn').addEventListener('click',e=>{const on=e.currentTarget.getAttribute('aria-pressed')!=='true';e.currentTarget.setAttribute('aria-pressed',on);e.currentTarget.textContent=on?'Hide pins':'Show pins';document.querySelectorAll('.pin').forEach(p=>p.hidden=!on);});
 document.addEventListener('error',e=>{const im=e.target;if(im.tagName!=='IMG'||im.id==='lbImg')return;const box=im.parentElement;if(im.id==='heroImg'){im.alt='Rendering the finished base…';return;}box.style.padding='10px';box.textContent='Rendering in Blender… back soon';},true);
 const lb=$('lb');
-$('pieceList').addEventListener('click',e=>{const im=e.target.closest('img');if(!im)return;$('lbImg').src=im.src;$('lbImg').alt=im.alt;$('lbCap').textContent=im.dataset.cap;try{lb.showModal()}catch{}});
+const openLb=e=>{const im=e.target.closest('img');if(!im)return;$('lbImg').src=im.src;$('lbImg').alt=im.alt;$('lbCap').textContent=im.dataset.cap;try{lb.showModal()}catch{}};
+$('pieceList').addEventListener('click',openLb);$('look').addEventListener('click',openLb);
 $('lbClose').addEventListener('click',()=>lb.close());
 lb.addEventListener('click',e=>{if(e.target===lb)lb.close();});
 fetch('visual-plan.json').then(r=>r.json()).then(j=>{plan=j;render();}).catch(()=>{$('pieceList').innerHTML='<p class="note">The plan file visual-plan.json did not load. Open docs/rudy/visual-plan.json in the repo.</p>';});

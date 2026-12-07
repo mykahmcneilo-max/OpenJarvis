@@ -1144,5 +1144,43 @@
   "renders/blender_endstate.py",
   "renders/blender_bots.py",
   "renders/export_glb.py"
- ]
+ ],
+ "cinematic": {
+  "script": "renders/blender_cinematic.py",
+  "before": "renders/command.jpg",
+  "after": "renders/hero-command.jpg",
+  "shots": [
+   {
+    "file": "renders/hero-command.jpg",
+    "name": "Command"
+   },
+   {
+    "file": "renders/hero-intel.jpg",
+    "name": "Intel bunker"
+   },
+   {
+    "file": "renders/hero-modelhq.jpg",
+    "name": "Model HQ"
+   },
+   {
+    "file": "renders/hero-release.jpg",
+    "name": "Release pad"
+   },
+   {
+    "file": "renders/hero-base.jpg",
+    "name": "The whole base"
+   }
+  ],
+  "recipe": [
+   "Path-traced Cycles on the GPU with denoising, not EEVEE previews.",
+   "One motivated warm key (the desk lamp direction, 2700K spot) against cool 8000K moonlight from a window; no flat fill.",
+   "Coloured practical lights over every glowing screen so the bots pick up cyan on their faces.",
+   "Surfaces with imperfection: procedural wood grain, plaster bump, floor tiles, brushed steel, soft vinyl with a little subsurface and sheen.",
+   "Screens show content (glowing map lines), not flat colour; holograms are thin light lines, not solid shapes.",
+   "A real room around the miniature: bookshelves, window, plant, notebooks, all soft in the background.",
+   "Miniature camera: eye level with the toys, 50-65mm lens, f/1.2-1.4 so only the hero is sharp.",
+   "Thin volumetric haze, AgX Punchy contrast, fog-glow glare on emissives, slight lens dispersion, vignette, 2.39:1 letterbox."
+  ],
+  "next": "The remaining gap to film quality is model detail: the buildings are still simple blocks. Next step: denser set dressing (cables, papers, posters, crates) and Hunyuan3D-made hero props, rendered with this same recipe."
+ }
 }

@@ -8,6 +8,23 @@ A desktop app whose main screen is a lamp-lit wooden desk with a toy army base o
 
 ![finished base](renders/endstate.jpg)
 
+## The movie look
+
+Script: `docs/rudy/renders/blender_cinematic.py`. Before: `renders/command.jpg`, after: `renders/hero-command.jpg`.
+
+1. Path-traced Cycles on the GPU with denoising, not EEVEE previews.
+2. One motivated warm key (the desk lamp direction, 2700K spot) against cool 8000K moonlight from a window; no flat fill.
+3. Coloured practical lights over every glowing screen so the bots pick up cyan on their faces.
+4. Surfaces with imperfection: procedural wood grain, plaster bump, floor tiles, brushed steel, soft vinyl with a little subsurface and sheen.
+5. Screens show content (glowing map lines), not flat colour; holograms are thin light lines, not solid shapes.
+6. A real room around the miniature: bookshelves, window, plant, notebooks, all soft in the background.
+7. Miniature camera: eye level with the toys, 50-65mm lens, f/1.2-1.4 so only the hero is sharp.
+8. Thin volumetric haze, AgX Punchy contrast, fog-glow glare on emissives, slight lens dispersion, vignette, 2.39:1 letterbox.
+
+Hero shots: `renders/hero-command.jpg` (Command), `renders/hero-intel.jpg` (Intel bunker), `renders/hero-modelhq.jpg` (Model HQ), `renders/hero-release.jpg` (Release pad), `renders/hero-base.jpg` (The whole base)
+
+The remaining gap to film quality is model detail: the buildings are still simple blocks. Next step: denser set dressing (cables, papers, posters, crates) and Hunyuan3D-made hero props, rendered with this same recipe.
+
 ## A day with RUDY
 
 - **07:00** The desk brightens from moonlight to morning. The General widget on your desktop shows the sitrep: missions running, done overnight, models asleep. _(pieces: world, widget)_
