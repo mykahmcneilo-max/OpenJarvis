@@ -10,7 +10,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
           <CircleCheckIcon className="size-4" />
         ),
         info: (
-          <InfoIcon className="size-4" />
+          <InfoIcon className="size-4" aria-label="Information" />
         ),
         warning: (
           <TriangleAlertIcon className="size-4" />
