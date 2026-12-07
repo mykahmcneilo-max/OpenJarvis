@@ -62,7 +62,7 @@ function CodeBlockPre({ children, ...props }: any) {
 
   return (
     <div
-      className="code-block-wrapper relative my-3"
+      className="code-block-wrapper relative my-3 focus-visible:ring focus-visible:ring-gray-500 focus-visible:ring-opacity-75"
       dir="ltr"
       style={{ borderRadius: 'var(--radius-md)', overflow: 'hidden' }}
     >
