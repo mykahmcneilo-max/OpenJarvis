@@ -132,7 +132,7 @@ export function ReadyScreen({
       {/* Open Chat button */}
       <button
         onClick={() => onStart()}
-        className="px-8 py-3 rounded-xl font-semibold text-sm transition-all"
+        className="px-8 py-3 rounded-xl font-semibold text-sm transition-all focus-visible:ring focus-visible:ring-blue-500 focus-visible:ring-opacity-75 focus-visible:outline-none"
         style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
       >
         Open Chat
