@@ -183,7 +183,7 @@ export function roomAt(plan: OfficePlan, p: Vec2): string {
 
 /** Short name for a bot's name tag: "rel-2 (regression)" -> "rel-2". */
 export function modelCards(seats: ModelSeat[], now: number): { id: string; name: string; state: 'awake' | 'asleep' | 'off'; clock: string }[] { return seats.map((s) => { const left = s.resetAt ? Math.ceil((s.resetAt - now) / 60000) : 0; const state = !s.on ? 'off' : left > 0 ? 'asleep' : 'awake'; const clock = state !== 'asleep' ? '' : left >= 60 ? Math.floor(left / 60) + 'h ' + (left % 60) + 'm' : left + 'm'; return { id: s.id, name: s.name, state, clock }; }); }
-export function roadGraph(plan: OfficePlan): RoadGraph { return { nodes: [], edges: [] }; }
+export function roadGraph(plan: OfficePlan): RoadGraph { const back = plan.rooms.find((r) => r.row === 'back'); const cz = back ? back.z0 + back.d + CORRIDOR / 2 : 0; const [w, e] = plan.corridor; const nodes: RoadGraph['nodes'] = [{ id: 'corridor-west', at: [w, cz] }, { id: 'corridor-east', at: [e, cz] }]; const edges: RoadGraph['edges'] = [['corridor-west', 'corridor-east']]; for (const r of plan.rooms) { const x = r.x0 + r.w / 2; nodes.push({ id: r.id, at: [x, r.row === 'back' ? r.z0 + r.d : r.z0] }); edges.push([r.id, x - w <= e - x ? 'corridor-west' : 'corridor-east']); } return { nodes, edges }; }
 export function tagName(m: Pick<RudyMission, 'worker' | 'playbook'>): string {
   const w = (m.worker ?? '').replace(/\s*\(.*\)\s*$/, '').trim();
   return w || m.playbook.split('.').pop() || 'bot';
