@@ -152,7 +152,14 @@ describe('nearest node (W2c)', () => {
   });
 });
 
-describe('toneColor', () => { it('returns correct colors for each tone', () => { expect(toneColor('ready')).toBe('#4ade80'); expect(toneColor('soon')).toBe('#facc15'); expect(toneColor('late')).toBe('#94a3b8'); }); }); describe('quest tracker (U1)', () => {
+describe('toneColor', () => { it('returns correct colors for each tone', () => { expect(toneColor('ready')).toBe('#4ade80'); expect(toneColor('soon')).toBe('#facc15'); expect(toneColor('late')).toBe('#94a3b8'); }); }); describe('faceGlyph', () => {
+  it('returns correct glyphs for each face', () => {
+    expect(faceGlyph('focused')).toBe('>_<');
+    expect(faceGlyph('thinking')).toBe('o_O');
+    expect(faceGlyph('happy')).toBe('^_^');
+  });
+});
+describe('quest tracker (U1)', () => {
   it('lists the busiest missions first with their building and step n of N', () => {
     const q = questsFor(missions);
     expect(q.length).toBe(4);
