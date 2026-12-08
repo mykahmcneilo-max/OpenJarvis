@@ -162,7 +162,7 @@ export function planOffice(missions: RudyMission[]): OfficePlan {
 
 /** Path from one spot to another that stays out of walls and desks: walk down the gap beside the desk to the corridor,
  *  along the corridor, then up the target room's gap. Spots in the same open room connect directly. */
-export function roadPath(g: RoadGraph, from: string, to: string): string[] { return []; } export function route(plan: OfficePlan, from: { roomId: string; at: Vec2 }, to: { roomId: string; at: Vec2 }): Vec2[] {
+export function roadPath(g: RoadGraph, from: string, to: string): string[] { const ids = new Set(g.nodes.map((n) => n.id)); if (!ids.has(from) || !ids.has(to)) return []; const prev = new Map<string, string>([[from, '']]); const todo = [from]; while (todo.length) { const at = todo.shift()!; if (at === to) break; for (const [a, b] of g.edges) { const next = a === at ? b : b === at ? a : ''; if (next && !prev.has(next)) { prev.set(next, at); todo.push(next); } } } if (!prev.has(to)) return []; const path = [to]; while (path[0] !== from) path.unshift(prev.get(path[0])!); return path; } export function route(plan: OfficePlan, from: { roomId: string; at: Vec2 }, to: { roomId: string; at: Vec2 }): Vec2[] {
   const room = (id: string) => plan.rooms.find((r) => r.id === id);
   const lane = (roomId: string, p: Vec2): number => (room(roomId)?.kind === 'team' ? p[0] + DESK_PX / 2 : p[0]);
   if (from.roomId === to.roomId && room(from.roomId)?.kind !== 'team') return [to.at];
