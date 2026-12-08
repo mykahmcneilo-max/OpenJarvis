@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RudyMission } from '../../lib/rudy-feed';
-import { CORRIDOR, dioramaSky, emoteFor, faceFor, goalFor, modelCards, planOffice, questsFor, roadGraph, roomAt, route, tagName } from './office-layout';
+import { CORRIDOR, dioramaSky, emoteFor, faceFor, goalFor, modelCards, planOffice, questsFor, roadGraph, roomAt, route, sleepClock, tagName } from './office-layout';
 
 const m = (id: string, status: string, department = 'reliability'): RudyMission =>
   ({ id, status, department, playbook: `p.${id}`, worker: `${id}-bot (x)`, step: 0, total_steps: 1 }) as RudyMission;
@@ -96,7 +96,14 @@ describe('model cards (U2a)', () => {
     expect(cards[0].clock).toBe('');
   });
 });
-describe('bot faces (A2b)', () => { it('maps each status to a face', () => { expect(faceFor('working')).toBe('focused'); expect(faceFor('retry')).toBe('sweat'); expect(faceFor('blocked')).toBe('question'); expect(faceFor('done')).toBe('happy'); expect(faceFor('mystery')).toBe('neutral'); }); }); describe('road graph (W2a)', () => { it('gives every room a door node and only joins real nodes', () => { const plan = planOffice(missions); const g = roadGraph(plan); const ids = new Set(g.nodes.map((n) => n.id)); for (const r of plan.rooms) expect(ids.has(r.id)).toBe(true); expect(g.nodes.length).toBe(plan.rooms.length + 2); for (const [a, b] of g.edges) { expect(ids.has(a)).toBe(true); expect(ids.has(b)).toBe(true); } }); }); describe('quest tracker (U1)', () => {
+describe('bot faces (A2b)', () => { it('maps each status to a face', () => { expect(faceFor('working')).toBe('focused'); expect(faceFor('retry')).toBe('sweat'); expect(faceFor('blocked')).toBe('question'); expect(faceFor('done')).toBe('happy'); expect(faceFor('mystery')).toBe('neutral'); }); }); describe('road graph (W2a)', () => { it('gives every room a door node and only joins real nodes', () => { const plan = planOffice(missions); const g = roadGraph(plan); const ids = new Set(g.nodes.map((n) => n.id)); for (const r of plan.rooms) expect(ids.has(r.id)).toBe(true); expect(g.nodes.length).toBe(plan.rooms.length + 2); for (const [a, b] of g.edges) { expect(ids.has(a)).toBe(true); expect(ids.has(b)).toBe(true); } }); }); describe('sleep clock (M2a)', () => {
+  it('shows awake, a short m:ss and a long h:mm', () => {
+    expect(sleepClock(100, 100)).toEqual({ text: 'awake', tone: 'ready' });
+    expect(sleepClock(345, 100)).toEqual({ text: '4:05', tone: 'soon' });
+    expect(sleepClock(7720, 100)).toEqual({ text: '2:07', tone: 'late' });
+  });
+});
+describe('quest tracker (U1)', () => {
   it('lists the busiest missions first with their building and step n of N', () => {
     const q = questsFor(missions);
     expect(q.length).toBe(4);
