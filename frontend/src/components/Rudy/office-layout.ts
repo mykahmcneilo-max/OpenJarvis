@@ -43,7 +43,7 @@ export const FACING = 0;
   }));
 }
 /** A1 emote over a bot's head by mission status (nothing while working). */
-export const emoteFor = (status: string): string => (status === 'waiting' || status === 'blocked' ? '?' : status === 'reviewing' ? '…' : status === 'retry' ? '!' : status === 'done' ? '✓' : status === 'queued' ? 'Zz' : '');
+export const emoteFor = (status: string): string => (status === 'waiting' || status === 'blocked' ? '?' : status === 'reviewing' ? '…' : status === 'retry' ? '!' : status === 'done' ? '✓' : status === 'queued' ? 'Zz' : ''); export const faceFor = (status: string): Face => (status === 'working' ? 'focused' : status === 'reviewing' ? 'thinking' : status === 'retry' ? 'sweat' : status === 'blocked' || status === 'waiting' ? 'question' : status === 'done' ? 'happy' : status === 'cancelled' ? 'flat' : status === 'asleep' ? 'sleep' : 'neutral');
 /** Where a mission's bot should be, from its status (BagIdea spatial states). */
 export function goalFor(status: string): Goal {
   if (status === 'waiting' || status === 'blocked' || status === 'reviewing') return 'approvals';
