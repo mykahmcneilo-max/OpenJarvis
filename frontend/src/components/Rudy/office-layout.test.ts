@@ -3,7 +3,7 @@ import { toneColor } from './office-layout';
 import type { RudyMission } from '../../lib/rudy-feed';
 import { CORRIDOR, dioramaSky, emoteFor, faceFor, goalFor, modelCards, nearestNode, planOffice, questsFor, roadGraph, roadPath, roomAt, route, sleepClock, tagName } from './office-layout';
 import type { RoadGraph } from './office-layout';
-import { walkPoints } from './office-layout';
+import { walkPoints, etaText, questColor } from './office-layout';
 
 const m = (id: string, status: string, department = 'reliability'): RudyMission =>
   ({ id, status, department, playbook: `p.${id}`, worker: `${id}-bot (x)`, step: 0, total_steps: 1 }) as RudyMission;
