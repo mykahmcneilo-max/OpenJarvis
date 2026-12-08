@@ -44,7 +44,7 @@ export const FACING = 0;
     status: m.status
   }));
 }
-/** A1 emote over a bot's head by mission status (nothing while working). */
+/** U3 rough time left, 4 min a step. */ export const etaText = (step: number, total: number) => (step >= total ? 'almost done' : `about ${(total - step) * 4} min left`); /** A1 emote over a bot's head by mission status (nothing while working). */
 export const emoteFor = (status: string): string => (status === 'waiting' || status === 'blocked' ? '?' : status === 'reviewing' ? '…' : status === 'retry' ? '!' : status === 'done' ? '✓' : status === 'queued' ? 'Zz' : ''); export const faceGlyph = (face: Face): string => ({ 'neutral': '-_-', 'focused': '>_<', 'thinking': 'o_O', 'sweat': '^_^;', 'question': '?_?', 'happy': '^_^', 'flat': '-.-', 'sleep': 'z_z' }[face]);
 export const faceFor = (status: string): Face => (status === 'working' ? 'focused' : status === 'reviewing' ? 'thinking' : status === 'retry' ? 'sweat' : status === 'blocked' || status === 'waiting' ? 'question' : status === 'done' ? 'happy' : status === 'cancelled' ? 'flat' : status === 'asleep' ? 'sleep' : 'neutral');
 /** Where a mission's bot should be, from its status (BagIdea spatial states). */
