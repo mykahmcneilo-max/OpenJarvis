@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RudyMission } from '../../lib/rudy-feed';
-import { CORRIDOR, dioramaSky, emoteFor, faceFor, goalFor, modelCards, planOffice, questsFor, roadGraph, roadPath, roomAt, route, sleepClock, tagName } from './office-layout';
+import { CORRIDOR, dioramaSky, emoteFor, faceFor, goalFor, modelCards, nearestNode, planOffice, questsFor, roadGraph, roadPath, roomAt, route, sleepClock, tagName } from './office-layout';
+import type { RoadGraph } from './office-layout';
 
 const m = (id: string, status: string, department = 'reliability'): RudyMission =>
   ({ id, status, department, playbook: `p.${id}`, worker: `${id}-bot (x)`, step: 0, total_steps: 1 }) as RudyMission;
@@ -96,14 +97,60 @@ describe('model cards (U2a)', () => {
     expect(cards[0].clock).toBe('');
   });
 });
-describe('bot faces (A2b)', () => { it('maps each status to a face', () => { expect(faceFor('working')).toBe('focused'); expect(faceFor('retry')).toBe('sweat'); expect(faceFor('blocked')).toBe('question'); expect(faceFor('done')).toBe('happy'); expect(faceFor('mystery')).toBe('neutral'); }); }); describe('road graph (W2a)', () => { it('gives every room a door node and only joins real nodes', () => { const plan = planOffice(missions); const g = roadGraph(plan); const ids = new Set(g.nodes.map((n) => n.id)); for (const r of plan.rooms) expect(ids.has(r.id)).toBe(true); expect(g.nodes.length).toBe(plan.rooms.length + 2); for (const [a, b] of g.edges) { expect(ids.has(a)).toBe(true); expect(ids.has(b)).toBe(true); } }); }); describe('sleep clock (M2a)', () => {
+describe('bot faces (A2b)', () => {
+  it('maps each status to a face', () => {
+    expect(faceFor('working')).toBe('focused');
+    expect(faceFor('retry')).toBe('sweat');
+    expect(faceFor('blocked')).toBe('question');
+    expect(faceFor('done')).toBe('happy');
+    expect(faceFor('mystery')).toBe('neutral');
+  });
+});
+
+describe('road graph (W2a)', () => {
+  it('gives every room a door node and only joins real nodes', () => {
+    const plan = planOffice(missions);
+    const g = roadGraph(plan);
+    const ids = new Set(g.nodes.map((n) => n.id));
+    for (const r of plan.rooms) expect(ids.has(r.id)).toBe(true);
+    expect(g.nodes.length).toBe(plan.rooms.length + 2);
+    for (const [a, b] of g.edges) {
+      expect(ids.has(a)).toBe(true);
+      expect(ids.has(b)).toBe(true);
+    }
+  });
+});
+
+describe('sleep clock (M2a)', () => {
   it('shows awake, a short m:ss and a long h:mm', () => {
     expect(sleepClock(100, 100)).toEqual({ text: 'awake', tone: 'ready' });
     expect(sleepClock(345, 100)).toEqual({ text: '4:05', tone: 'soon' });
     expect(sleepClock(7720, 100)).toEqual({ text: '2:07', tone: 'late' });
   });
 });
-describe('road path (W2b)', () => { it('finds the shortest path, the same node and a missing id', () => { const g = { nodes: [{ id: 'a', at: [0, 0] as [number, number] }, { id: 'b', at: [1, 0] as [number, number] }, { id: 'c', at: [2, 0] as [number, number] }], edges: [['a', 'b'], ['b', 'c']] as [string, string][] }; expect(roadPath(g, 'a', 'c')).toEqual(['a', 'b', 'c']); expect(roadPath(g, 'c', 'a')).toEqual(['c', 'b', 'a']); expect(roadPath(g, 'b', 'b')).toEqual(['b']); expect(roadPath(g, 'a', 'zz')).toEqual([]); }); }); describe('quest tracker (U1)', () => {
+describe('road path (W2b)', () => {
+  it('finds the shortest path, the same node and a missing id', () => {
+    const g: RoadGraph = {
+      nodes: [{ id: 'a', at: [0, 0] }, { id: 'b', at: [1, 0] }, { id: 'c', at: [2, 0] }],
+      edges: [['a', 'b'], ['b', 'c']],
+    };
+    expect(roadPath(g, 'a', 'c')).toEqual(['a', 'b', 'c']);
+    expect(roadPath(g, 'c', 'a')).toEqual(['c', 'b', 'a']);
+    expect(roadPath(g, 'b', 'b')).toEqual(['b']);
+    expect(roadPath(g, 'a', 'zz')).toEqual([]);
+  });
+});
+
+describe('nearest node (W2c)', () => {
+  it('picks the closest node and handles an empty graph', () => {
+    const g: RoadGraph = { nodes: [{ id: 'a', at: [0, 0] }, { id: 'b', at: [10, 0] }], edges: [] };
+    expect(nearestNode(g, [1, 1])).toBe('a');
+    expect(nearestNode(g, [8, 2])).toBe('b');
+    expect(nearestNode({ nodes: [], edges: [] }, [0, 0])).toBe('');
+  });
+});
+
+describe('quest tracker (U1)', () => {
   it('lists the busiest missions first with their building and step n of N', () => {
     const q = questsFor(missions);
     expect(q.length).toBe(4);
