@@ -76,7 +76,7 @@ describe('office plan', () => {
   });
 });
 
-describe('time left (U3)', () => { it('counts 4 min a step', () => { expect(etaText(2, 5)).toBe('about 12 min left'); expect(etaText(5, 5)).toBe('almost done'); }); }); describe('bot emotes (A1)', () => {
+describe('time left (U3)', () => { it('counts 4 min a step', () => { expect(etaText(2, 5)).toBe('about 12 min left'); expect(etaText(5, 5)).toBe('almost done'); }); }); describe('quest colour (U3)', () => { it('is green while working', () => { expect(questColor('working')).toBe('#a6ff7a'); }); }); describe('bot emotes (A1)', () => {
   it('shows ? for a yes, … in review, a tick when done, nothing while working', () => {
     expect(emoteFor('waiting')).toBe('?');
     expect(emoteFor('blocked')).toBe('?');
