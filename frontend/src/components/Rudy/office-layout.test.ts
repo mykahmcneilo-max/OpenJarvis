@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RudyMission } from '../../lib/rudy-feed';
-import { CORRIDOR, dioramaSky, emoteFor, faceFor, goalFor, modelCards, planOffice, questsFor, roadGraph, roomAt, route, sleepClock, tagName } from './office-layout';
+import { CORRIDOR, dioramaSky, emoteFor, faceFor, goalFor, modelCards, planOffice, questsFor, roadGraph, roadPath, roomAt, route, sleepClock, tagName } from './office-layout';
 
 const m = (id: string, status: string, department = 'reliability'): RudyMission =>
   ({ id, status, department, playbook: `p.${id}`, worker: `${id}-bot (x)`, step: 0, total_steps: 1 }) as RudyMission;
@@ -103,7 +103,7 @@ describe('bot faces (A2b)', () => { it('maps each status to a face', () => { exp
     expect(sleepClock(7720, 100)).toEqual({ text: '2:07', tone: 'late' });
   });
 });
-describe('quest tracker (U1)', () => {
+describe('road path (W2b)', () => { it('finds the shortest path, the same node and a missing id', () => { const g = { nodes: [{ id: 'a', at: [0, 0] as [number, number] }, { id: 'b', at: [1, 0] as [number, number] }, { id: 'c', at: [2, 0] as [number, number] }], edges: [['a', 'b'], ['b', 'c']] as [string, string][] }; expect(roadPath(g, 'a', 'c')).toEqual(['a', 'b', 'c']); expect(roadPath(g, 'c', 'a')).toEqual(['c', 'b', 'a']); expect(roadPath(g, 'b', 'b')).toEqual(['b']); expect(roadPath(g, 'a', 'zz')).toEqual([]); }); }); describe('quest tracker (U1)', () => {
   it('lists the busiest missions first with their building and step n of N', () => {
     const q = questsFor(missions);
     expect(q.length).toBe(4);
