@@ -10,7 +10,7 @@ import { RudyForces } from './RudyForces';
 import type { Say } from './RudyReplyBubbles';
 import { RudyProgress } from './RudyProgress';
 import { OfficeScene, officeCamera } from './RudyOffice';
-import { emoteFor, planOffice, questsFor } from './office-layout';
+import { emoteFor, etaText, planOffice, questColor, questsFor } from './office-layout';
 import { hasWebGL, Inspector, PerfProbe, type Focus, type Hover } from './rudy-3d-kit';
 
 // RUDY Office (replaces the island battle map): the live missions as an agent office, after the Pixel Agents /
