@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest'; import { faceGlyph, toneColor as testToneColor } from './office-layout';
 import { toneColor } from './office-layout';
 import type { RudyMission } from '../../lib/rudy-feed';
 import { CORRIDOR, dioramaSky, emoteFor, faceFor, goalFor, modelCards, nearestNode, planOffice, questsFor, roadGraph, roadPath, roomAt, route, sleepClock, tagName } from './office-layout';
