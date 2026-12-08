@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RudyMission } from '../../lib/rudy-feed';
-import { CORRIDOR, dioramaSky, emoteFor, goalFor, planOffice, questsFor, roomAt, route, tagName } from './office-layout';
+import { CORRIDOR, dioramaSky, emoteFor, goalFor, modelCards, planOffice, questsFor, roomAt, route, tagName } from './office-layout';
 
 const m = (id: string, status: string, department = 'reliability'): RudyMission =>
   ({ id, status, department, playbook: `p.${id}`, worker: `${id}-bot (x)`, step: 0, total_steps: 1 }) as RudyMission;
@@ -83,6 +83,19 @@ describe('bot emotes (A1)', () => {
   });
 });
 
+describe('model cards (U2a)', () => {
+  it('shows awake, asleep with a countdown, and off', () => {
+    const now = 1000000;
+    const cards = modelCards([
+      { id: 'a', name: 'Rex', kind: 'local', on: true },
+      { id: 'b', name: 'Scout', kind: 'cloud', on: true, resetAt: now + 90 * 60000 },
+      { id: 'c', name: 'Codex', kind: 'cloud', on: false, resetAt: now + 60000 }
+    ], now);
+    expect(cards.map((c) => c.state)).toEqual(['awake', 'asleep', 'off']);
+    expect(cards[1].clock).toBe('1h 30m');
+    expect(cards[0].clock).toBe('');
+  });
+});
 describe('quest tracker (U1)', () => {
   it('lists the busiest missions first with their building and step n of N', () => {
     const q = questsFor(missions);
