@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { toneColor } from './office-layout';
 import type { RudyMission } from '../../lib/rudy-feed';
 import { CORRIDOR, dioramaSky, emoteFor, faceFor, goalFor, modelCards, nearestNode, planOffice, questsFor, roadGraph, roadPath, roomAt, route, sleepClock, tagName } from './office-layout';
 import type { RoadGraph } from './office-layout';
