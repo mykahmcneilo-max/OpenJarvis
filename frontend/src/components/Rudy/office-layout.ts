@@ -181,6 +181,7 @@ export function roomAt(plan: OfficePlan, p: Vec2): string {
 }
 
 /** Short name for a bot's name tag: "rel-2 (regression)" -> "rel-2". */
+export function modelCards(seats: ModelSeat[], now: number): { id: string; name: string; state: 'awake' | 'asleep' | 'off'; clock: string }[] { return []; }
 export function tagName(m: Pick<RudyMission, 'worker' | 'playbook'>): string {
   const w = (m.worker ?? '').replace(/\s*\(.*\)\s*$/, '').trim();
   return w || m.playbook.split('.').pop() || 'bot';
