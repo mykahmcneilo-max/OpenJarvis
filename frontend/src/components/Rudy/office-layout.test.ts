@@ -96,7 +96,7 @@ describe('model cards (U2a)', () => {
     expect(cards[0].clock).toBe('');
   });
 });
-describe('bot faces (A2b)', () => { it('maps each status to a face', () => { expect(faceFor('working')).toBe('focused'); expect(faceFor('retry')).toBe('sweat'); expect(faceFor('blocked')).toBe('question'); expect(faceFor('done')).toBe('happy'); expect(faceFor('mystery')).toBe('neutral'); }); }); describe('quest tracker (U1)', () => {
+describe('bot faces (A2b)', () => { it('maps each status to a face', () => { expect(faceFor('working')).toBe('focused'); expect(faceFor('retry')).toBe('sweat'); expect(faceFor('blocked')).toBe('question'); expect(faceFor('done')).toBe('happy'); expect(faceFor('mystery')).toBe('neutral'); }); }); describe('bot faces (A2b)', () => { it('maps each status to a face', () => { expect(faceFor('working')).toBe('focused'); expect(faceFor('retry')).toBe('sweat'); expect(faceFor('blocked')).toBe('question'); expect(faceFor('done')).toBe('happy'); expect(faceFor('mystery')).toBe('neutral'); }); }); describe('quest tracker (U1)', () => {
   it('lists the busiest missions first with their building and step n of N', () => {
     const q = questsFor(missions);
     expect(q.length).toBe(4);
