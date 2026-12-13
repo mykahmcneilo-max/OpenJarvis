@@ -100,3 +100,22 @@ def test_text_general_question_uses_ladder_with_phone_style(calls, monkeypatch):
 def test_text_falls_back_when_no_tier_answers(calls):
     FREE_DOWN[0] = True
     assert talk.for_text("why is space dark")["handled"] is False
+
+
+def test_text_greeting_by_name_gets_a_plain_reply(calls, monkeypatch):
+    monkeypatch.setattr(talk, "LOCAL", lambda p, **k: {"text": "Hey! What's up?", "model": "q2"})
+    for msg in ["Hi Rudy", "hey rudy!", "Rudy", "thanks jarvis", "good morning rudy"]:
+        r = talk.for_text(msg)
+        assert r["handled"], msg
+
+
+def test_text_name_is_not_personal_but_real_personal_stays_with_jarvis(calls, monkeypatch):
+    monkeypatch.setattr(talk, "LOCAL", lambda p, **k: {"text": "Paris is the capital of France.", "model": "q2"})
+    assert talk.for_text("Rudy, what is the capital of France")["handled"]
+    assert talk.for_text("hey rudy whats on my calendar")["handled"] is False
+
+
+def test_text_greeting_has_a_reply_even_when_no_model_answers(calls):
+    FREE_DOWN[0] = True
+    r = talk.for_text("Hi Rudy")
+    assert r["handled"] and r["text"]

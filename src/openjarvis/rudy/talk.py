@@ -52,6 +52,11 @@ PRIVATE = re.compile(r"\b(my (?:password|ssn|grades?|gpa|bank|address|health|med
 PERSONAL = re.compile(
     r"\b(my|mine|remind|schedule|calendar|due|deadline|assignment|homework|class(?:es)?|"
     r"email|inbox|text(?:ed)?|notes?|vault|obsidian|d2l|owl|kennesaw|ksu|rudy|jarvis|cody)\b", re.I)
+# Saying hello to RUDY by name is small talk, not a request for the user's data (QA 2026-12-13: "Hi Rudy"
+# went to the research agent). The name is dropped before the personal check; greetings get a plain reply.
+ADDRESS = re.compile(r"^\s*(?:(?:hey|hi|hello|yo|ok(?:ay)?)\s+)?(?:rudy|jarvis)\b[\s,:!.?-]*", re.I)
+SMALL_TALK = re.compile(r"^\s*(?:hi+|hey+|hello|yo|sup|what'?s up|how are you|how'?s it going|good (?:morning|afternoon|evening|night)|"
+                        r"thanks?(?: you)?|thx|ty|ok(?:ay)?|cool|nice|lol|bye|gn)\b[\s\w,!.?']{0,20}$", re.I)
 PHONE = ("(Answering by iMessage: plain text, short, no tables, headings or code fences; "
          "keep code to a line or two.)\n")
 HEDGES = re.compile(r"^\s*(i'?m not sure|i don'?t know|i cannot|i can'?t|as an ai)", re.I)
@@ -168,7 +173,14 @@ def for_text(question: str, history: list[dict] | None = None) -> dict:
         return {"handled": False, "reason": "empty"}
     if is_private(q):
         return {"handled": False, "reason": "private"}
-    if PERSONAL.search(q):
+    rest = ADDRESS.sub("", q).strip()  # "Rudy, what's 2+2" -> "what's 2+2"
+    if not rest or SMALL_TALK.match(rest) or SMALL_TALK.match(q):
+        r = ask(q, history, max_tokens=120, style=PHONE + "(This is small talk: reply in one friendly line. Don't search.)\n")
+        if r["route"] == "none" or not r["text"]:
+            return {"handled": True, "text": "Hey! I'm here. What do you need?", "route": "canned", "model": None,
+                    "usd": 0.0, "seconds": 0.0, "private": False}
+        return {"handled": True, **r}
+    if PERSONAL.search(rest):
         return {"handled": False, "reason": "personal"}
     r = ask(q, history, max_tokens=500, style=PHONE)
     if r["route"] == "none" or not r["text"]:
