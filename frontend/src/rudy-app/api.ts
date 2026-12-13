@@ -14,6 +14,9 @@ export type Pc = {
   settings: { cloud_fallback: boolean; max_power: boolean };
 };
 export type Catalog = { local: { name: string; gb: number }[]; claude: boolean; cloud: string[] };
+export type Mission = { id: string; playbook: string; status: string; step: number; total_steps: number; department?: string | null; worker?: string | null; updated?: number };
+export type PhoneMsg = { role: string; text: string; at: string; model?: string | null; photo: boolean; delivered?: string | null };
+export type Phone = { ready: boolean; replies_blocked: boolean; blocked_reason: string | null; pieces: Record<string, boolean>; last_text_in: string | null; messages: PhoneMsg[] };
 export type FileHit = { path: string; name: string; folder: string; kb: number; modified: number; readable: boolean };
 
 async function getJson<T>(path: string): Promise<T> {
@@ -41,6 +44,10 @@ export const api = {
   models: () => getJson<Catalog>('/api/models'),
   files: (q: string) => getJson<{ roots: string[]; files: FileHit[] }>(`/api/files?q=${encodeURIComponent(q)}`),
   readFile: async (path: string) => (await postJson('/api/files/read', { path })).json() as Promise<Attachment>,
+  missions: () => getJson<Mission[]>('/api/missions'),
+  mission: (id: string) => getJson<{ result?: { blocker?: string; output?: unknown }; playbook_steps?: string[] }>(`/api/missions/${id}`),
+  missionAction: async (id: string, action: 'retry' | 'cancel') => (await postJson(`/api/missions/${id}/${action}`, {})).json(),
+  phone: () => getJson<Phone>('/api/phone'),
   warm: async (model: string, mode: Mode) => (await postJson('/api/warm', { model, mode })).json(),
   settings: async (s: Partial<Pc['settings']>) => (await postJson('/api/assistant/settings', s)).json(),
 };

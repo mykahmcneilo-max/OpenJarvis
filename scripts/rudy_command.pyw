@@ -33,6 +33,14 @@ def up(url: str, timeout: float = 1.5) -> bool:
         return False
 
 
+def port_open(port: int) -> bool:
+    import socket
+
+    with socket.socket() as s:
+        s.settimeout(0.4)
+        return s.connect_ex(("127.0.0.1", port)) == 0
+
+
 def log(msg: str) -> None:
     OPS.mkdir(parents=True, exist_ok=True)
     with (OPS / "command-launcher.log").open("a", encoding="utf-8") as f:
@@ -43,6 +51,14 @@ def main() -> None:
     if not up("http://127.0.0.1:11434/api/tags") and OLLAMA_APP.exists():
         log("starting Ollama")
         subprocess.Popen([str(OLLAMA_APP)], creationflags=HIDDEN)
+    # Texting RUDY from the phone needs Jarvis (:8000), the webhook gate (:8001) and the tunnel; the
+    # usual start script brings up whichever is missing and leaves running pieces alone.
+    stack = HOME / ".openjarvis" / "start-jarvis.ps1"
+    if stack.exists() and not (up("http://127.0.0.1:8000/health") and up("http://127.0.0.1:4040/api/tunnels", 0.5)
+                               and port_open(8001)):
+        log("starting the texting pieces (start-jarvis.ps1)")
+        subprocess.Popen(["powershell.exe", "-NoProfile", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass",
+                          "-File", str(stack)], creationflags=HIDDEN)
     if not up(f"{URL}/app/"):
         log("starting RUDY server")
         env = os.environ | {"PYTHONPATH": str(REPO / "src")}

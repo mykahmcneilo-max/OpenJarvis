@@ -664,6 +664,13 @@ def warm_model(body: dict) -> dict:
     return assistant.warm(str(body.get("model", "auto"))[:120], str(body.get("mode", "auto")))
 
 
+@app.get("/api/phone")
+def phone_status() -> dict:
+    from . import phone
+
+    return phone.status()
+
+
 @app.get("/api/models")
 def model_catalog() -> dict:
     from . import assistant
