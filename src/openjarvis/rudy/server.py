@@ -148,7 +148,16 @@ def _enqueue(mid: str) -> None:
 
 
 @app.get("/", response_class=HTMLResponse)
-def ui() -> str:
+def ui():
+    if (Path(__file__).with_name("app") / "rudy.html").exists():
+        from fastapi.responses import RedirectResponse
+
+        return RedirectResponse("/app/")
+    return UI.read_text(encoding="utf-8").replace("__RUDY_TOKEN__", TOKEN)
+
+
+@app.get("/legacy", response_class=HTMLResponse)
+def legacy_ui() -> str:
     return UI.read_text(encoding="utf-8").replace("__RUDY_TOKEN__", TOKEN)
 
 
@@ -597,6 +606,93 @@ def stop(body: dict) -> dict:
     elif f.exists():
         f.unlink()
     return {"stop": f.exists()}
+
+
+# ── RUDY Command app (user, 2026-12-13): chat-first assistant on the 3D island ─────────────────────────────
+APP_DIR = Path(__file__).with_name("app")
+
+
+def _app_index() -> HTMLResponse:
+    page = (APP_DIR / "rudy.html").read_text(encoding="utf-8")
+    page = page.replace("</head>", f'<meta name="rudy-token" content="{TOKEN}"></head>', 1)
+    return HTMLResponse(page, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/app", response_class=HTMLResponse)
+@app.get("/app/", response_class=HTMLResponse)
+def command_app() -> HTMLResponse:
+    if not (APP_DIR / "rudy.html").exists():
+        raise HTTPException(404, "RUDY Command app is not built yet")
+    return _app_index()
+
+
+@app.get("/app/{asset:path}")
+def command_asset(asset: str):
+    from fastapi.responses import FileResponse
+
+    p = (APP_DIR / asset).resolve()
+    if not p.is_relative_to(APP_DIR.resolve()) or not p.is_file():
+        raise HTTPException(404)
+    cache = "public, max-age=31536000, immutable" if "/assets/" in f"/{asset}" else "public, max-age=3600"
+    return FileResponse(p, headers={"Cache-Control": cache})
+
+
+@app.get("/api/pc")
+def pc() -> dict:
+    from . import assistant
+
+    return assistant.pc_status()
+
+
+@app.post("/api/chat")
+def chat_stream(body: dict):
+    from fastapi.responses import StreamingResponse
+
+    from . import assistant
+
+    history = [h for h in body.get("history", []) if isinstance(h, dict)][-60:]
+    attachment = body.get("attachment") if isinstance(body.get("attachment"), dict) else None
+    return StreamingResponse(assistant.stream_chat(history, str(body.get("mode", "auto")), attachment,
+                                                   str(body.get("model", "auto"))[:120]),
+                             media_type="application/x-ndjson", headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/warm")
+def warm_model(body: dict) -> dict:
+    from . import assistant
+
+    return assistant.warm(str(body.get("model", "auto"))[:120], str(body.get("mode", "auto")))
+
+
+@app.get("/api/models")
+def model_catalog() -> dict:
+    from . import assistant
+
+    return assistant.catalog()
+
+
+@app.post("/api/assistant/settings")
+def assistant_settings(body: dict) -> dict:
+    from . import assistant
+
+    return assistant.save_settings(body)
+
+
+@app.get("/api/files")
+def files_search(q: str = "") -> dict:
+    from . import assistant
+
+    return {"roots": [str(r) for r in assistant.roots()], "files": assistant.search_files(q[:120])}
+
+
+@app.post("/api/files/read")
+def files_read(body: dict) -> dict:
+    from . import assistant
+
+    try:
+        return assistant.read_file(str(body.get("path", "")))
+    except (PermissionError, ValueError, OSError) as e:
+        raise HTTPException(400, str(e)) from None
 
 
 if __name__ == "__main__":
