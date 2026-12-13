@@ -237,7 +237,14 @@ function Invalidate({ deps }: { deps: unknown[] }) {
   return null;
 }
 
-export function Island({ active, onPick, focus }: { active: BuildingId | null; onPick: (id: BuildingId) => void; focus: Focus }) {
+// Tells the app the buildings have loaded and a real frame is on screen, so the 2D map can step aside.
+function Ready({ onReady }: { onReady: () => void }) {
+  const { invalidate } = useThree();
+  useEffect(() => { invalidate(); const t = setTimeout(onReady, 120); return () => clearTimeout(t); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
+}
+
+export function Island({ active, onPick, focus, onReady }: { active: BuildingId | null; onPick: (id: BuildingId) => void; focus: Focus; onReady?: () => void }) {
   const [hover, setHover] = useState<BuildingId | null>(null);
   const [sky, setSky] = useState(skyNow);
   useEffect(() => { const t = setInterval(() => setSky(skyNow()), 5 * 60_000); return () => clearInterval(t); }, []);
@@ -261,6 +268,7 @@ export function Island({ active, onPick, focus }: { active: BuildingId | null; o
           <BuildingView key={b.id} b={b} hovered={hover === b.id} active={active === b.id} onHover={setHover} onPick={onPick} />
         ))}
         <Scenery />
+        {onReady && <Ready onReady={onReady} />}
       </Suspense>
       <Controls focus={focus} />
       <Invalidate deps={[hover, active, sky]} />

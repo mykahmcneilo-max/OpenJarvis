@@ -253,3 +253,30 @@ button { font: inherit; cursor: pointer; }
 @media (min-width: 900px) {
   .has-drawer .sheet, .has-drawer .composer { left: calc(50% + 214px); width: min(820px, calc(100% - 464px)); }
 }
+
+/* light 2D map (loading / no-3D fallback) */
+.flatmap { background: radial-gradient(ellipse at 50% 45%, #b7ecff 0%, #8fd3f5 70%); overflow: hidden; }
+.flat-land { position: absolute; left: 10%; right: 10%; top: 12%; bottom: 14%; border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 40%, #c5ec9a 0 58%, #f3e2b3 59% 66%, #d6f3ff 67%); box-shadow: 0 18px 0 rgba(3, 105, 161, 0.18); }
+.flat-b { position: absolute; transform: translate(-50%, -50%); border: 0; border-radius: 999px; padding: 7px 14px 7px 8px; display: flex; gap: 6px; align-items: center;
+  font-family: var(--game); font-weight: 700; font-size: 15px; color: white; background: var(--c); box-shadow: 0 4px 0 color-mix(in srgb, var(--c) 55%, black); }
+.flat-b span { width: 26px; height: 26px; border-radius: 50%; background: rgba(255, 255, 255, 0.3); display: grid; place-items: center; }
+.flat-b:active { transform: translate(-50%, -50%) scale(0.94); }
+.flat-b.on { box-shadow: 0 4px 0 color-mix(in srgb, var(--c) 55%, black), 0 0 0 4px white; }
+.flat-note { position: absolute; left: 50%; top: 76px; transform: translateX(-50%); font-weight: 700; color: #0c4a6e; background: rgba(255,255,255,0.7); padding: 4px 12px; border-radius: 999px; }
+
+/* missions in plain words */
+.mcard { flex: 1; border: 2px solid #e2e8f0; background: white; border-radius: 16px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.s-blocked .mcard { border-color: #fdba74; } .s-running .mcard { border-color: #86efac; }
+.mcard small { color: #64748b; font-size: 12px; }
+.waiting { margin: 0; font-size: 13px; color: #9a3412; line-height: 1.35; }
+.next { margin: 0; font-size: 13px; color: #1e3a8a; font-weight: 600; line-height: 1.35; }
+.details { align-self: flex-start; border: 0; background: none; color: #64748b; font-size: 12.5px; font-weight: 700; padding: 0; }
+.runs { margin: 0; padding-left: 18px; font-size: 12px; color: #475569; display: grid; gap: 2px; }
+.q-wait { font-size: 11.5px; color: #9a3412; line-height: 1.3; }
+.measured { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; font-size: 12.5px; color: #334155; background: #f8fafc; border-radius: 10px; padding: 5px 8px; }
+.measured b { color: var(--c); font-size: 14px; } .measured small { color: #94a3b8; font-size: 11px; }
+.measured.none { color: #94a3b8; font-weight: 600; }
+
+.flatmap { z-index: 1; }
+canvas.island, .island canvas { animation: fade 0.4s; }

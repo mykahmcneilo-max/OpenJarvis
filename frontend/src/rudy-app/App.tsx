@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { api, streamChat, type Attachment, type Catalog, type FileHit, type Mission, type Mode, type Msg, type Pc, type Phone } from './api';
@@ -10,7 +10,33 @@ import type { Focus } from './Island';
 // real part of the app. Redesign pass: ☰ menu pop-up, choose-your-AI class cards, bot portraits,
 // status pills, quest tracker, Missions / Model HQ / Radio Tower brought back from the old app.
 
-const Island = lazy(() => import('./Island').then((m) => ({ default: m.Island })));
+// Start downloading the 3D map right away; it mounts once the game font is ready.
+const islandChunk = import('./Island');
+const Island = lazy(() => islandChunk.then((m) => ({ default: m.Island })));
+
+// Light 2D map: shown while the 3D island loads, and instead of it if this PC can't draw 3D (QA 2026-12-13:
+// a fresh reload showed an empty blue area).
+function FlatMap({ active, onPick, note }: { active: BuildingId | null; onPick: (id: BuildingId) => void; note: string }) {
+  return (
+    <div className="island flatmap">
+      <div className="flat-land" />
+      {BUILDINGS.map((b) => (
+        <button key={b.id} className={`flat-b juicy ${active === b.id ? 'on' : ''}`} style={{ ['--c' as string]: b.color,
+          left: `${50 + (b.at[0] / 35) * 36}%`, top: `${44 + (b.at[1] / 27) * 30}%` }} onClick={() => onPick(b.id)}>
+          <span>{b.emoji}</span>{b.label}
+        </button>
+      ))}
+      <small className="flat-note">{note}</small>
+    </div>
+  );
+}
+
+class MapGuard extends Component<{ fallback: ReactNode; children: ReactNode; onFail: () => void }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch() { this.props.onFail(); }
+  render() { return this.state.failed ? this.props.fallback : this.props.children; }
+}
 
 type Chat = { id: string; title: string; messages: Msg[]; updated: number };
 const STORE = 'rudy.chats.v1';
@@ -25,6 +51,44 @@ const MODES: { id: Mode; label: string; emoji: string; tip: string }[] = [
 const SUGGEST = ['Plan my week around my classes', 'Explain how a GPU runs AI models', 'Write a Python script that renames photos by date', 'Help me study for a biology exam'];
 const ACTIVE = new Set(['queued', 'running', 'waiting', 'blocked', 'paused']);
 const realMissions = (ms: Mission[]) => ms.filter((m) => !m.playbook.startsWith('fixture.'));
+type Quest = { key: string; title: string; status: string; waiting: string; next: string; ids: string[]; runs: Mission[] };
+const STATUS_WORD: Record<string, string> = { running: 'Working', queued: 'In line', blocked: 'Stuck', waiting: 'Waiting', paused: 'Paused',
+  done: 'Done', failed: 'Failed', cancelled: 'Cancelled' };
+const statusWord = (s: string) => STATUS_WORD[s] ?? s;
+const day = (iso: string) => { const d = new Date(iso); return isNaN(+d) ? iso : d.toLocaleDateString([], { month: 'short', day: 'numeric' }); };
+// Plain words for each job: what it does, what it's stuck on, and the one thing to do next (QA 2026-12-13).
+const TASKS: Record<string, { title: string; waiting?: (b: string) => string; next?: string }> = {
+  'school.report_freshness': {
+    title: 'Keep your school due-date list fresh',
+    waiting: (b) => {
+      const m = b.match(/Checked (\S+)/);
+      return m ? `Your Daily Deadline Report hasn't refreshed since ${day(m[1])}, so the due dates may be old.`
+        : "RUDY can't find when your Daily Deadline Report last refreshed.";
+    },
+    next: 'Refresh the Daily Deadline Report in your Jarvis notes, then tap Try again.',
+  },
+  'school.assignments_due': { title: 'List the assignments you have due' },
+  'reliability.jarvis_health': { title: 'Check that Jarvis is running' },
+  'calendar.next_events': { title: 'Look up your next calendar events' },
+};
+function questsFrom(missions: Mission[], blockers: Record<string, string>): Quest[] {
+  const groups = new Map<string, Quest>();
+  const sorted = [...missions].sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0));
+  for (const m of sorted) {
+    const live = ACTIVE.has(m.status);
+    const key = `${m.playbook}|${live ? 'live' : m.status}`;
+    const g = groups.get(key);
+    if (g) { g.ids.push(m.id); g.runs.push(m); continue; }
+    const t = TASKS[m.playbook];
+    const raw = (blockers[m.id] ?? '').replace(/^Blocker:\s*/i, '');
+    groups.set(key, {
+      key, title: t?.title ?? missionName(m.playbook), status: m.status, ids: [m.id], runs: [m],
+      waiting: m.status === 'blocked' ? (raw ? (t?.waiting?.(raw) ?? raw) : 'Checking what it needs…') : m.status === 'queued' ? 'Waiting for a free bot.' : '',
+      next: t?.next ?? (m.status === 'blocked' ? "Tap Try again. If it keeps getting stuck, you can ignore it; nothing else depends on it." : ''),
+    });
+  }
+  return [...groups.values()].sort((a, b) => Number(ACTIVE.has(b.status)) - Number(ACTIVE.has(a.status)));
+}
 const missionName = (p: string) => p.split('.').slice(-1)[0].replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
 const ago = (t: number) => {
   const s = Math.max(0, Date.now() / 1000 - t);
@@ -44,12 +108,17 @@ export function App() {
   const [crewPick, setCrewPick] = useState(false);
   const [showChat, setShowChat] = useState(true);
   const [toast, setToast] = useState('');
-  const [pc, setPc] = useState<Pc | null>(null);
+  const [pc, setPc] = useState<Pc | null | undefined>(undefined);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [missions, setMissions] = useState<Mission[]>([]);
   const [phone, setPhone] = useState<Phone | null>(null);
+  const [blockers, setBlockers] = useState<Record<string, string>>({});
   const [focus, setFocus] = useState<Focus>({ at: null, n: 0 });
   const [fontsReady, setFontsReady] = useState(false);
+  const [mapReady, setMapReady] = useState(false);
+  const [map2d, setMap2d] = useState(false);
+  // If the 3D island still isn't up after 15 s (slow or no GPU), keep the simple map for this visit.
+  useEffect(() => { const t = setTimeout(() => setMapReady((r) => { if (!r) setMap2d(true); return r; }), 15000); return () => clearTimeout(t); }, []);
   const abort = useRef<AbortController | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -136,7 +205,7 @@ export function App() {
     const b = building(id);
     setFocus((f) => ({ at: [b.at[0], 0, b.at[1]], n: f.n + 1 }));
   }
-  function mapView() { setFocus((f) => ({ at: null, n: f.n + 1 })); setPanel(null); setShowChat(false); setMenu(false); }
+  function mapView() { setFocus((f) => ({ at: null, n: f.n + 1 })); setPanel(null); setShowChat(false); setMenu(false); setToast('🗺️ Map view: tap a building. Your chat is one tap away.'); }
 
   function pick(id: BuildingId) {
     setMenu(false); flyTo(id);
@@ -151,29 +220,37 @@ export function App() {
 
   function newChat() { abort.current?.abort(); setCurrentId(null); setPanel(null); setMenu(false); setMode('auto'); setShowChat(true); setFocus((f) => ({ at: null, n: f.n + 1 })); }
 
-  const status = !pc ? { dot: 'red', text: 'RUDY offline' }
+  const status = pc === undefined ? { dot: 'amber', text: 'Connecting…' } : !pc ? { dot: 'red', text: 'RUDY offline' }
     : !pc.ollama ? { dot: 'amber', text: 'Local AI offline' }
       : { dot: 'green', text: 'AI ready' };
   const working = missions.filter((m) => m.status === 'running' || m.status === 'queued').length;
   const waiting = missions.filter((m) => m.status === 'blocked' || m.status === 'waiting' || m.status === 'paused').length;
   const phoneState = !phone ? null : phone.replies_blocked ? 'amber' : phone.ready ? 'green' : 'red';
-  // One line per kind of job, so four copies of the same check don't fill the screen.
-  const quests = useMemo(() => {
-    const seen = new Map<string, { m: Mission; n: number }>();
-    for (const m of missions.filter((x) => ACTIVE.has(x.status))) {
-      const q = seen.get(m.playbook); if (q) q.n += 1; else seen.set(m.playbook, { m, n: 1 });
+  const groups = useMemo(() => questsFrom(missions, blockers), [missions, blockers]);
+  const quests = groups.filter((g) => ACTIVE.has(g.status)).slice(0, 3);
+  // Fetch what each stuck job is waiting on (one call per group).
+  useEffect(() => {
+    for (const g of groups) {
+      const id = g.ids[0];
+      if (g.status === 'blocked' && blockers[id] === undefined) {
+        setBlockers((b) => ({ ...b, [id]: b[id] ?? '' }));
+        api.mission(id).then((d) => setBlockers((b) => ({ ...b, [id]: d.result?.blocker ?? '' }))).catch(() => undefined);
+      }
     }
-    return [...seen.values()].slice(0, 3);
-  }, [missions]);
+  }, [groups]); // eslint-disable-line react-hooks/exhaustive-deps
   const drawer = panel ? building(panel) : null;
 
   return (
     <div className={`app ${panel ? 'has-drawer' : ''}`}>
-      {fontsReady ? (
-        <Suspense fallback={<div className="island island-fallback" />}>
-          <Island active={panel} onPick={pick} focus={focus} />
-        </Suspense>
-      ) : <div className="island island-fallback" />}
+      {fontsReady && !map2d && (
+        <MapGuard fallback={null} onFail={() => setMap2d(true)}>
+          <Suspense fallback={null}>
+            <Island active={panel} onPick={pick} focus={focus} onReady={() => setMapReady(true)} />
+          </Suspense>
+        </MapGuard>
+      )}
+      {(!mapReady || map2d) && <FlatMap active={panel} onPick={pick}
+        note={map2d ? "3D map unavailable on this screen, so here's the simple map." : 'Loading the 3D island…'} />}
 
       <header className="topbar">
         <button className={`menu-btn juicy ${menu ? 'on' : ''}`} onClick={() => setMenu((v) => !v)} aria-expanded={menu}>
@@ -188,7 +265,7 @@ export function App() {
         </button>}
         <span className="pill hide-sm" title="No paid AI is used">💰 $0 spent</span>
         <div className="spacer" />
-        {messages.length > 0 && <button className="pill btn" onClick={() => setShowChat((v) => !v)}>{showChat ? '🏝️ Island' : '💬 Chat'}</button>}
+        {messages.length > 0 && <button className="pill btn" onClick={() => setShowChat((v) => !v)}>{showChat ? '🗺️ Map view' : '💬 Back to chat'}</button>}
         <button className="pill btn new" onClick={newChat}>＋ New chat</button>
       </header>
 
@@ -218,11 +295,11 @@ export function App() {
       {quests.length > 0 && !panel && (
         <aside className="quests" aria-label="Active missions">
           <h3>🎯 Missions</h3>
-          {quests.map(({ m, n }) => (
-            <button key={m.id} className={`quest s-${m.status}`} onClick={() => pick('missions')}>
-              <b>{missionName(m.playbook)}{n > 1 ? ` ×${n}` : ''}</b>
-              <div className="bar"><i style={{ width: `${m.total_steps ? Math.round((m.step / m.total_steps) * 100) : 10}%` }} /></div>
-              <small>{m.status === 'blocked' ? 'Needs a look' : m.status}</small>
+          {quests.map((g) => (
+            <button key={g.key} className={`quest s-${g.status}`} onClick={() => pick('missions')}>
+              <b>{g.title}</b>
+              <small>{statusWord(g.status)}{g.ids.length > 1 ? ` · ${g.ids.length} runs` : ''}</small>
+              {g.waiting && <span className="q-wait">{g.waiting}</span>}
             </button>
           ))}
         </aside>
@@ -237,11 +314,11 @@ export function App() {
           {panel === 'chat' && <History chats={chats} current={currentId} onOpen={(id) => { setCurrentId(id); setPanel(null); setShowChat(true); }}
             onNew={newChat} onDelete={(id) => { setChats((cs) => cs.filter((c) => c.id !== id)); if (id === currentId) setCurrentId(null); }} />}
           {panel === 'files' && <Files onAttach={(a) => { setAttachment(a); setPanel(null); setToast(`📎 ${a.name} added. Ask anything about it.`); box.current?.focus(); }} />}
-          {panel === 'crew' && <Crew pc={pc} agents={agents} value={agent.id} onPick={(a) => { setModel(a.id); setToast(`${a.name} is on the job`); }}
+          {panel === 'crew' && <Crew pc={pc ?? null} agents={agents} value={agent.id} onPick={(a) => { setModel(a.id); setToast(`${a.name} is on the job`); }}
             onToggle={(v) => api.settings({ max_power: v }).then(refreshPc)} />}
-          {panel === 'missions' && <Missions missions={missions} onChanged={refreshWorld} onToast={setToast} />}
+          {panel === 'missions' && <Missions groups={groups} onChanged={refreshWorld} onToast={setToast} />}
           {panel === 'phone' && <PhonePanel phone={phone} />}
-          {panel === 'settings' && <Settings pc={pc} onChange={(s) => api.settings(s).then(refreshPc)}
+          {panel === 'settings' && <Settings pc={pc ?? null} onChange={(s) => api.settings(s).then(refreshPc)}
             onClear={() => { if (confirm('Delete all saved chats on this PC?')) { setChats([]); setCurrentId(null); } }} />}
         </aside>
       )}
@@ -280,8 +357,14 @@ export function App() {
   );
 }
 
-function Stars({ n }: { n: number }) {
-  return <span className="stars">{[1, 2, 3, 4, 5].map((i) => <i key={i} className={i <= n ? 'on' : ''} />)}</span>;
+function Measured({ s }: { s?: Agent['score'] }) {
+  if (!s) return <div className="measured none">Not on the nightly test yet</div>;
+  const when = s.tested_at ? new Date(s.tested_at * 1000).toLocaleDateString([], { month: 'short', day: 'numeric' }) : '';
+  return (
+    <div className="measured" title="From RUDY's nightly test: 30 questions with checkable answers">
+      <span><b>{Math.round(s.score * 100)}%</b> right</span><span><b>{s.median_s}s</b> typical</span>{when && <small>tested {when}</small>}
+    </div>
+  );
 }
 
 function AgentCard({ a, on, onPick }: { a: Agent; on: boolean; onPick: () => void }) {
@@ -292,8 +375,7 @@ function AgentCard({ a, on, onPick }: { a: Agent; on: boolean; onPick: () => voi
         <small className="tag">{WHERE_TAG[a.where]}</small>
         <b className="card-name" title={a.name}>{a.name}</b>
         <span className="cls">{a.cls}{a.gb ? ` · ${a.gb} GB` : ''}</span>
-        <div className="stat"><span>Speed</span><Stars n={a.speed} /></div>
-        <div className="stat"><span>Smarts</span><Stars n={a.smarts} /></div>
+        <Measured s={a.score} />
         <p>{a.blurb}</p>
       </div>
       {on && <span className="chosen">✓ Chosen</span>}
@@ -434,39 +516,38 @@ function Crew({ pc, agents, value, onPick, onToggle }: { pc: Pc | null; agents: 
   );
 }
 
-function Missions({ missions, onChanged, onToast }: { missions: Mission[]; onChanged: () => void; onToast: (t: string) => void }) {
+function Missions({ groups, onChanged, onToast }: { groups: Quest[]; onChanged: () => void; onToast: (t: string) => void }) {
   const [open, setOpen] = useState<string | null>(null);
-  const [detail, setDetail] = useState<string>('');
-  useEffect(() => {
-    if (!open) return;
-    setDetail('');
-    api.mission(open).then((d) => setDetail(d.result?.blocker ?? '')).catch(() => setDetail(''));
-  }, [open]);
-  const act = (id: string, a: 'retry' | 'cancel') => api.missionAction(id, a)
-    .then(() => { onToast(a === 'retry' ? '🔁 Mission restarted' : '🛑 Mission cancelled'); onChanged(); })
-    .catch((e) => onToast(`⚠️ ${(e as Error).message}`));
-  const sorted = [...missions].sort((a, b) => Number(ACTIVE.has(b.status)) - Number(ACTIVE.has(a.status)) || (b.updated ?? 0) - (a.updated ?? 0)).slice(0, 40);
+  const act = (ids: string[], a: 'retry' | 'cancel') => Promise.allSettled(ids.map((id) => api.missionAction(id, a)))
+    .then((rs) => {
+      const ok = rs.filter((r) => r.status === 'fulfilled').length;
+      onToast(ok ? (a === 'retry' ? `🔁 Restarted ${ok}` : `🛑 Cancelled ${ok}`) : '⚠️ Nothing changed'); onChanged();
+    });
   return (
     <div className="stack">
-      <p className="muted">Jobs your RUDY bots run on their own: school checks, health checks, builds.</p>
-      {!sorted.length && <p className="muted">No missions yet.</p>}
+      <p className="muted">Jobs your RUDY bots run on their own. Repeats of the same job are grouped.</p>
+      {!groups.length && <p className="muted">No missions yet.</p>}
       <ul className="list missions">
-        {sorted.map((m) => (
-          <li key={m.id} className={`s-${m.status}`}>
-            <button className="grow" onClick={() => setOpen((o) => (o === m.id ? null : m.id))}>
-              <span className="m-top"><b>{missionName(m.playbook)}</b><em>{m.status}</em></span>
-              <div className="bar"><i style={{ width: `${m.total_steps ? Math.round((m.step / m.total_steps) * 100) : 0}%` }} /></div>
-              <small>{m.worker ?? m.department ?? 'bot'} · step {m.step}/{m.total_steps || '?'}{m.updated ? ` · ${ago(m.updated)}` : ''}</small>
-              {open === m.id && detail && <p className="blocker">⚠️ {detail}</p>}
-            </button>
-            {open === m.id && m.status !== 'done' && m.status !== 'cancelled' && (
-              <div className="m-actions">
-                <button className="chunky juicy" style={{ ['--c' as string]: '#22c55e' }} onClick={() => act(m.id, 'retry')}>🔁 Retry</button>
-                <button className="chunky juicy" style={{ ['--c' as string]: '#ef4444' }} onClick={() => act(m.id, 'cancel')}>🛑 Cancel</button>
+        {groups.map((g) => {
+          const live = g.status !== 'done' && g.status !== 'cancelled';
+          return (
+            <li key={g.key} className={`s-${g.status}`}>
+              <div className="mcard">
+                <span className="m-top"><b>{g.title}</b><em>{statusWord(g.status)}</em></span>
+                {g.waiting && <p className="waiting">⏳ {g.waiting}</p>}
+                {g.next && live && <p className="next">👉 {g.next}</p>}
+                {live && <div className="m-actions">
+                  {g.status !== 'running' && <button className="chunky juicy" style={{ ['--c' as string]: '#22c55e' }} onClick={() => act(g.ids.slice(0, 1), 'retry')}>🔁 Try again</button>}
+                  {g.ids.length > 1 && <button className="chunky juicy" style={{ ['--c' as string]: '#64748b' }} onClick={() => act(g.ids.slice(1), 'cancel')}>🧹 Clear {g.ids.length - 1} repeats</button>}
+                </div>}
+                {g.ids.length > 1 && <button className="details" onClick={() => setOpen((o) => (o === g.key ? null : g.key))}>
+                  {open === g.key ? '▾' : '▸'} Details ({g.ids.length} runs)</button>}
+                {open === g.key && <ul className="runs">{g.runs.map((m) => <li key={m.id}>{m.worker ?? 'bot'} · {statusWord(m.status)}{m.updated ? ` · ${ago(m.updated)}` : ''}</li>)}</ul>}
+                {g.ids.length === 1 && g.runs[0].updated ? <small>{g.runs[0].worker ?? 'bot'} · {ago(g.runs[0].updated)}</small> : null}
               </div>
-            )}
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ul>
     </div>
   );

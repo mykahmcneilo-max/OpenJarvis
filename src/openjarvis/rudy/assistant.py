@@ -412,7 +412,22 @@ def _cloud(history: list[dict], mode: str, attachment: dict | None, model: str |
 
 def catalog() -> dict:
     """Every model the chat box can use, grouped for the picker."""
-    return {"local": installed_models(), "claude": CLAUDE_EXE.exists(), "cloud": cloud_models()}
+    return {"local": installed_models(), "claude": CLAUDE_EXE.exists(), "cloud": cloud_models(), "scores": scores()}
+
+
+def scores() -> dict:
+    """Measured results from the nightly scoreboard (30 checkable questions), for models it reached.
+    The class cards show only these numbers, never made-up ratings."""
+    try:
+        board = json.loads((Path.home() / ".openjarvis" / "rudy" / "scoreboard.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    out = {}
+    for m in board.get("models", []):
+        if m.get("reachable") and m.get("score") and m.get("median_s") is not None:
+            out[m["model"]] = {"score": m["score"], "median_s": m["median_s"], "answered": m.get("answered"),
+                               "tested_at": board.get("finished_at")}
+    return out
 
 
 # ── files ────────────────────────────────────────────────────────────────────────────────────────────────
