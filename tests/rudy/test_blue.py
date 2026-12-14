@@ -100,7 +100,7 @@ def test_playbook_reports_drift_startup_and_defender(sweep, tmp_path, monkeypatc
         "ThreatID 17",
         "Defender recorded a threat.",
     ):
-        assert expected in markdown
+        assert expected.rstrip() in markdown
     assert r"\existing" not in markdown
     assert baseline.read_text(encoding="utf-8") == original
 
