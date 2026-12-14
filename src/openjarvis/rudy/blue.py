@@ -1,0 +1,1 @@
+baseline.read_text(encoding="utf-8").strip() == "incomplete"
