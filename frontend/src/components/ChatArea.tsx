@@ -1,0 +1,1 @@
+export default function ChatArea({ messages, onSend, controls = true }: { messages: Message[], onSend: (msg: string) => void, controls?: boolean }) {
