@@ -1,0 +1,10 @@
+/* Sidebar toggle styles for TK-1415 */
+.sidebar-collapsed {
+  width: 60px;
+  margin-right: -200px;
+}
+
+.sidebar-expanded {
+  width: 250px;
+  margin-right: 0;
+}
