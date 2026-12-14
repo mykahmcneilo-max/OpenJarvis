@@ -1,0 +1,1 @@
+icon={<span className={\`text-[\${opacity}]*100% white\`}>{iconContent}</span>

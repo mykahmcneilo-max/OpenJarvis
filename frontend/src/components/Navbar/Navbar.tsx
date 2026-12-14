@@ -1,0 +1,1 @@
+const [isOnline, setIsOnline] = useState<boolean>(true);

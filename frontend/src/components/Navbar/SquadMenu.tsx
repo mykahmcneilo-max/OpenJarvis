@@ -1,0 +1,1 @@
+className="flex flex-col gap-3 p-4 bg-black/60 backdrop-blur-sm text-white font-sans"
