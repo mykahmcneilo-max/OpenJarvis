@@ -95,6 +95,11 @@ def _ledger() -> dict:
         return {}
 
 
+def total_calls() -> int:
+    """Every premium call in the ledger, across all days."""
+    return sum(int(day.get("calls", 0)) for day in _ledger().values() if isinstance(day, dict))
+
+
 def spent_today() -> dict:
     return _ledger().get(
         dt.date.today().isoformat(), {"usd": 0.0, "calls": 0, "by_model": {}}

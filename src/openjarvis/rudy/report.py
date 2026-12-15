@@ -73,6 +73,15 @@ def _free_cloud_24h(state_dir: Path) -> dict | None:
             "tokens": sum(v["tokens"] for v in by.values()), "by_provider": by, "last_call_at": last}
 
 
+def _premium_total() -> int | None:
+    try:
+        from . import premium
+
+        return premium.total_calls()
+    except Exception:
+        return None
+
+
 def _paid_today() -> dict | None:
     try:
         from . import premium
@@ -235,9 +244,11 @@ def build_report(
         "duty": duty,
         "watch_last": watch or None,
         "unassigned_missions": unassigned,
+        # User 2026-12-06 turned Codex/ChatGPT off (codex.off); the app shows that seat as off, not as working.
+        "codex_off": (state_dir / "codex.off").exists(),
         "usage": {
             "local_tokens": sum(row["used_tokens"] for row in rows) if rows is not None else None,
-            "premium_calls": None,
+            "premium_calls": _premium_total(),
             "preview_premium_calls": 0,
             "limit_pct_used": limits,
             "free_cloud_24h": _free_cloud_24h(state_dir),

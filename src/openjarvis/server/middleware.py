@@ -4,6 +4,14 @@ from __future__ import annotations
 
 from typing import Any
 
+CSP = (
+    "default-src 'self' 'unsafe-inline' 'unsafe-eval'; "
+    "media-src 'self' blob:; "
+    "img-src 'self' blob: data:; "
+    "font-src 'self' data:; "
+    "connect-src 'self' blob:"
+)
+
 __all__ = ["SECURITY_HEADERS", "create_security_middleware"]
 
 
@@ -50,12 +58,10 @@ def create_security_middleware() -> Any:
             response.headers["Permissions-Policy"] = (
                 "camera=(), microphone=(self), geolocation=()"
             )
-            # media-src blob: lets the UI play synthesized speech, which arrives
-            # as a blob URL; default-src alone refused it.
-            response.headers["Content-Security-Policy"] = (
-                "default-src 'self' 'unsafe-inline' 'unsafe-eval'; "
-                "media-src 'self' blob:"
-            )
+            # blob:/data: let the UI play synthesized speech (media-src), load
+            # GLB textures the 3D loader unpacks to blob URLs (connect-src,
+            # img-src) and inline fonts/noise images (font-src, img-src).
+            response.headers["Content-Security-Policy"] = CSP
             return response
 
     return SecurityHeadersMiddleware
@@ -69,7 +75,5 @@ SECURITY_HEADERS = {
     "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "Permissions-Policy": "camera=(), microphone=(self), geolocation=()",
-    "Content-Security-Policy": (
-        "default-src 'self' 'unsafe-inline' 'unsafe-eval'; media-src 'self' blob:"
-    ),
+    "Content-Security-Policy": CSP,
 }
