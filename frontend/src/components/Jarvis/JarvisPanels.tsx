@@ -13,9 +13,22 @@ import { LogsPage } from '../../pages/LogsPage';
 import { DataSourcesPage } from '../../pages/DataSourcesPage';
 import { DashboardPage } from '../../pages/DashboardPage';
 import { glassControl, glassMuted, JarvisGlassPanel } from './JarvisGlassPanel';
+import { RudyMissionBoard } from '../../pages/RudyOperationsPage';
+import { RudyIntelligence } from '../Rudy/RudyIntelligence';
+import { useRudyFeed, type RudyMission } from '../../lib/rudy-feed';
 
-export type JarvisPanelId = 'chat' | 'connectors' | 'status' | 'memory'
-  | 'settings' | 'agents' | 'logs' | 'datasources' | 'dashboard';
+/** Missions as a bubble over the island (user 2026-12-14: "no dashboards, I like the bubble opening over the island"). */
+function MissionsPanel() {
+  const feed = useRudyFeed<RudyMission[]>('missions', 3000);
+  if (!feed.data) return <p className="p-5">{feed.unavailable ? 'Mission feed unavailable.' : 'Loading missions…'}</p>;
+  // The built-in blocked demo (fixture.*) is for tests; listing it first made it look like real stuck work.
+  const real = feed.data.filter((m) => !m.playbook.startsWith('fixture.'));
+  return <div className="p-4"><RudyMissionBoard view="missions" missions={real} /></div>;
+}
+
+import { JARVIS_OPEN_EVENT as OPEN_EVENT, openJarvisPanel, type JarvisPanelId } from '../../lib/jarvis-panel-event';
+
+export { openJarvisPanel, type JarvisPanelId };
 
 const buttons: { id: JarvisPanelId; label: string; icon: typeof Brain }[] = [
   // User 2026-12-14: only what's useful. Connectors and Memory are tabs inside Data Sources; Settings is
@@ -124,11 +137,6 @@ function PagePanel({ children }: { children: ReactNode }) {
   return <div className="h-[75vh] overflow-y-auto bg-[var(--color-bg)] text-[var(--color-text)]">{children}</div>;
 }
 
-const OPEN_EVENT = 'jarvis-open-panel';
-/** Ask the mounted JarvisDock to open a panel (used by the 3D world's glass menu, which sits above the page). */
-export function openJarvisPanel(id: JarvisPanelId) {
-  window.dispatchEvent(new CustomEvent<JarvisPanelId>(OPEN_EVENT, { detail: id }));
-}
 
 /** Menu-style list of the same entry points, for the glass menu inside the immersive world. */
 export function JarvisMenuButtons({ onPick }: { onPick?: () => void }) {
@@ -144,7 +152,8 @@ export function JarvisMenuButtons({ onPick }: { onPick?: () => void }) {
   );
 }
 
-export function JarvisDock() {
+/** `buttons={false}` keeps only the bubbles (the immersive map opens them from its own menu). */
+export function JarvisDock({ buttons: showButtons = true }: { buttons?: boolean } = {}) {
   const [open, setOpen] = useState<JarvisPanelId | null>(null);
   const close = () => setOpen(null);
   useEffect(() => {
@@ -154,14 +163,16 @@ export function JarvisDock() {
   }, []);
   return (
     <>
-      <nav aria-label="Jarvis panels" className="flex flex-wrap gap-2">
+      {showButtons && <nav aria-label="Jarvis panels" className="flex flex-wrap gap-2">
         {buttons.map(({ id, label, icon: Icon }) => (
           <button key={id} type="button" onClick={() => setOpen(id)} aria-haspopup="dialog"
             className="flex items-center gap-2 rounded-full border border-white/35 bg-white/15 px-4 py-1.5 text-sm font-semibold text-white shadow-lg backdrop-blur-xl hover:bg-white/25 focus-visible:outline-2 focus-visible:outline-[#ffd76a]">
             <Icon size={15} aria-hidden="true" />{label}
           </button>
         ))}
-      </nav>
+      </nav>}
+      {open === 'missions' && <JarvisGlassPanel title="Missions" onClose={close} wide><PagePanel><MissionsPanel /></PagePanel></JarvisGlassPanel>}
+      {open === 'intelligence' && <JarvisGlassPanel title="Intelligence" onClose={close} wide><PagePanel><div className="p-4"><RudyIntelligence /></div></PagePanel></JarvisGlassPanel>}
       {open === 'chat' && (
         <JarvisGlassPanel title="Jarvis chat" onClose={close} wide>
           <div className="h-[70vh]"><ChatArea /></div>

@@ -372,6 +372,33 @@ def rudy_request(body: dict) -> dict:
             "teams": m["teams"], "gate": m["review_gate"]["status"]}
 
 
+FEED_QUESTION = re.compile(
+    r"\b(stuck|block\w*|finish\w*|done|queued?|working|running|fail\w*|cancel\w*|mission\w*|division\w*"
+    r"|department\w*|team\w*|bots?|workers?|progress|status|school|reliability|intel\w*)\b", re.I)
+
+
+def feed_context(missions: list[dict], per_status: int = 8) -> str:
+    """A short, plain summary of the live mission feed for the Ask RUDY prompt."""
+    if not missions:
+        return "Live mission feed: no missions right now.\n\n"
+    counts: dict[str, int] = {}
+    for m in missions:
+        counts[m["status"]] = counts.get(m["status"], 0) + 1
+    order = ["blocked", "working", "waiting", "reviewing", "queued", "done", "cancelled"]
+    lines: list[str] = []
+    lines.append("Live mission feed: " + ", ".join(f"{n} {s}" for s, n in sorted(
+        counts.items(), key=lambda kv: order.index(kv[0]) if kv[0] in order else 99)) + ".")
+    for status in order:
+        rows = sorted((m for m in missions if m["status"] == status), key=lambda m: -(m.get("updated") or 0))
+        for m in rows[:per_status if status != "done" else 5]:
+            step = f"step {m.get('step', 0)} of {m.get('total_steps') or '?'}"
+            lines.append(f"- [{status}] {m['playbook']} · {m.get('department') or '?'} · {m.get('worker') or '?'} · {step}")
+        if len(rows) > per_status and status != "done":
+            lines.append(f"- …and {len(rows) - per_status} more {status}")
+    return ("Answer from this feed only; say plainly if the feed doesn't cover it.\n"
+            + "\n".join(lines) + "\n\n")
+
+
 @_routes.post("/rudy/ask")
 def rudy_ask(body: dict) -> dict:
     """Talk to RUDY (user, 2026-11-24): local first, then free cloud, then paid within the daily cap."""
@@ -381,6 +408,11 @@ def rudy_ask(body: dict) -> dict:
     history = body.get("history") if isinstance(body.get("history"), list) else []
     history = [h for h in history[-6:] if isinstance(h, dict) and isinstance(h.get("text"), str)]
     private = body.get("private") if isinstance(body.get("private"), bool) else None
+    if FEED_QUESTION.search(text) or any(FEED_QUESTION.search(h["text"]) for h in history[-2:]):
+        # User 2026-12-14: Ask RUDY promised to read the live mission feed but never did, so "What's stuck?"
+        # got "not enough context". Feed questions now get a mission summary and stay on local models
+        # (mission names include school work, so they don't go to cloud providers).
+        return talk.ask(text, history, private=True, style=feed_context([m for m in missions() if not m["playbook"].startswith("fixture.")]))
     return talk.ask(text, history, private=private)
 
 

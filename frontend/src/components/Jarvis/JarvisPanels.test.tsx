@@ -20,6 +20,19 @@ describe('Jarvis glass panels', () => {
     const html = renderToStaticMarkup(<JarvisDock />);
     for (const label of ['>Connectors<', '>Memory<', '>Settings<', '>Logs<', '>Dashboard<']) expect(html).not.toContain(label);
   });
+  it('can hide its button row so only the bubbles stay (the island menu opens them)', () => {
+    expect(renderToStaticMarkup(<JarvisDock buttons={false} />)).not.toContain('aria-label="Jarvis panels"');
+  });
+  it('opens missions and intelligence as bubbles, not pages', () => {
+    const seen: unknown[] = [];
+    const g = globalThis as unknown as { window?: unknown };
+    const prev = g.window;
+    const target = new EventTarget();
+    g.window = target;
+    target.addEventListener('jarvis-open-panel', (e) => seen.push((e as CustomEvent).detail));
+    try { openJarvisPanel('missions'); openJarvisPanel('intelligence'); } finally { g.window = prev; }
+    expect(seen).toEqual(['missions', 'intelligence']);
+  });
   it('wraps content in a frosted dialog', () => {
     const html = renderToStaticMarkup(<JarvisGlassPanel title="Status" onClose={() => {}}><p>x</p></JarvisGlassPanel>);
     expect(html).toContain('role="dialog"');

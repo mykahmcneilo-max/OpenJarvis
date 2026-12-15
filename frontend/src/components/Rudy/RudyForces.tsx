@@ -22,10 +22,11 @@ type FreeCloud = { calls: number; ok: number; tokens: number; by_provider: Recor
 type Paid = { usd: number; calls: number; cap_usd: number };
 
 export function RudyForces({ onClose }: { onClose: () => void }) {
-  const report = useRudyFeed<{ teams: ForceTeam[]; usage?: { free_cloud_24h?: FreeCloud | null; paid_today?: Paid | null } }>('report', 15000);
+  const report = useRudyFeed<{ teams: ForceTeam[]; codex_off?: boolean; usage?: { free_cloud_24h?: FreeCloud | null; paid_today?: Paid | null } }>('report', 15000);
   const free = report.data?.usage?.free_cloud_24h;
   const paid = report.data?.usage?.paid_today;
   const forces = useMemo(() => buildForces(report.data?.teams ?? []), [report.data]);
+  const codexOff = report.data?.codex_off === true;
   return (
     <section aria-label="Allied forces: models and tools" onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}
       className="pointer-events-auto absolute bottom-14 left-3 flex max-h-[70%] w-80 flex-col rounded-xl border border-[#38e1ff]/60 bg-[#081426]/90 font-mono text-xs text-[#d8f3ff] shadow-[0_0_24px_rgba(56,225,255,0.25)] backdrop-blur-md">
@@ -56,12 +57,12 @@ export function RudyForces({ onClose }: { onClose: () => void }) {
             : <p className="mt-1 text-[#4d6a85]">unreported</p>}
         </article>}
         {forces.map((f) => (
-          <article key={f.id} className="rounded-lg border border-[#38e1ff]/20 p-2">
+          <article key={f.id} className={`rounded-lg border border-[#38e1ff]/20 p-2 ${f.id === 'codex' && codexOff ? 'opacity-50' : ''}`}>
             <div className="flex items-baseline justify-between gap-2">
               <h3 className="text-sm font-semibold">{f.label}</h3>
-              <span className="text-[10px] text-[#7fd8ff]">{f.engine}</span>
+              <span className="text-[10px] text-[#7fd8ff]">{f.id === 'codex' && codexOff ? 'off · turned off by you' : f.engine}</span>
             </div>
-            {(f.id === 'claude' || f.id === 'codex') && (() => {
+            {(f.id === 'claude' || (f.id === 'codex' && !codexOff)) && (() => {
               const age = readingAge(f.checkedAt);
               return <div className={`mt-1 space-y-0.5 ${age.stale ? 'opacity-60' : ''}`}>
                 <Meter label="5 h" pct={f.fiveHour} /><Meter label="week" pct={f.weekly} />

@@ -14,13 +14,15 @@ type Turn = { id: number; q: string; a: RudyAnswer; order?: RudyOrder; jarvis?: 
 const ROUTE_LABEL: Record<string, string> = { 'local-small': 'local · small', local: 'local', 'free-cloud': 'free cloud', paid: 'paid', none: 'no tier' };
 export const routeTag = (r: RudyReply) => `${ROUTE_LABEL[r.route] ?? r.route}${r.model ? ` · ${r.model}` : ''}${r.usd ? ` · $${r.usd.toFixed(4)}` : ''} · ${r.seconds}s`;
 
-/** An order (not a question about missions) goes to RUDY's teams: no mission matched and it reads like a task. */
-const ORDER_VERBS = /^(please\s+)?(make|build|create|add|research|find|fix|review|send|expand|design|improve|update|change|remove|get|set|write|plan|prepare|draft|organize|organise|clean|test|ship|start|run|look into|figure out|give|put|move|turn)\b/i;
-export const isOrder = (q: string, a: RudyAnswer) => {
+/** Only a clear "go build this" request becomes a team work order. Everything else is ordinary chat
+ *  (user 2026-12-14: "should work like a regular chat box"); before, any 3+ word message without "?" became an order. */
+const ORDER_VERBS = /^(please\s+)?(make|build|create|design|research|draft|ship|develop|prototype)\b/i;
+export const isOrder = (q: string, _a?: RudyAnswer) => {
   const t = q.trim();
-  if (t.endsWith('?') || t.split(/\s+/).length < 3) return false;
-  return ORDER_VERBS.test(t) || !a.matches.length;
+  if (t.endsWith('?') || t.split(/\s+/).length < 4) return false;
+  return ORDER_VERBS.test(t);
 };
+const MAX_TURNS = 50;
 
 /** RUDY as a small character: round helmet, visor eyes, antenna light (user: "a widget guy that looks like an assistant"). */
 function BotIcon({ size = 22 }: { size?: number }) {
@@ -41,7 +43,7 @@ function BotIcon({ size = 22 }: { size?: number }) {
 
 /** What RUDY says for a turn (the text that becomes bubbles). */
 function replyText(turn: Turn): string {
-  return turn.thinking ? 'Thinking… (trying my local models first)'
+  return turn.thinking ? 'Thinking…'
     : turn.reply ? turn.reply.text
     : turn.working ? 'On it — briefing my officers…'
     : turn.error ? `I couldn't reach my teams: ${turn.error}`
@@ -57,6 +59,17 @@ export function jarvisReplyText(j: JarvisGeneralReply): string {
   return `${j.answer?.trim() || 'Done.'} (mission ${j.id})`;
 }
 
+/** Same job, same status: one button with a count instead of a column of identical rows. */
+export function groupMatches<M extends { playbook: string; status: string }>(matches: M[]): { m: M; count: number }[] {
+  const groups = new Map<string, { m: M; count: number }>();
+  for (const m of matches) {
+    const key = `${m.playbook}|${m.status}`;
+    const g = groups.get(key);
+    if (g) g.count++; else groups.set(key, { m, count: 1 });
+  }
+  return [...groups.values()];
+}
+
 let turnCounter = 0;
 
 export function RudyAskWidget({ missions, onOpen, onOpenChange, openSignal = 0, onSay }: { missions: RudyMission[]; onOpen: (id: string) => void; onOpenChange?: (open: boolean) => void;
@@ -65,7 +78,7 @@ export function RudyAskWidget({ missions, onOpen, onOpenChange, openSignal = 0, 
   useEffect(() => { if (openSignal > 0) setOpen(true); }, [openSignal]);
   const [text, setText] = useState('');
   const [turns, setTurns] = useState<Turn[]>([]);
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLDivElement>(null);
   useEffect(() => { if (open) input.current?.focus(); }, [open]);
   useEffect(() => { onOpenChange?.(open); }, [open, onOpenChange]);
@@ -75,10 +88,10 @@ export function RudyAskWidget({ missions, onOpen, onOpenChange, openSignal = 0, 
     if (!q.trim()) return;
     const a = askRudy(q, missions);
     const order = isOrder(q, a);
-    const general = !order && !a.matches.length; // not about a mission: a real question for the model ladder
+    const general = !order; // every message that isn't a work order is answered by the model (the server adds the live feed)
     const id = ++turnCounter;
-    const history = turns.flatMap((x) => [{ role: 'user', text: x.q }, { role: 'assistant', text: x.reply?.text ?? x.a.answer }]);
-    setTurns((t) => [...t.slice(-5), { id, q: q.trim(), a, working: order, thinking: general }]);
+    const history = turns.slice(-6).flatMap((x) => [{ role: 'user', text: x.q }, { role: 'assistant', text: replyText(x) }]);
+    setTurns((t) => [...t.slice(-(MAX_TURNS - 1)), { id, q: q.trim(), a, working: order, thinking: general }]);
     setText('');
     if (general) {
       askRudyModel(q.trim(), history)
@@ -124,13 +137,16 @@ export function RudyAskWidget({ missions, onOpen, onOpenChange, openSignal = 0, 
   }
   return (
     <section aria-label="Ask RUDY" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } }}
-      className="pointer-events-auto absolute bottom-4 right-4 flex max-h-[30rem] w-[22rem] flex-col rounded-[28px] border border-white/35 bg-white/15 text-sm text-white shadow-[0_20px_60px_rgba(0,0,0,0.35)] backdrop-blur-2xl">
+      className="pointer-events-auto absolute bottom-4 right-4 flex h-[36rem] max-h-[calc(100%-2rem)] w-[26rem] max-w-[calc(100%-2rem)] flex-col rounded-[28px] border border-white/35 bg-white/15 text-sm text-white shadow-[0_20px_60px_rgba(0,0,0,0.35)] backdrop-blur-2xl">
       <header className="flex items-center justify-between px-4 pb-2 pt-3">
         <span className="flex items-center gap-2 font-semibold"><span className="grid size-9 place-items-center rounded-full bg-white/85"><BotIcon size={30} /></span> RUDY <span className="text-xs font-normal text-white/70">· your command assistant</span></span>
-        <button type="button" onClick={() => setOpen(false)} aria-label="Close Ask RUDY" className="rounded-full bg-white/15 px-2.5 py-1 hover:bg-white/30">✕</button>
+        <span className="flex gap-1">
+          {turns.length > 0 && <button type="button" onClick={() => setTurns([])} className="rounded-full bg-white/15 px-2.5 py-1 text-xs hover:bg-white/30">Clear chat</button>}
+          <button type="button" onClick={() => setOpen(false)} aria-label="Close Ask RUDY" className="rounded-full bg-white/15 px-2.5 py-1 hover:bg-white/30">✕</button>
+        </span>
       </header>
       <div ref={log} tabIndex={0} aria-label="Conversation with RUDY" className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-2 outline-none focus-visible:ring-2 focus-visible:ring-white/70" aria-live="polite">
-        {!turns.length && <div className="flex items-end gap-2"><BotIcon size={26} /><p className="rounded-2xl rounded-bl-sm bg-white/90 px-3 py-2 text-[#0b1726]">Hi! I read the live mission feed. Ask me what is stuck, what finished, or about a division.</p></div>}
+        {!turns.length && <div className="flex items-end gap-2"><BotIcon size={26} /><p className="rounded-2xl rounded-bl-sm bg-white/90 px-3 py-2 text-[#0b1726]">Hi! Ask me anything. I can see the live mission feed, so I can also tell you what's stuck or done. To give my teams a job, start with "build", "make" or "research".</p></div>}
         {turns.map((turn, i) => (
           <div key={i} className="space-y-1.5">
             <p className="ml-10 rounded-2xl rounded-br-sm bg-[#0a84ff] px-3 py-2 text-right text-white">{turn.q}</p>
@@ -143,12 +159,16 @@ export function RudyAskWidget({ missions, onOpen, onOpenChange, openSignal = 0, 
               </button>)}
             {turn.started !== undefined && <ReplyBubbles id={`${turn.id}-go`} icon={<BotIcon size={26} />} onSay={i === turns.length - 1 ? onSay : undefined}
               text={`Approved. ${turn.started} missions started — watch the soldiers head out on the map. Results land in Obsidian under Agents/Pipeline/${turn.order?.id}.`} />}
-            {turn.a.matches.length > 0 && !turn.order && !turn.jarvis && !turn.working && !turn.error && <ul className="space-y-1">
-              {turn.a.matches.map((m) => (
+            {turn.a.matches.length > 0 && !turn.order && !turn.jarvis && !turn.working && !turn.thinking && !turn.error && <ul className="space-y-1">
+              {groupMatches(turn.a.matches).map(({ m, count }) => (
                 <li key={m.id}>
                   <button type="button" onClick={() => onOpen(m.id)}
                     className="ml-8 flex w-[calc(100%-2rem)] items-center justify-between gap-2 rounded-xl bg-white/15 px-3 py-1.5 text-left text-xs hover:bg-white/25">
-                    <span className="truncate">{m.playbook}{m.playbook.startsWith('fixture.') ? ' · demo' : ''}</span>
+                    <span className="truncate">{m.playbook}{m.playbook.startsWith('fixture.') ? ' · demo' : ''}{(() => {
+                      // The match list is capped, so count the same job across the whole feed (reply and button agree).
+                      const all = Math.max(count, missions.filter((x) => x.playbook === m.playbook && x.status === m.status).length);
+                      return all > 1 ? ` ×${all}` : '';
+                    })()}</span>
                     <span className="shrink-0 text-[10px]" style={{ color: statusColor(m.status) }}>{m.status} · {departmentLabel(m.department || 'hq')}</span>
                   </button>
                 </li>
@@ -157,15 +177,17 @@ export function RudyAskWidget({ missions, onOpen, onOpenChange, openSignal = 0, 
           </div>
         ))}
       </div>
-      <div className="flex flex-wrap gap-1 px-3 pb-2">
+      {!turns.length && <div className="flex flex-wrap gap-1 px-3 pb-2">
         {askSuggestions.map((s) => (
           <button key={s} type="button" onClick={() => ask(s)} className="rounded-full bg-white/15 px-2.5 py-1 text-xs text-white hover:bg-white/30">{s}</button>
         ))}
-      </div>
-      <form onSubmit={submit} className="flex gap-2 p-3 pt-1">
-        <input ref={input} value={text} onChange={(e) => setText(e.target.value)} placeholder="Message RUDY…" aria-label="Question for RUDY"
-          className="min-w-0 flex-1 rounded-full border border-white/40 bg-white/85 px-4 py-2 text-[#0b1726] outline-none placeholder:text-[#4d6a85] focus:ring-2 focus:ring-[#0a84ff]" />
-        <button type="submit" className="rounded-full bg-[#0a84ff] px-4 py-2 font-semibold text-white">Ask</button>
+      </div>}
+      <form onSubmit={submit} className="flex items-end gap-2 p-3 pt-1">
+        <textarea ref={input} value={text} rows={Math.min(5, Math.max(1, text.split('\n').length))} onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); ask(text); } }}
+          placeholder="Message RUDY…  (Shift+Enter for a new line)" aria-label="Message for RUDY"
+          className="min-w-0 flex-1 resize-none rounded-2xl border border-white/40 bg-white/85 px-4 py-2 text-[#0b1726] outline-none placeholder:text-[#4d6a85] focus:ring-2 focus:ring-[#0a84ff]" />
+        <button type="submit" disabled={!text.trim()} className="rounded-full bg-[#0a84ff] px-4 py-2 font-semibold text-white disabled:opacity-50">Send</button>
       </form>
     </section>
   );

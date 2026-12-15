@@ -1,10 +1,9 @@
 import { lazy, Suspense, useCallback, useState, useSyncExternalStore } from 'react';
 import { RudyFloor } from '../components/Rudy/RudyFloor';
 import { RudyIntelligence } from '../components/Rudy/RudyIntelligence';
-import { departmentId, departmentLabel, FLOOR_ASSIGNMENT_LIMIT, floorDepartments, statusTokens } from '../components/Rudy/floor-layout';
+import { departmentId, departmentLabel, floorDepartments, statusTokens } from '../components/Rudy/floor-layout';
 import { rudyControl, rudyMuted, rudyPanel, RudyMissionInspector, RudyWorkerList } from '../components/Rudy/RudyWorkers';
-import { useRudyFeed, type RudyMission, type RudyOrg, type RudyReport } from '../lib/rudy-feed';
-import { RudyReportCards } from './RudyCommandPage';
+import { useRudyFeed, type RudyMission } from '../lib/rudy-feed';
 
 const JarvisMenuButtons = lazy(() => import('../components/Jarvis/JarvisPanels').then((m) => ({ default: m.JarvisMenuButtons })));
 const JarvisDock = lazy(() => import('../components/Jarvis/JarvisPanels').then((m) => ({ default: m.JarvisDock })));
@@ -21,10 +20,18 @@ function subscribeToMotionPreference(callback: () => void) {
   return () => preference.removeEventListener('change', callback);
 }
 
-function CommandReports() {
-  const report = useRudyFeed<RudyReport>('report');
-  const org = useRudyFeed<RudyOrg>('org');
-  return <RudyReportCards report={report} org={org} themed />;
+function CommandMap() {
+  const missions = useRudyFeed<RudyMission[]>('missions', 1500);
+  return (
+    <div className="flex-1 overflow-y-auto bg-[var(--color-bg)] px-4 py-6 text-[var(--color-text)] sm:px-6">
+      <div className="@container mx-auto max-w-[96rem] space-y-6">
+        <h1 className="sr-only">Command</h1>
+        {missions.unavailable && !missions.data && <p role="status" className={rudyMuted}>RUDY mission feed unavailable.</p>}
+        <Suspense fallback={null}><JarvisDock buttons={false} /></Suspense>
+        <RudyMissionBoard view="command" missions={missions.data ?? emptyMissions} />
+      </div>
+    </div>
+  );
 }
 
 export function RudyMissionBoard({ view, missions }: { view: View; missions: RudyMission[] }) {
@@ -58,14 +65,14 @@ export function RudyMissionBoard({ view, missions }: { view: View; missions: Rud
   return (
     <div className={`grid items-start gap-4 ${mapFirst ? '' : '@min-[49rem]:grid-cols-[minmax(0,1fr)_minmax(17rem,22rem)]'}`}>
       <section aria-label={view === 'command' ? 'Operations floor' : titles[view]} className="min-w-0 space-y-3">
-        {view === 'command' && (
+        {view === 'command' && !showFloor && (
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-lg font-semibold">Operations floor</h2>
+            <h2 className="text-lg font-semibold">Workers</h2>
             {!prefersReducedMotion && !canvasUnavailable && (
               <button type="button" className={rudyControl} onClick={() => {
                 setListMode(showFloor);
                 if (!showFloor) setDepartment('');
-              }}>{showFloor ? 'Worker list' : 'Show floor'}</button>
+              }}>Back to the map</button>
             )}
             {prefersReducedMotion && <span className={rudyMuted}>Worker list · reduced motion</span>}
             {canvasUnavailable && !prefersReducedMotion && <span className={rudyMuted}>Worker list · canvas unavailable</span>}
@@ -85,17 +92,6 @@ export function RudyMissionBoard({ view, missions }: { view: View; missions: Rud
                   menuExtra={view === 'command' ? <Suspense fallback={null}><JarvisMenuButtons /></Suspense> : undefined} />
               </Suspense>
             )}
-            <ul aria-label="Worker status legend" className={`${rudyMuted} flex flex-wrap gap-x-4 gap-y-1 px-2 py-1`}>
-              {Object.entries(statusTokens).map(([label, token]) => (
-                <li key={label} className="flex items-center gap-1.5">
-                  <span aria-hidden="true" className="size-2 rounded-full" style={{ background: `var(${token})` }} />
-                  {label}
-                </li>
-              ))}
-            </ul>
-            {missions.length > FLOOR_ASSIGNMENT_LIMIT && <p className={`${rudyMuted} px-2 pb-1`}>
-              Showing {FLOOR_ASSIGNMENT_LIMIT} of {missions.length} assignments. Open the worker list to see all.
-            </p>}
           </div>
         ) : (
           <>
@@ -134,6 +130,9 @@ function isIntelligenceMission(mission: RudyMission) {
 }
 
 export function RudyOperationsPage({ view }: { view: View }) {
+  // User 2026-12-14: no dashboards. Command is just the island; Missions, Intelligence, Settings and the
+  // Jarvis tools open as glass bubbles over it (JarvisDock with its button row hidden).
+  if (view === 'command') return <CommandMap />;
   const missions = useRudyFeed<RudyMission[]>('missions', 1500);
   const rows = missions.data ?? emptyMissions;
   const visible = view === 'intelligence' ? rows.filter(isIntelligenceMission) : rows;
@@ -148,13 +147,11 @@ export function RudyOperationsPage({ view }: { view: View }) {
           <h1 className="text-2xl font-semibold tracking-tight">{titles[view]}</h1>
           <p role="status" className={rudyMuted}>{feedStatus}</p>
         </header>
-        {view === 'command' && <Suspense fallback={null}><JarvisDock /></Suspense>}
         {view === 'intelligence' && <RudyIntelligence />}
         {missions.data && !visible.length && <p className={rudyMuted}>
           {view === 'intelligence' ? 'No intelligence missions reported.' : 'No missions yet.'}
         </p>}
         <RudyMissionBoard key={view} view={view} missions={visible} />
-        {view === 'command' && <CommandReports />}
       </div>
     </div>
   );

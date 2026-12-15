@@ -32,4 +32,7 @@ describe('splitBubbles', () => {
     expect(typingDelay('hi')).toBeLessThan(600);
     expect(typingDelay('x'.repeat(500))).toBeLessThanOrEqual(1100);
   });
+  it('does not split inside dotted names or numbers', () => {
+    expect(splitBubbles('The `school.report_freshness` task is stuck on qwen3.5 runners.')).toEqual(['The `school.report_freshness` task is stuck on qwen3.5 runners.']);
+  });
 });
