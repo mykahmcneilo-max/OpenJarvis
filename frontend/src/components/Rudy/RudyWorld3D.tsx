@@ -1,9 +1,9 @@
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { useNavigate } from 'react-router';
 import { Canvas, useFrame, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useRudyFeed, type RudyMission } from '../../lib/rudy-feed';
+import { openJarvisPanel } from '../../lib/jarvis-panel-event';
 import { layoutEmbassies } from './embassy-layout';
 import { buildForces, type Force, type ForceTeam } from './forces';
 import { RudyEmbassies } from './RudyEmbassies';
@@ -393,7 +393,6 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
   }, [keyInspect, selectedId]);
   const [full, setFull] = useState(immersive);
   const [menuOpen, setMenuOpen] = useState(false);
-  const navigate = useNavigate();
   const [visible, setVisible] = useState(() => document.visibilityState !== 'hidden');
   const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const supported = useMemo(hasWebGL, []);
@@ -471,12 +470,13 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
             className={`w-full rounded-xl px-3 py-2 text-left ${progress ? 'bg-[#4cd0a0] text-[#0b1726]' : 'bg-white/10 hover:bg-white/20'}`}>Progress · what is done and what bots can do</button>
           <button type="button" aria-pressed={forces} onClick={() => setForces((v) => !v)}
             className={`w-full rounded-xl px-3 py-2 text-left ${forces ? 'bg-[#ffc94d] text-[#0b1726]' : 'bg-white/10 hover:bg-white/20'}`}>Forces · models and usage</button>
-          <p className="px-2 pb-1 pt-2 text-[11px] uppercase tracking-[0.2em] text-white/70">Go to</p>
-          {([['Missions', '/missions'], ['Intelligence', '/intelligence'], ['Settings', '/settings']] as const).map(([label, to]) => (
-            <button key={to} type="button" onClick={() => { setMenuOpen(false); setFull(false); navigate(to); }}
+          <p className="px-2 pb-1 pt-2 text-[11px] uppercase tracking-[0.2em] text-white/70">Open</p>
+          {/* User 2026-12-14: these open as bubbles over the island, not as separate dashboard pages. */}
+          {([['Missions', 'missions'], ['Intelligence', 'intelligence'], ['Settings', 'settings']] as const).map(([label, to]) => (
+            <button key={to} type="button" aria-haspopup="dialog" onClick={() => { setMenuOpen(false); openJarvisPanel(to); }}
               className="w-full rounded-xl bg-white/10 px-3 py-2 text-left hover:bg-white/20">{label}</button>
           ))}
-          {menuExtra && <><p className="px-2 pb-1 pt-2 text-[11px] uppercase tracking-[0.2em] text-white/70">Jarvis</p>{menuExtra}</>}
+          {menuExtra && <><p className="px-2 pb-1 pt-2 text-[11px] uppercase tracking-[0.2em] text-white/70">Jarvis tools</p>{menuExtra}</>}
           {!immersive && <button type="button" aria-pressed={full} onClick={() => setFull((v) => !v)} aria-label={full ? 'Exit full window (Esc)' : 'Open full window'}
             className="w-full rounded-xl bg-white/10 px-3 py-2 text-left hover:bg-white/20">{full ? 'Exit full window' : 'Open full window'}</button>}
         </nav>}

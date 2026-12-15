@@ -3,7 +3,9 @@
 export const MAX_BUBBLE = 140;
 
 function sentences(line: string): string[] {
-  return line.match(/[^.!?]+(?:[.!?]+["')\]]*|$)\s*/g)?.map((s) => s.trim()).filter(Boolean) ?? [];
+  // A sentence ends only at punctuation followed by a space or the end, so names like school.report_freshness
+  // or 3.5 stay in one bubble (user 2026-12-14: replies were split mid-name).
+  return line.match(/.+?(?:[.!?]+["')\]]*(?=\s|$)|$)\s*/g)?.map((s) => s.trim()).filter(Boolean) ?? [];
 }
 
 /** Hard-wrap a sentence longer than `max` at word boundaries (a single over-long word is cut). */

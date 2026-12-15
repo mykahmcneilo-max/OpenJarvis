@@ -235,6 +235,8 @@ def build_report(
         "duty": duty,
         "watch_last": watch or None,
         "unassigned_missions": unassigned,
+        # User 2026-12-06 turned Codex/ChatGPT off (codex.off); the app shows that seat as off, not as working.
+        "codex_off": (state_dir / "codex.off").exists(),
         "usage": {
             "local_tokens": sum(row["used_tokens"] for row in rows) if rows is not None else None,
             "premium_calls": None,
