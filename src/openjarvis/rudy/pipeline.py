@@ -47,7 +47,31 @@ def _no_web(query: str) -> list[dict]:
     return []
 
 
-WEB: Callable[[str], list[dict]] = _no_web
+def _ddg_web(query: str, max_results: int = 5) -> list[dict]:
+    """Free, keyless web search (DuckDuckGo via ``ddgs``): url, title and snippet per hit.
+
+    User 2026-12-15: research must actually search the web. Returns [] when offline or rate-limited, and
+    the step records that. Tests swap ``WEB`` back to ``_no_web`` (tests/rudy/conftest.py).
+    """
+    rows: list = []
+    for _ in range(3):  # ddgs picks a random engine per call and some come back empty: retry up to twice
+        try:
+            from ddgs import DDGS
+
+            rows = DDGS(timeout=10).text(query, max_results=max_results) or []
+        except ImportError:
+            return []
+        except Exception:  # offline, rate-limited or "no results": try another engine
+            rows = []
+        if rows:
+            break
+    # Some engines behind ddgs return relative "/go/..." redirect paths; keep only real links.
+    return [{"url": r.get("href", ""), "title": r.get("title", ""), "snippet": r.get("body", "")}
+            for r in rows if str(r.get("href", "")).startswith(("https://", "http://"))]
+
+
+WEB: Callable[[str], list[dict]] = _ddg_web
+_WEB_CACHE: dict[str, list[dict]] = {}
 
 HOME = Path.home()
 TIKTOK_PATHS = (
@@ -97,6 +121,18 @@ class Kind:
 KINDS: dict[str, Kind] = {
     k.name: k
     for k in (
+        Kind(  # first, so "research ... models" beats asset_review on a tie (user 2026-12-15)
+            "research",
+            frozenset("research compare comparison versus vs best recommend recommendation alternatives options which top cheapest cheap".split()),
+            "chief-of-staff",  # leads must be user-facing; the scouts and analysts do the digging
+            [
+                Aspect("Find the options", "trend-scout-01", "", "Shortlist of real options, each with a source"),
+                Aspect("Compare them", "product-analyst", "comparison benchmarks specs", "Side-by-side comparison"),
+                Aspect("Check the downsides", "red-teamer-01", "problems complaints reddit", "Known problems per option"),
+                Aspect("Recommend one", "tool-evaluator-01", "recommendation review", "One pick with reasons and sources"),
+            ],
+            ["qa-lead", "scout-lead"],
+        ),
         Kind(
             "world3d",
             frozenset("3d world map scene globe terrain war zone".split()),
@@ -369,13 +405,29 @@ def research_tiktok(query: str, cfg: Config) -> tuple[list[dict], str]:
     return ev, f"{len(files)} TikTok files read, {len(ev)} matches"
 
 
+_LEAD_IN = re.compile(r"^(please\s+|can you\s+|could you\s+|rudy[,:]?\s+)*(research|look into|find out|find|compare|tell me)\s+(about\s+)?", re.I)
+
+
+_ASK_TAIL = re.compile(r"[,;]?\s*(and\s+)?(then\s+)?(compare (them|these|the options)|recommend (one|the best)|pick one|give me .*)(\s+and\s+.*)?$", re.I)
+
+
+def web_query(request: str, extra: str = "") -> str:
+    """What to type into a search engine: the user's question without the "research ..." lead-in."""
+    core = _LEAD_IN.sub("", request.strip()).rstrip("?.! ")
+    core = _ASK_TAIL.sub("", core).rstrip(",;?.! ")  # "..., compare them and recommend one" only adds noise
+    return f"{core[:200]} {extra}".strip()
+
+
 def research_web(query: str, cfg: Config) -> tuple[list[dict], str]:
-    queries = [query, f"{query} reddit", f"{query} tiktok"]
+    queries = [query]  # one search per aspect; _research runs them in parallel so planning stays fast
     ev = []
     for q in queries:
-        for r in WEB(q)[: cfg.max_hits]:
-            ev.append({"source": "web", "ref": r.get("url", ""), "text": premium.redact(str(r.get("title") or r.get("snippet") or "")[:200]), "query": q})
-    note = f"{len(queries)} queries, {len(ev)} results" if ev else f"{len(queries)} queries recorded, no results (no search backend wired or offline)"
+        if q not in _WEB_CACHE:
+            _WEB_CACHE[q] = WEB(q)
+        for r in _WEB_CACHE[q][: cfg.max_hits]:
+            text = " — ".join(x for x in (str(r.get("title") or ""), str(r.get("snippet") or "")[:300]) if x)
+            ev.append({"source": "web", "ref": r.get("url", ""), "text": premium.redact(text[:400]), "query": q})
+    note = f"{len(queries)} web searches, {len(ev)} results" if ev else f"{len(queries)} web searches, no results (offline or rate-limited)"
     return ev, note
 
 
@@ -411,7 +463,22 @@ def _decompose(run: Run) -> None:
     run.step("decompose", run.m["lead"], fn)
 
 
+def _prefetch_web(queries: list[str]) -> None:
+    """Run the plan's web searches at once: planning answers the chat, which gives up after 15 s."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    if len(_WEB_CACHE) > 200:  # the server runs for days; keep the cache small
+        _WEB_CACHE.clear()
+    todo = [q for q in dict.fromkeys(queries) if q not in _WEB_CACHE]
+    if todo:
+        with ThreadPoolExecutor(max_workers=min(4, len(todo))) as pool:
+            for q, rows in zip(todo, pool.map(WEB, todo)):
+                _WEB_CACHE[q] = rows
+
+
 def _research(run: Run) -> None:
+    if "web" in SOURCES and "web" not in run.kind.skip_sources:
+        _prefetch_web([web_query(run.m["request"], a["query"] if run.kind.name == "research" else "") for a in run.m["aspects"]])
     for a in run.m["aspects"]:
         query = f"{a['query']} {run.m['request']}".strip()
         for src in SOURCES:
@@ -425,8 +492,10 @@ def _research(run: Run) -> None:
                 )
                 continue
 
-            def fn(st: dict, src=src, query=query) -> str:
-                st["evidence"], note = RESEARCH[src](query, run.cfg)
+            def fn(st: dict, src=src, query=query, aspect=a) -> str:
+                # The web gets the user's actual question (plus a research aspect's angle), not the aspect's stock keywords.
+                q = web_query(run.m["request"], aspect["query"] if run.kind.name == "research" else "") if src == "web" else query
+                st["evidence"], note = RESEARCH[src](q, run.cfg)
                 return note
 
             run.step("research", a["owner"], fn, aspect=a["id"], source=src)
@@ -451,7 +520,7 @@ def _leads(run: Run) -> None:
         run.m["leads"] = leads
         st["evidence"] = leads
         summary = f"{len(leads)} integrable leads across {len(run.m['aspects'])} aspects"
-        text = run.model(st, SYSTEM, "Rank these leads by fit for the request. One line each.\nREQUEST: " + run.m["request"] + "\n" + "\n".join(f"- {l['name']}: {l['why']}" for l in leads))
+        text = run.model(st, SYSTEM, "Rank these leads by fit for the request. One line each.\nREQUEST: " + run.m["request"] + "\n" + "\n".join(f"- {lead['name']}: {lead['why']}" for lead in leads))
         return text or summary
 
     run.step("leads", "reuse-scout-01", fn)
@@ -467,7 +536,7 @@ def _peer_review(run: Run) -> None:
         def fn(st: dict, rid=rid) -> str:
             checks = []
             for a in run.m["aspects"]:
-                n = len([l for l in run.m.get("leads", []) if l["aspect"] == a["id"]])
+                n = len([lead for lead in run.m.get("leads", []) if lead["aspect"] == a["id"]])
                 checks.append({"aspect": a["id"], "reviewer": rid, "verdict": "supported" if n else "needs-evidence", "leads": n})
             verdicts.extend(checks)
             st["evidence"] = checks
@@ -484,7 +553,7 @@ def _peer_review(run: Run) -> None:
 def _refine(run: Run) -> None:
     def fn(st: dict) -> str:
         open_q = sorted({v["aspect"] for v in run.m["peer_review"] if v["verdict"] == "needs-evidence"})
-        keep = [l for l in run.m["leads"] if l["aspect"] not in open_q]
+        keep = [lead for lead in run.m["leads"] if lead["aspect"] not in open_q]
         run.m["refined"] = {"open_questions": open_q, "leads": keep}
         st["evidence"] = [{"source": "peer_review", "ref": a, "text": "needs more evidence before work starts"} for a in open_q]
         base = f"{len(keep)} leads kept; open questions on {', '.join(open_q) or 'none'}"
@@ -496,7 +565,7 @@ def _refine(run: Run) -> None:
 
 def _integrate(run: Run) -> None:
     def fn(st: dict) -> str:
-        keep = {l["aspect"]: l for l in run.m["refined"]["leads"]}
+        keep = {lead["aspect"]: lead for lead in run.m["refined"]["leads"]}
         tasks = []
         for a in run.m["aspects"]:
             tasks.append(
@@ -626,7 +695,8 @@ def execution_specs(m: dict, seats: list[dict] | None = None) -> list[dict]:
                 "instructions": (
                     f"Request: {m['request']}" + chr(10) + f"Your part ({a['owner']}): {a['title']}. {a.get('deliverable', '')}" + chr(10) +
                     "Use the research evidence and leads in the source (TikTok saves first, then web and the tool catalog). "
-                    "Write a short, concrete result note: findings, what to integrate and how, open risks, next action."
+                    "Write a short, concrete result note: findings, what to integrate and how, open risks, next action. "
+                    "End with a Sources list of the web links (the evidence 'ref' URLs) your findings came from; never invent a link."
                 ),
                 "read_paths": [str(plan_file)],
                 "out_path": f"Agents/Pipeline/{m['id']}/{a['id']} {title}.md",

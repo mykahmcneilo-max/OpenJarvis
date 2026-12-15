@@ -34,3 +34,10 @@ def _no_paid_calls(monkeypatch):
     monkeypatch.setattr(premium, "_key", blocked)
     monkeypatch.setattr(company, "FREE", free_blocked)
     monkeypatch.setattr(pipeline, "FREE", free_blocked)
+
+
+@pytest.fixture(autouse=True)
+def _no_live_web(monkeypatch):
+    """Tests never search the real web; a test that needs results swaps in its own WEB."""
+    monkeypatch.setattr(pipeline, "WEB", pipeline._no_web)
+    monkeypatch.setattr(pipeline, "_WEB_CACHE", {})

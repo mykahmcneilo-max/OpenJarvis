@@ -119,7 +119,8 @@ def test_tiktok_favourites_come_first_then_web_then_catalog(env):
     tik = [e for s in m["steps"] if s["source"] == "tiktok" for e in s["evidence"]]
     assert tik and all(e["ref"] == "intel.md" for e in tik)
     assert not any("pasta" in e["text"] for e in tik)
-    assert any("reddit" in q for q in calls["web"]) and any("tiktok" in q for q in calls["web"])
+    # the web gets the user's own question (user 2026-12-15), not stock keywords plus the whole request
+    assert calls["web"] and all(q == "tools from my TikTok saves" for q in calls["web"])
     cat = [e for s in m["steps"] if s["source"] == "catalog" for e in s["evidence"]]
     assert cat and all(e["source"] == "catalog" for e in cat)
     assert m["leads"], "integrable leads were picked from the evidence"
