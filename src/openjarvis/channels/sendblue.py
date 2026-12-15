@@ -26,6 +26,51 @@ logger = logging.getLogger(__name__)
 _API_BASE = "https://api.sendblue.co"
 
 
+def _status_value(data: Any) -> str:
+    """Extract a status string; /api/status nests it ({"status": {"status": ...}})."""
+    for _ in range(3):
+        if isinstance(data, dict):
+            data = data.get("status") or data.get("data") or ""
+        else:
+            break
+    return str(data or "").upper() if isinstance(data, str) else ""
+
+
+# Inbound photo limits (iMessage photos are typically well under 10 MB).
+MAX_MEDIA_BYTES = 15 * 1024 * 1024
+ALLOWED_MEDIA_TYPES = {
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/gif": ".gif",
+    "image/webp": ".webp",
+    "image/heic": ".heic",
+    "image/heif": ".heif",
+}
+# Videos (user, 2026-11-24): frames + transcript, watched locally (server/video_watch.py).
+VIDEO_MEDIA_TYPES = {
+    "video/quicktime": ".mov",
+    "video/mp4": ".mp4",
+    "video/x-m4v": ".m4v",
+    "video/3gpp": ".3gp",
+    "video/webm": ".webm",
+}
+MAX_VIDEO_BYTES = 100 * 1024 * 1024
+# Voice memos (user, 2026-11-24): transcribed locally with faster-whisper.
+AUDIO_MEDIA_TYPES = {
+    "audio/x-caf": ".caf",
+    "audio/caf": ".caf",
+    "audio/mp4": ".m4a",
+    "audio/x-m4a": ".m4a",
+    "audio/m4a": ".m4a",
+    "audio/aac": ".aac",
+    "audio/mpeg": ".mp3",
+    "audio/wav": ".wav",
+    "audio/x-wav": ".wav",
+    "audio/amr": ".amr",
+    "audio/ogg": ".ogg",
+}
+
+
 @ChannelRegistry.register("sendblue")
 class SendBlueChannel(BaseChannel):
     """SendBlue iMessage/SMS channel adapter.
@@ -66,6 +111,30 @@ class SendBlueChannel(BaseChannel):
         self._bus = bus
         self._handlers: List[ChannelHandler] = []
         self._status = ChannelStatus.DISCONNECTED
+
+    @classmethod
+    def from_binding_config(
+        cls, config: Dict[str, Any], *, bus: Optional[EventBus] = None
+    ) -> "SendBlueChannel":
+        """Build a channel from a stored binding config.
+
+        Accepts both key styles in use: ``api_key_id``/``api_secret_key``/
+        ``from_number`` (server API) and ``api_key``/``api_secret``/
+        ``phone_number`` (desktop app setup wizard).
+        """
+        number = str(config.get("from_number") or config.get("phone_number") or "")
+        number = number.strip()
+        if number.isdigit():
+            number = "+" + number
+        return cls(
+            api_key_id=config.get("api_key_id") or config.get("api_key") or "",
+            api_secret_key=(
+                config.get("api_secret_key") or config.get("api_secret") or ""
+            ),
+            from_number=number,
+            webhook_secret=config.get("webhook_secret", ""),
+            bus=bus,
+        )
 
     # -- connection lifecycle ---------------------------------------------------
 
@@ -136,6 +205,104 @@ class SendBlueChannel(BaseChannel):
         except Exception:
             logger.debug("SendBlue send failed", exc_info=True)
             return False
+
+    def _headers(self) -> Dict[str, str]:
+        return {
+            "sb-api-key-id": self._api_key_id,
+            "sb-api-secret-key": self._api_secret_key,
+            "Content-Type": "application/json",
+        }
+
+    def send_message(self, number: str, content: str) -> Dict[str, Any]:
+        """Send and return ``{"ok", "handle", "status", "error"}``.
+
+        Unlike :meth:`send`, the result carries SendBlue's message handle so
+        delivery can be confirmed later with :meth:`delivery_status`.
+        """
+        if not self._api_key_id or not self._api_secret_key:
+            return {
+                "ok": False,
+                "handle": "",
+                "status": "ERROR",
+                "error": "no credentials",
+            }
+        payload: Dict[str, Any] = {"number": number, "content": content}
+        if self._from_number:
+            payload["from_number"] = self._from_number
+        try:
+            import httpx
+
+            resp = httpx.post(
+                f"{_API_BASE}/api/send-message",
+                headers=self._headers(),
+                json=payload,
+                timeout=30.0,
+            )
+            data = resp.json() if resp.content else {}
+        except Exception as exc:  # network failure
+            return {
+                "ok": False,
+                "handle": "",
+                "status": "ERROR",
+                "error": type(exc).__name__,
+            }
+        ok = resp.status_code < 300 and data.get("status") != "ERROR"
+        if ok:
+            self._publish_sent(number, content, "")
+        return {
+            "ok": ok,
+            "handle": str(data.get("message_handle") or ""),
+            "status": str(data.get("status") or ("QUEUED" if ok else "ERROR")),
+            "error": "" if ok else str(data.get("error_message") or resp.status_code),
+        }
+
+    def delivery_status(self, handle: str) -> str:
+        """Return SendBlue's current status for *handle* ("" if unknown)."""
+        if not handle:
+            return ""
+        try:
+            import httpx
+
+            resp = httpx.get(
+                f"{_API_BASE}/api/status",
+                headers=self._headers(),
+                params={"handle": handle},
+                timeout=15.0,
+            )
+            if resp.status_code >= 300:
+                return ""
+            return _status_value(resp.json())
+        except Exception:
+            return ""
+
+    def fetch_media(self, url: str) -> tuple[bytes, str]:
+        """Download an inbound attachment; returns ``(data, content_type)``.
+
+        Only https image downloads up to :data:`MAX_MEDIA_BYTES` are
+        accepted. The URL is never logged (it is a bearer-style link).
+        """
+        from urllib.parse import urlparse
+
+        import httpx
+
+        if urlparse(url).scheme != "https":
+            raise ValueError("attachment URL must be https")
+        with httpx.stream("GET", url, timeout=30.0, follow_redirects=True) as resp:
+            resp.raise_for_status()
+            ctype = resp.headers.get("content-type", "").split(";")[0].strip().lower()
+            if (
+                ctype not in ALLOWED_MEDIA_TYPES
+                and ctype not in AUDIO_MEDIA_TYPES
+                and ctype not in VIDEO_MEDIA_TYPES
+            ):
+                raise ValueError(f"unsupported attachment type {ctype or 'unknown'}")
+            data = bytearray()
+            for chunk in resp.iter_bytes():
+                data.extend(chunk)
+                cap = MAX_VIDEO_BYTES if ctype in VIDEO_MEDIA_TYPES else MAX_MEDIA_BYTES
+                if len(data) > cap:
+                    raise ValueError("attachment too large")
+        return bytes(data), ctype
 
     def handle_webhook(self, payload: Dict[str, Any]) -> None:
         """Process an incoming webhook payload from SendBlue.
@@ -214,15 +381,23 @@ class SendBlueChannel(BaseChannel):
     def _publish_sent(self, channel: str, content: str, conversation_id: str) -> None:
         """Publish a CHANNEL_MESSAGE_SENT event on the bus."""
         if self._bus is not None:
-            self._bus.publish(
-                EventType.CHANNEL_MESSAGE_SENT,
-                {
-                    "channel": "sendblue",
-                    "recipient": channel,
-                    "content": content,
-                    "conversation_id": conversation_id,
-                },
-            )
+            # Subscribers can be slow (they may call a local model); publish off the
+            # caller's thread so a send returns as soon as SendBlue accepts it.
+            import threading
+
+            threading.Thread(
+                target=self._bus.publish,
+                args=(
+                    EventType.CHANNEL_MESSAGE_SENT,
+                    {
+                        "channel": "sendblue",
+                        "recipient": channel,
+                        "content": content,
+                        "conversation_id": conversation_id,
+                    },
+                ),
+                daemon=True,
+            ).start()
 
 
 __all__ = ["SendBlueChannel"]

@@ -91,6 +91,9 @@ class KnowledgeSearchTool(BaseTool):
                 "required": ["query"],
             },
             category="knowledge",
+            # The live index is ~2.5 GB; the 30 s default cut off slow
+            # searches mid-query (iMessage replies, 2026-11-22).
+            timeout_seconds=60.0,
         )
 
     def execute(self, **params: Any) -> ToolResult:
@@ -109,8 +112,15 @@ class KnowledgeSearchTool(BaseTool):
                 success=False,
             )
 
-        query: str = params.get("query", "")
-        if not query:
+        query: str = params.get("query", "") or ""
+        # An empty query is fine when filters narrow it down (e.g. "this
+        # week's calendar" = source + since/until); the store lists those
+        # matches in time order.
+        has_filter = any(
+            isinstance(params.get(k), str) and params[k].strip()
+            for k in ("source", "doc_type", "author", "since", "until")
+        )
+        if not query and not has_filter:
             return ToolResult(
                 tool_name="knowledge_search",
                 content="No query provided.",

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en" data-type="software">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="page-type" content="software">
+<meta name="site-kind" content="software">
+<title>Intelligence · Signal Yard | RUDY</title>
+<style>
+:root{--bg:#211b16;--panel:#30271e;--line:#5d4836;--ink:#fff0d9;--muted:#d1bba0;--accent:#ffaa5b;--warn:#b7d3a6;--display:Bahnschrift,'Segoe UI',sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 'Segoe UI',sans-serif}
+.page{max-width:1440px;min-height:900px;margin:auto;display:flex;flex-direction:column;padding:0 64px}
+.bar,.foot{display:flex;align-items:center;justify-content:space-between;gap:22px}
+.bar{height:75px;border-bottom:1px solid var(--line)}
+.brand,nav,.samples,.lockup,.window>div:first-child{display:flex;align-items:center;gap:14px}
+.brand{font-weight:800;letter-spacing:.12em}
+nav{gap:32px;color:var(--muted)}
+nav [aria-current]{color:var(--accent);box-shadow:0 2px var(--accent);padding-block:6px}
+.meta,.release,.foot,small{font:13px/1.45 Consolas,monospace;color:var(--muted)}
+main{flex:1;padding:46px 0 25px}
+h1,h2,h3{margin:0;font-family:var(--display)}
+h1{font-size:58px;line-height:1.06;letter-spacing:-.045em}
+h2{font-size:33px;line-height:1.14;margin:10px 0 18px;letter-spacing:-.025em}
+h3{font-size:21px;line-height:1.2;margin:5px 0}
+p{margin:0;color:var(--muted)}
+.heading p{margin-top:12px;font-size:18px}
+.work{margin-top:35px;display:grid;grid-template-columns:1.65fr 1fr;gap:28px}
+aside,.trace,.specimen{background:var(--panel);padding:30px;border:1px solid var(--line);min-width:0}
+.records{border-top:1px solid var(--line)}
+.record{padding:16px 12px;border-bottom:1px solid var(--line)}
+.record p{font-size:15px}
+.row{display:flex;justify-content:space-between;gap:14px;padding:11px 0;border-bottom:1px solid var(--line);font-size:15px}
+.row span{color:var(--muted)}
+.row strong{text-align:right}
+.source{margin-top:26px}
+.stations{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:24px}
+.stations div{padding:14px 10px;border-top:1px solid var(--line)}
+.stations b,.stations small{display:block}
+.stations i{display:block;width:17px;height:22px;margin-bottom:12px;background:var(--accent);clip-path:polygon(31% 0,69% 0,69% 32%,90% 32%,90% 71%,74% 71%,74% 100%,55% 100%,55% 74%,45% 74%,45% 100%,26% 100%,26% 71%,10% 71%,10% 32%,31% 32%)}
+.stations div+div i{background:var(--warn)}
+.failure{color:var(--warn);font-weight:700}
+.failure span{display:inline-block;background:currentColor;width:8px;height:8px;margin:0 6px 2px 0}
+ol{list-style:none;padding:0 0 0 22px;margin:30px 0 0;border-left:1px solid var(--line)}
+li{position:relative;padding-bottom:26px}
+li:last-child{padding-bottom:0}
+li::before{content:"";position:absolute;left:-27px;top:6px;width:9px;height:9px;background:var(--accent)}
+li:last-child::before{background:var(--warn)}
+li small{display:block;margin-top:5px}
+.icon{width:var(--size);height:var(--size);display:grid;place-items:center;flex:none;background:var(--accent);color:var(--bg);border-radius:0}
+.icon svg{width:78%;height:78%;fill:currentColor}
+.icon.mono{background:var(--ink);color:var(--bg)}
+.lockup{justify-content:center;min-height:275px;gap:27px}
+.lockup strong{display:block;font:900 clamp(64px,8vw,118px)/.84 var(--display);letter-spacing:-.065em}
+.lockup span{display:block;font:16px Consolas,monospace;letter-spacing:.38em;margin-top:14px}
+.samples{gap:32px;align-items:end;border-top:1px solid var(--line);padding-top:22px}
+.samples small{display:block;margin-top:9px}
+.window{border:1px solid var(--line);padding:16px}
+.window>div:first-child{padding-bottom:12px;border-bottom:1px solid var(--line)}
+.foot{min-height:60px;border-top:1px solid var(--line)}
+.work{grid-template-columns:1.35fr 1fr;align-items:start}.record{background:var(--panel);padding-left:24px;border-left:4px solid var(--line)}.record:first-child,.trace,.specimen{border-left:4px solid var(--accent)}aside{margin-top:44px}.specimen .lockup{justify-content:flex-start}.failure{color:var(--accent)}li:last-child::before,.failure span{background:var(--accent)}
+@media(max-width:950px){.page{padding-inline:26px}.work,.intel{grid-template-columns:1fr}.bar{height:auto;min-height:75px;flex-wrap:wrap;padding-block:12px}aside{margin-top:0}.trace,.specimen{border-right:1px solid var(--line)}}
+@media(max-width:520px){nav{gap:12px;font-size:13px;flex-wrap:wrap}h1{font-size:43px}.records{display:block}.lockup{gap:12px;min-height:200px}.lockup .icon{--size:80px!important}.lockup strong{font-size:48px}.samples{gap:16px}aside,.trace,.specimen{padding:16px}.row{font-size:13px}}
+</style>
+</head>
+<body>
+<div class="page">
+<header class="bar"><div class="brand"><div class="icon" style="--size:24px"><svg viewBox="0 0 50 54" aria-hidden="true"><path d="M9 14h32v7H9zm0 12h23v7H9zm0 12h12v7H9zm26-8 11 8-11 8z"/></svg></div> RUDY</div>
+<nav aria-label="Main views"><span>Command</span><span>Missions</span><span aria-current="page">Intelligence</span><span>Settings</span><span>Diagnose</span></nav><span class="release">v1.1.0 · staged</span></header>
+<main><div class="heading"><h1>Scouts’ field notes</h1><p>Saved references for the Command floor and mission inspector.</p></div>
+<div class="work intel"><section class="records" aria-label="Scout notes"><article class="record"><div class="meta">AI Inspiration Board</div><h3>Pixel Agents AI terminals as pixel characters</h3><p>Give each soldier a readable silhouette and keep their status beside the figure.</p></article><article class="record"><div class="meta">AI Inspiration Board</div><h3>Seventy-two autonomous cursors building live</h3><p>Show parallel work by station and reveal the assignment when a soldier is selected.</p></article><article class="record"><div class="meta">TikTok AI Saves</div><h3>Complete web design workflow</h3><p>Compare screen hierarchy across directions before committing to component styling.</p></article><article class="record"><div class="meta">Vault research</div><h3>AI Swarm Intel</h3><p>Keep the owner, current step and evidence together when inspecting a mission.</p></article></section><aside><div class="meta">SCOUTS / DESIGN RESEARCH</div><h2>Soldiers on the floor</h2><p>Use the overhead floor to show where a soldier is working. Repeat the assignment and status in the inspector.</p><div class="stations"><div><i></i><b>school-1</b><small>School · Done</small></div><div><i></i><b>Watch Officer</b><small>Reliability · Fixture blocked</small></div></div><div class="meta source">Related mission evidence</div><div class="row"><span>School assignments</span><strong>3 / 3 steps</strong></div><div class="row"><span>School report</span><strong>Nov 19 · 07:03</strong></div></aside></div>
+</main><footer class="foot"><span>RUDY COMMAND · 19 NOV 2026 SNAPSHOT</span><span>Signal Yard</span></footer>
+</div>
+</body>
+</html>

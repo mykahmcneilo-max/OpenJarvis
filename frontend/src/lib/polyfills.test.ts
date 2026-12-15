@@ -32,4 +32,20 @@ describe('ensureRandomUUID', () => {
     ensureRandomUUID(secure);
     expect(secure.randomUUID).toBe(original);
   });
+
+  it('handles the case when crypto is undefined', () => {
+    const fake = undefined;
+    ensureRandomUUID(fake);
+    expect(typeof globalThis.crypto.randomUUID).toBe('function');
+    expect(globalThis.crypto.randomUUID()).toMatch(UUID_V4);
+  });
+
+  it('handles the case when crypto.getRandomValues is undefined', () => {
+    const fake = {
+      getRandomValues: undefined,
+    } as unknown as Crypto;
+    ensureRandomUUID(fake);
+    expect(typeof globalThis.crypto.randomUUID).toBe('function');
+    expect(globalThis.crypto.randomUUID()).toMatch(UUID_V4);
+  });
 });

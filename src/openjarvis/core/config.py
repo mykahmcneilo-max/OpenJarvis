@@ -1773,6 +1773,13 @@ class DigestConfig:
 
 
 @dataclass
+class RudyConfig:
+    """RUDY Command API mounted into the Jarvis server at ``/v1/rudy`` ([rudy] in config.toml)."""
+
+    enabled: bool = False
+
+
+@dataclass
 class JarvisConfig:
     """Top-level configuration for OpenJarvis."""
 
@@ -1806,6 +1813,7 @@ class JarvisConfig:
     skills: SkillsConfig = field(default_factory=SkillsConfig)
     digest: DigestConfig = field(default_factory=DigestConfig)
     proactive: ProactiveConfig = field(default_factory=ProactiveConfig)
+    rudy: RudyConfig = field(default_factory=RudyConfig)
     mining: Optional["MiningConfig"] = None
 
     @property
@@ -2132,6 +2140,7 @@ def load_config(path: Optional[Path] = None) -> JarvisConfig:
             "agent_manager",
             "digest",
             "proactive",
+            "rudy",
             "memory_files",
             "system_prompt",
             "compression",

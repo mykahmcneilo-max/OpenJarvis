@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import time
 from typing import Any, Dict, List, Optional
 
@@ -13,7 +14,19 @@ from openjarvis.server.session_store import SessionStore
 logger = logging.getLogger(__name__)
 
 _DEFAULT_MAX_LENGTH = 4000
+_TEXT_CHANNELS = frozenset({"sendblue", "imessage"})
+_LONG_TEXT = 700  # iMessage answers longer than this go to an Obsidian note
 _SMS_MAX_LENGTH = 1600
+
+# A photo sent with no words. Flyers and event screenshots get looked up.
+_PHOTO_ONLY_PROMPT = (
+    "(They sent this photo with no message.) If it's a flyer, ticket, invite "
+    "or anything with a date and time: use web_search to look the event up "
+    "for useful extra info (tickets/price, lineup, dress code, whether it "
+    "already happened), and give the key details in a couple short texts. "
+    "If it's not an event, just react to the photo like "
+    "a friend would."
+)
 
 _HELP_TEXT = """\
 Available commands:
@@ -27,6 +40,25 @@ Available commands:
 /more — get the rest of a truncated response
 /help — show this message\
 """
+
+# Prior messages passed to the research agent as conversation context
+_HISTORY_TURNS = 8
+
+_TEXT_REPLY_RULES = (
+    "You are replying by text message. Today is {today}. Search the user's "
+    "data and answer directly with what you find. Do not ask clarifying "
+    "questions or end your reply with questions: if the request is broad, "
+    "choose the most reasonable reading (e.g. 'this week' = the current "
+    "calendar week) and summarize. Keep it short. Use the previous "
+    "conversation to understand follow-ups."
+)
+
+
+def _research_prompt(query: str) -> str:
+    """Prefix a channel query with texting rules and today's date."""
+    today = time.strftime("%A, %B %d, %Y")
+    return f"{_TEXT_REPLY_RULES.format(today=today)}\n\n{query}"
+
 
 # Events the bridge subscribes to for notifications
 _NOTIFICATION_EVENTS = [
@@ -121,17 +153,55 @@ class ChannelBridge:
         metadata: Optional[Dict[str, Any]] = None,
         max_length: int = _DEFAULT_MAX_LENGTH,
     ) -> str:
+        return self.respond(sender_id, content, channel_type, max_length=max_length)[
+            "content"
+        ]
+
+    def respond(
+        self,
+        sender_id: str,
+        content: str,
+        channel_type: str,
+        *,
+        images: Optional[List[str]] = None,
+        max_length: int = _DEFAULT_MAX_LENGTH,
+    ) -> Dict[str, str]:
+        """Answer one incoming message.
+
+        Returns ``{"content", "agent", "model"}`` so callers can show who
+        actually answered. *images* are base64 photos from the message.
+        """
         self._session_store.get_or_create(sender_id, channel_type)
 
         # Command routing
         stripped = content.strip()
-        if stripped.startswith("/"):
+        if channel_type in _TEXT_CHANNELS and stripped and not images:
+            from openjarvis.server import text_assistant
+
+            quick = text_assistant.handle(stripped)
+            if quick is not None:  # reminders, remember, status, brief, yes/no: no model needed
+                self._session_store.append_message(sender_id, channel_type, "user", stripped)
+                self._session_store.append_message(sender_id, channel_type, "assistant", quick)
+                return {"content": quick, "agent": "Jarvis", "model": ""}
+            from openjarvis.server import video_watch
+
+            link = video_watch.find_link(stripped)
+            if link:  # YouTube/TikTok/Reels link: download, watch locally, answer from frames
+                watched = self._watch_link(stripped, link)
+                if isinstance(watched, str):
+                    self._session_store.append_message(sender_id, channel_type, "user", stripped)
+                    self._session_store.append_message(sender_id, channel_type, "assistant", watched)
+                    return {"content": watched, "agent": "Jarvis", "model": ""}
+                stripped, images = watched
+        if stripped.startswith("/") and not images:
             result = self._handle_command(sender_id, stripped, channel_type)
             if result is not None:
-                return result
+                return {"content": result, "agent": "Jarvis", "model": ""}
 
-        # Regular chat — route to JarvisSystem.ask()
-        return self._handle_chat(sender_id, stripped, channel_type, max_length)
+        # Regular chat (optionally addressed to a named agent)
+        return self._handle_chat(
+            sender_id, stripped, channel_type, max_length, images=images or []
+        )
 
     # --------------------------------------------------------------
     # Command parsing
@@ -172,6 +242,24 @@ class ChannelBridge:
 
         # Unknown command — fall through to chat
         return None
+
+    @staticmethod
+    def _watch_link(text: str, link: str):
+        """Return (question + video note, frames), or a short reply string when it can't be watched."""
+        from openjarvis.server import video_watch
+        from openjarvis.server.webhook_routes import _transcribe
+
+        question = video_watch.default_question(text.replace(link, " ").strip())
+        try:
+            digest = video_watch.from_link(link, _transcribe)
+        except ImportError:
+            return "I can't open video links yet: the downloader (yt-dlp) isn't installed."
+        except Exception as exc:
+            why = str(exc).split("\n")[0][:160] or type(exc).__name__
+            why = re.sub(r"^ERROR:\s*(\[[^\]]+\]\s*)?(\S+:\s*)?", "", why)
+            logger.warning("Video link failed: %s", type(exc).__name__)
+            return f"I couldn't open that video ({why}). If it's private or age-restricted, send the file instead."
+        return f"{question}\n\n{digest.note()}", digest.frames
 
     def _handle_more(self, sender_id: str, channel_type: str) -> str:
         session = self._session_store.get_or_create(sender_id, channel_type)
@@ -238,61 +326,158 @@ class ChannelBridge:
         content: str,
         channel_type: str,
         max_length: int,
-    ) -> str:
-        self._session_store.append_message(sender_id, channel_type, "user", content)
+        images: Optional[List[str]] = None,
+    ) -> Dict[str, str]:
+        images = images or []
+        history_text = content or ("[sent a photo]" if images else "")
+        if images and content:
+            history_text = f"{content} [with photo]"
+        self._session_store.append_message(
+            sender_id, channel_type, "user", history_text
+        )
 
         # Build context from conversation history
         session = self._session_store.get_or_create(sender_id, channel_type)
         history = session.get("conversation_history", [])
         context_lines = []
-        for msg in history[:-1]:  # exclude the message we just appended
+        # exclude the message we just appended; keep the last few turns only
+        for msg in history[:-1][-_HISTORY_TURNS:]:
             context_lines.append(f"{msg['role']}: {msg['content']}")
         context_str = "\n".join(context_lines)
 
-        query = content
-        if context_str:
-            query = (
-                f"Previous conversation:\n{context_str}\n\nCurrent message: {content}"
+        def _done(text: str, agent: str = "Jarvis", model: str = "") -> Dict[str, str]:
+            if channel_type in _TEXT_CHANNELS and len(text) > _LONG_TEXT:
+                from openjarvis.server import text_assistant
+
+                try:  # long answers live in the vault; the text gets a summary + link
+                    asked = (content or "Photo").split("\n\n[The user")[0]  # drop the video note
+                    short = text_assistant.long_answer(asked, text)
+                    self._session_store.append_message(
+                        sender_id, channel_type, "assistant", text
+                    )
+                    return {"content": short, "agent": agent, "model": model}
+                except OSError:
+                    logger.warning("Could not save long answer to the vault")
+            formatted = self._format_response(sender_id, channel_type, text, max_length)
+            self._session_store.append_message(
+                sender_id, channel_type, "assistant", text
             )
+            return {"content": formatted, "agent": agent, "model": model}
+
+        engine = getattr(self._deep_research_agent, "_engine", None)
+        default_model = getattr(self._deep_research_agent, "_model", "") or ""
+
+        # "Hey Tony, ..." -> the named agent answers (identity + its model).
+        if self._agent_manager is not None and engine is not None:
+            from openjarvis.agents.name_router import resolve_mention, run_named_agent
+
+            try:
+                mention = resolve_mention(content, self._agent_manager.list_agents())
+            except Exception:
+                logger.exception("Agent name resolution failed")
+                mention = None
+            if mention is not None and mention.error:
+                return _done(mention.error)
+            if mention is not None and mention.routed:
+                try:
+                    out = run_named_agent(
+                        mention,
+                        engine=engine,
+                        default_model=default_model,
+                        context=context_str,
+                        images=images,
+                        bus=self._bus,
+                    )
+                except Exception as exc:
+                    logger.exception("Named agent run failed")
+                    return _done(
+                        f"{mention.agent.get('name', 'That agent')} hit an error: "
+                        f"{type(exc).__name__}. Try again or ask me directly."
+                    )
+                text = f"{out['content']}\n\n{out['note']}".strip()
+                return _done(text, agent=out["agent"], model=out["model"])
+
+        # General texts climb RUDY's ladder (local -> free cloud -> paid within cap).
+        # Personal/private ones come back unhandled and Jarvis answers with its tools.
+        if not images and content:
+            from openjarvis.server import rudy_ladder
+
+            if rudy_ladder.enabled(channel_type):
+                prior = [
+                    {"role": m.get("role", "user"), "text": str(m.get("content", ""))}
+                    for m in history[:-1][-_HISTORY_TURNS:]
+                ]
+                ladder = rudy_ladder.ask(content, prior)
+                if ladder is not None:
+                    return _done(
+                        ladder["text"], agent="RUDY", model=str(ladder.get("model") or "")
+                    )
+
+        if images:
+            from openjarvis.agents.name_router import model_supports_vision
+
+            if engine is None or not model_supports_vision(engine, default_model):
+                kind = "video" if "still frames from it in time order" in content else "photo"
+                return _done(
+                    f"Got your {kind}, but the model I'm running on "
+                    f"({default_model or 'unknown'}) can't see images, so I "
+                    "can't tell you what's in it. Switch to a vision model and "
+                    "send it again.",
+                    model=default_model,
+                )
+
+        query = content or _PHOTO_ONLY_PROMPT
+        if images and "still frames from it in time order" in query:
+            query += (
+                "\n\n(The video's frames are attached as images and you can see "
+                "them. Answer about the video directly; don't say you can't watch videos.)"
+            )
+        elif images:
+            # Small models otherwise claim they "can't see images" even while
+            # describing the attached photo correctly.
+            query = (
+                f"{query}\n\n(The user attached {len(images)} photo"
+                f"{'s' if len(images) > 1 else ''} to this message. It's included "
+                "and you can see it: look at it and answer about it directly. "
+                "Don't say you can't see images.)"
+            )
+        if context_str:
+            query = f"Previous conversation:\n{context_str}\n\nCurrent message: {query}"
+        if channel_type in _TEXT_CHANNELS:  # local path only: facts never go up the cloud ladder
+            from openjarvis.server import text_assistant
+
+            remembered = text_assistant.facts_context()
+            if remembered:
+                query = f"{remembered}\n\n{query}"
 
         # Try DeepResearchAgent first
         if self._deep_research_agent is not None:
             try:
-                result = self._deep_research_agent.run(content)
+                result = self._deep_research_agent.run(
+                    _research_prompt(query), images=images
+                )
                 response_text = result.content or "No results found."
             except Exception as exc:
                 logger.error("DeepResearch agent failed: %s", exc)
-                response_text = f"Research error: {exc}"
-        elif self._system is not None:
+                response_text = (
+                    "Something broke on my end answering that "
+                    f"({type(exc).__name__}). Try me again in a sec."
+                )
+            # jarvis-auto reports which model in the chain actually answered.
+            answered = default_model
+            if default_model == "jarvis-auto":
+                from openjarvis.server.cloud_router import LAST_AUTO_MODEL
+
+                last = getattr(engine, "last_model", "") or LAST_AUTO_MODEL["model"]
+                answered = last if isinstance(last, str) and last else answered
+            return _done(response_text, model=answered)
+        if self._system is not None:
             try:
                 result = self._system.ask(query)
-                response_text = result.get("content", str(result))
+                return _done(result.get("content", str(result)))
             except Exception:
                 logger.exception("Error in JarvisSystem.ask()")
-                error_msg = (
-                    "Sorry, I couldn't process that right now. Try again in a moment."
-                )
-                self._session_store.append_message(
-                    sender_id, channel_type, "assistant", error_msg
-                )
-                return error_msg
-        else:
-            error_msg = (
-                "Sorry, I couldn't process that right now. Try again in a moment."
-            )
-            self._session_store.append_message(
-                sender_id, channel_type, "assistant", error_msg
-            )
-            return error_msg
-
-        # Format and possibly truncate
-        formatted = self._format_response(
-            sender_id, channel_type, response_text, max_length
-        )
-        self._session_store.append_message(
-            sender_id, channel_type, "assistant", response_text
-        )
-        return formatted
+        return _done("Sorry, I couldn't process that right now. Try again in a moment.")
 
     def _format_response(
         self,

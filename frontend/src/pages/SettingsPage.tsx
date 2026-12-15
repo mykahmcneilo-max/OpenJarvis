@@ -1,3 +1,4 @@
+import { DataSourcesSection } from './DataSourcesPage';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Palette,
@@ -33,8 +34,10 @@ import {
   saveToolCredentials,
   deleteToolCredential,
   isTauri,
+  fetchProviders,
   type InferenceSource,
   type MemoryStats,
+  type ProviderStatus,
 } from '../lib/api';
 import { isAutoUpdateDisabled, setAutoUpdateDisabled } from '../components/Desktop/UpdateChecker';
 
@@ -168,37 +171,48 @@ function ApiKeyInput({
   );
 }
 
-function CloudProviderStatus({ label, keyName }: { label: string; keyName: string }) {
-  const [hasKey, setHasKey] = useState(false);
-  const desktopKeyStorage = isTauri();
+const BILLING_LABEL: Record<ProviderStatus['billing'], string> = {
+  local: 'Local · free',
+  subscription: 'Subscription',
+  metered_api: 'Metered API',
+};
 
-  const refresh = useCallback(async () => {
-    if (!desktopKeyStorage) {
-      setHasKey(false);
-      return;
-    }
-    try {
-      const status = await getCloudKeyStatus();
-      setHasKey(!!status[keyName]);
-    } catch {
-      setHasKey(false);
-    }
-  }, [desktopKeyStorage, keyName]);
-
+/** Every provider with its real authorization state (never key values). */
+function ProviderStatusList() {
+  const [providers, setProviders] = useState<ProviderStatus[] | null>(null);
+  const refresh = useCallback(() => {
+    fetchProviders().then(setProviders).catch(() => setProviders([]));
+  }, []);
   useEffect(() => {
-    void refresh();
+    refresh();
     window.addEventListener(CLOUD_KEY_STATUS_CHANGED, refresh);
     return () => window.removeEventListener(CLOUD_KEY_STATUS_CHANGED, refresh);
   }, [refresh]);
 
+  if (providers === null) {
+    return <span className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>Checking…</span>;
+  }
+  if (!providers.length) {
+    return <span className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>Provider status unavailable (is the Jarvis service running?)</span>;
+  }
   return (
-    <span className="flex items-center gap-1 text-xs" style={{ color: 'var(--color-text-secondary)' }}>
-      <span style={{
-        width: 6, height: 6, borderRadius: '50%', display: 'inline-block',
-        background: hasKey ? 'var(--color-success)' : 'var(--color-text-tertiary)',
-      }} />
-      {label}
-    </span>
+    <div className="flex flex-col gap-1.5 text-xs" style={{ minWidth: 280 }}>
+      {providers.map((p) => (
+        <div key={p.id} className="flex items-center justify-between gap-3">
+          <span className="flex items-center gap-1.5" style={{ color: 'var(--color-text-secondary)' }}>
+            <span style={{
+              width: 6, height: 6, borderRadius: '50%', display: 'inline-block',
+              background: p.usable ? 'var(--color-success)' : 'var(--color-text-tertiary)',
+            }} />
+            {p.label}
+            <span style={{ color: 'var(--color-text-tertiary)' }}>· {BILLING_LABEL[p.billing]}</span>
+          </span>
+          <span style={{ color: p.usable ? 'var(--color-success)' : 'var(--color-text-tertiary)' }}>
+            {p.detail}
+          </span>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -645,19 +659,14 @@ export function SettingsPage() {
             <div className="text-xs mt-2 px-1" style={{ color: 'var(--color-text-tertiary)' }}>
               Run <code className="px-1 py-0.5 rounded text-[11px]" style={{ background: 'var(--color-bg-tertiary)' }}>ollama pull &lt;model-name&gt;</code> in your terminal to add more models
             </div>
-            <SettingRow label="Cloud providers" description="Green dot means API key is configured">
-              <div className="flex flex-wrap gap-3">
-                <CloudProviderStatus label="OpenAI" keyName="OPENAI_API_KEY" />
-                <CloudProviderStatus label="Anthropic" keyName="ANTHROPIC_API_KEY" />
-                <CloudProviderStatus label="Google" keyName="GEMINI_API_KEY" />
-                <CloudProviderStatus label="OpenRouter" keyName="OPENROUTER_API_KEY" />
-                <CloudProviderStatus label="Atlas Cloud" keyName="ATLASCLOUD_API_KEY" />
-              </div>
+            <SettingRow label="Providers" description="What's actually authorized on this PC, and how it's paid for">
+              <ProviderStatusList />
             </SettingRow>
           </Section>
 
           {/* API Keys */}
           <Section title="API Keys">
+            <p className="text-xs mb-3">Free-only mode is enabled on this PC. Local Ollama, your signed-in Claude Code / Codex subscriptions, and OpenRouter free routes are allowed. Metered API keys (OpenAI, Anthropic, Google, xAI…) bill per use and stay blocked until you explicitly turn free-only mode off.</p>
             <SettingRow label="OpenAI" description="GPT-4, GPT-3.5, etc.">
               <ApiKeyInput keyName="OPENAI_API_KEY" placeholder="sk-..." />
             </SettingRow>
@@ -670,14 +679,44 @@ export function SettingsPage() {
             <SettingRow label="OpenRouter" description="Multi-provider routing">
               <ApiKeyInput keyName="OPENROUTER_API_KEY" placeholder="sk-or-..." />
             </SettingRow>
+            <SettingRow label="MiniMax" description="Optional API account; no key is created automatically">
+              <ApiKeyInput keyName="MINIMAX_API_KEY" placeholder="MiniMax API key" />
+            </SettingRow>
             <SettingRow label="Atlas Cloud" description="Models routed through Atlas Cloud">
               <ApiKeyInput keyName="ATLASCLOUD_API_KEY" placeholder="Atlas Cloud API key" />
             </SettingRow>
+            <SettingRow label="xAI Grok" description="Grok models (metered; blocked while free-only mode is on)">
+              <ApiKeyInput keyName="XAI_API_KEY" placeholder="xai-..." />
+            </SettingRow>
+            <SettingRow label="Groq" description="Fast Llama / Kimi K2 (free tier available)">
+              <ApiKeyInput keyName="GROQ_API_KEY" placeholder="gsk_..." />
+            </SettingRow>
+            <SettingRow label="Cerebras" description="Very fast Llama / Qwen (free tier available)">
+              <ApiKeyInput keyName="CEREBRAS_API_KEY" placeholder="csk-..." />
+            </SettingRow>
+            <SettingRow label="Mistral" description="Mistral Large / Codestral (free Experiment plan)">
+              <ApiKeyInput keyName="MISTRAL_API_KEY" placeholder="Mistral API key" />
+            </SettingRow>
+            <SettingRow label="Kimi (Moonshot)" description="Kimi K2 models">
+              <ApiKeyInput keyName="MOONSHOT_API_KEY" placeholder="sk-..." />
+            </SettingRow>
+            <SettingRow label="DeepSeek" description="DeepSeek V3 / R1 (prepaid credit only)">
+              <ApiKeyInput keyName="DEEPSEEK_API_KEY" placeholder="sk-..." />
+            </SettingRow>
+            <SettingRow label="GitHub Models" description="GPT-4.1, DeepSeek R1 and more with a GitHub token (free, rate-limited)">
+              <ApiKeyInput keyName="GITHUB_MODELS_TOKEN" placeholder="github_pat_..." />
+            </SettingRow>
           </Section>
 
+          <Section title="Optional integrations">
+            <details><summary className="cursor-pointer text-sm">Set up Notion, Obsidian, Dropbox and other sources</summary>
+              <p className="text-xs my-3">Only connected sources appear in your main view. These accounts and permissions are separate from your AI subscription.</p>
+              <DataSourcesSection showSetup />
+            </details>
+          </Section>
           {/* Tools */}
           <Section title="Tools">
-            <SettingRow label="Web Search" description="Tavily key for web search tool">
+            <SettingRow label="Web Search" description="Free DuckDuckGo search is available without a key; Tavily is optional">
               <ApiKeyInput keyName="TAVILY_API_KEY" placeholder="tvly-..." toolName="web_search" />
             </SettingRow>
           </Section>
@@ -806,6 +845,21 @@ export function SettingsPage() {
           </Section>
 
           {/* Speech */}
+          <Section title="RUDY General">
+            <SettingRow label="Route General orders to Jarvis" description="Off keeps RUDY's own plan pipeline. On sends orders to the Jarvis agent; anything that sends something outward still waits in the approval bell">
+              <button
+                type="button" role="switch" aria-label="Route General orders to Jarvis" aria-checked={settings.general.useJarvis}
+                onClick={() => { updateSettings({ general: { useJarvis: !settings.general.useJarvis } }); showSaved(); }}
+                className="relative w-11 h-6 rounded-full transition-colors cursor-pointer"
+                style={{ background: settings.general.useJarvis ? 'var(--color-accent)' : 'var(--color-bg-tertiary)' }}
+              >
+                <span
+                  className="absolute top-0.5 left-0.5 w-5 h-5 rounded-full transition-transform bg-white"
+                  style={{ transform: settings.general.useJarvis ? 'translateX(20px)' : 'translateX(0)', boxShadow: '0 1px 3px rgba(0,0,0,0.2)' }}
+                />
+              </button>
+            </SettingRow>
+          </Section>
           <Section title="Speech">
             <SettingRow label="Speech-to-Text" description="Enable microphone input for voice dictation">
               <button

@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 from collections.abc import AsyncIterator
+from pathlib import Path
 from typing import Any, Sequence
 
 import httpx
@@ -22,6 +23,16 @@ from openjarvis.core.types import Message
 # ---------------------------------------------------------------------------
 
 _CLOUD_ENV_FILE = get_config_dir() / "cloud-keys.env"
+
+# Keys for the OpenAI-compatible providers (see OPENAI_COMPAT below).
+_COMPAT_KEY_NAMES = (
+    "GROQ_API_KEY",
+    "CEREBRAS_API_KEY",
+    "MISTRAL_API_KEY",
+    "MOONSHOT_API_KEY",
+    "DEEPSEEK_API_KEY",
+    "GITHUB_MODELS_TOKEN",
+)
 
 _OPENAI_PREFIXES = ("gpt-", "o1-", "o3-", "o4-", "chatgpt-")
 _ANTHROPIC_PREFIXES = ("claude-",)
@@ -39,6 +50,30 @@ _LOCAL_HF_ORGS = (
     "unsloth/",
     "lmstudio-community/",
 )
+
+
+def _read_desktop_vault_key(vault: Any, name: str) -> str | None:
+    """Read a key saved by the desktop app.
+
+    The app's Rust keyring stores "<name>.<service>" with UTF-8 bytes, while
+    Python keyring uses "<name>@<service>" with UTF-16, so check both.
+    """
+    try:
+        cred = vault._read_credential(f"{name}.OpenJarvis Cloud Keys")
+    except Exception:
+        return None
+    blob = (cred or {}).get("CredentialBlob")
+    if not blob:
+        return None
+    if isinstance(blob, str):
+        return blob
+    try:
+        # ASCII API keys encoded as UTF-16 also decode as UTF-8, with NULs.
+        encoding = "utf-16-le" if b"\x00" in blob else "utf-8"
+        text = blob.decode(encoding)
+    except UnicodeDecodeError:
+        text = blob.decode("utf-16-le", errors="ignore")
+    return text.strip("\x00") or None
 
 
 def _load_keys() -> dict[str, str]:
@@ -66,15 +101,173 @@ def _load_keys() -> dict[str, str]:
         "OPENROUTER_API_KEY",
         "MINIMAX_API_KEY",
         "ATLASCLOUD_API_KEY",
+        "XAI_API_KEY",
+        *_COMPAT_KEY_NAMES,
     ):
         val = os.environ.get(name)
         if val:
             keys[name] = val
+    # The persistent service may start before Desktop; read its secure slots too.
+    if os.name == "nt":
+        try:
+            from keyring.backends.Windows import WinVaultKeyring
+
+            vault = WinVaultKeyring()
+            for name in (
+                "OPENAI_API_KEY",
+                "ANTHROPIC_API_KEY",
+                "GEMINI_API_KEY",
+                "GOOGLE_API_KEY",
+                "OPENROUTER_API_KEY",
+                "MINIMAX_API_KEY",
+                "ATLASCLOUD_API_KEY",
+                "XAI_API_KEY",
+                *_COMPAT_KEY_NAMES,
+            ):
+                if name not in keys:
+                    value = vault.get_password(
+                        "OpenJarvis Cloud Keys", name
+                    ) or _read_desktop_vault_key(vault, name)
+                    if value:
+                        keys[name] = value
+        except ImportError:
+            pass
     return keys
+
+
+# Subscription-backed official CLIs (billed to the user's existing plan, not
+# a metered API key). Model ids: "claude-code[:<model>]" / "codex-cli[:<model>]".
+_CLAUDE_CLI_PREFIX = "claude-code"
+_CODEX_CLI_PREFIX = "codex-cli"
+_XAI_PREFIXES = ("grok-",)
+SUBSCRIPTION_PROVIDERS = {"claude_cli", "codex_cli"}
+_CLI_TIMEOUT_SECONDS = 300
+
+# OpenAI-compatible providers: id -> (model prefix, base URL, key name, label).
+# Model ids are "<prefix><provider model id>", e.g. "groq/openai/gpt-oss-120b".
+OPENAI_COMPAT: dict[str, tuple[str, str, str, str]] = {
+    "groq": ("groq/", "https://api.groq.com/openai/v1", "GROQ_API_KEY", "Groq"),
+    "cerebras": (
+        "cerebras/",
+        "https://api.cerebras.ai/v1",
+        "CEREBRAS_API_KEY",
+        "Cerebras",
+    ),
+    "mistral": ("mistral/", "https://api.mistral.ai/v1", "MISTRAL_API_KEY", "Mistral"),
+    "moonshot": (
+        "kimi/",
+        "https://api.moonshot.ai/v1",
+        "MOONSHOT_API_KEY",
+        "Kimi (Moonshot)",
+    ),
+    "deepseek": (
+        "deepseek-api/",
+        "https://api.deepseek.com",
+        "DEEPSEEK_API_KEY",
+        "DeepSeek API",
+    ),
+    "github": (
+        "github/",
+        "https://models.github.ai/inference",
+        "GITHUB_MODELS_TOKEN",
+        "GitHub Models",
+    ),
+}
+
+# "jarvis-auto" walks this chain, best first, skipping models that aren't
+# usable and moving on when one fails (quota/credits/rate limit/outage).
+AUTO_MODEL = "jarvis-auto"
+# Ranked usable routes checked 2026-11-18; local fallback follows this chain.
+# Fable requires additional credits here; Gemini 4 routes were not healthy.
+DEFAULT_MODEL_CHAIN = [
+    "codex-cli:gpt-6.2-astra",
+    "claude-code:claude-opus-5-5",
+    "codex-cli:gpt-6.2-sol",
+    "claude-code:claude-sonnet-5-5",
+    "codex-cli:gpt-6.1-terra",
+    "claude-code:claude-haiku-5-5",
+    "groq/qwen/qwen3.8-27b",
+    "openrouter/nvidia/nemotron-3.5-super-vl:free",
+    "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
+    "groq/openai/gpt-oss-120b",
+]
+
+
+def _free_tier_providers() -> set[str]:
+    """Providers the user confirmed have NO billing attached (free tier only).
+
+    One provider id per line in ~/.openjarvis/free-tier-providers.txt. Only
+    these (plus subscriptions and OpenRouter free routes) pass free-only mode.
+    """
+    path = get_config_dir() / "free-tier-providers.txt"
+    try:
+        return {
+            line.strip()
+            for line in path.read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.startswith("#")
+        }
+    except OSError:
+        return set()
+
+
+def model_chain() -> list[str]:
+    """Ranked fallback chain (~/.openjarvis/model-chain.txt overrides)."""
+    path = get_config_dir() / "model-chain.txt"
+    try:
+        custom = [
+            line.strip()
+            for line in path.read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.startswith("#")
+        ]
+        if custom:
+            return custom
+    except OSError:
+        pass
+    return list(DEFAULT_MODEL_CHAIN)
+
+
+def _cli_path(name: str) -> str | None:
+    """Locate an official CLI (PATH, then the default per-user installs)."""
+    import shutil
+    from pathlib import Path
+
+    found = shutil.which(name)
+    if found:
+        return found
+    home = Path.home()
+    candidates = {
+        "claude": [home / ".local" / "bin" / "claude.exe", home / ".local/bin/claude"],
+        "codex": [
+            Path(os.environ.get("APPDATA", "")) / "npm" / "codex.cmd",
+            home / ".npm-global" / "bin" / "codex",
+        ],
+    }.get(name, [])
+    return next((str(p) for p in candidates if p.is_file()), None)
+
+
+def _split_cli_model(model: str, prefix: str) -> str:
+    """'claude-code:opus' -> 'opus'; 'claude-code' -> ''."""
+    rest = model[len(prefix) :]
+    return rest[1:] if rest.startswith((":", "/")) else ""
 
 
 def get_provider(model: str) -> str | None:
     """Return the provider for a model name, or None if it's a local model."""
+    if model == _CLAUDE_CLI_PREFIX or model.startswith(
+        (_CLAUDE_CLI_PREFIX + ":", _CLAUDE_CLI_PREFIX + "/")
+    ):
+        return "claude_cli"
+    if model == _CODEX_CLI_PREFIX or model.startswith(
+        (_CODEX_CLI_PREFIX + ":", _CODEX_CLI_PREFIX + "/")
+    ):
+        return "codex_cli"
+    if model == AUTO_MODEL:
+        return "auto"
+    for pid, (prefix, _base, _key, _label) in OPENAI_COMPAT.items():
+        if model.startswith(prefix):
+            return pid
+    if any(model.startswith(p) for p in _XAI_PREFIXES):
+        return "xai"
     # Bare GPT-OSS names and Ollama tags are local, despite the "gpt-" prefix.
     # Provider-qualified IDs (e.g. "openai/gpt-oss-20b") still route to cloud.
     if model == "gpt-oss" or model.startswith(("gpt-oss:", "gpt-oss-")):
@@ -176,6 +369,8 @@ async def _stream_openai(
     api_key = keys.get(api_key_name, "")
     if not api_key:
         raise ValueError(f"{api_key_name} not set — add it in the Cloud Models tab")
+    if any(ord(char) < 33 or ord(char) > 126 for char in api_key):
+        raise ValueError(f"{api_key_name} has invalid encoding; re-save it securely")
 
     payload = {
         "model": model,
@@ -370,6 +565,289 @@ async def list_local_models() -> list[str]:
 # ---------------------------------------------------------------------------
 
 
+def _flatten_for_cli(messages: Sequence[Message]) -> tuple[str, str]:
+    """(system prompt, transcript prompt) for a one-shot CLI call."""
+    system = "\n\n".join(
+        m.content for m in messages if m.role.value == "system" and m.content
+    )
+    turns = [
+        f"{'User' if m.role.value == 'user' else 'Assistant'}: {m.content}"
+        for m in messages
+        if m.role.value in ("user", "assistant") and m.content
+    ]
+    if len(turns) == 1:
+        return system, turns[0].split(": ", 1)[1]
+    return system, (
+        "Conversation so far (continue it; reply only as the assistant):\n\n"
+        + "\n\n".join(turns)
+    )
+
+
+def _cli_command(
+    provider: str, model: str, system: str, prompt: str, workdir: Path
+) -> tuple[list[str], str, Path | None]:
+    """(argv, stdin prompt, output file) for a chat-only CLI call."""
+    if provider == "claude_cli":
+        exe = _cli_path("claude")
+        if not exe:
+            raise ValueError("Claude Code CLI not found; install it to use claude-code")
+        args = [exe, "-p", "--output-format", "text", "--no-session-persistence"]
+        args += ["--tools", ""]  # chat only: no file/shell/web tools
+        sub_model = _split_cli_model(model, _CLAUDE_CLI_PREFIX)
+        if sub_model:
+            args += ["--model", sub_model]
+        if system:
+            args += ["--append-system-prompt", system]
+        return args, prompt, None
+    exe = _cli_path("codex")
+    if not exe:
+        raise ValueError("Codex CLI not found; install @openai/codex")
+    out_file = workdir / "last.txt"
+    args = [
+        exe,
+        "exec",
+        "--sandbox",
+        "read-only",
+        "--skip-git-repo-check",
+        "--ephemeral",
+        "-C",
+        str(workdir),
+        "-o",
+        str(out_file),
+    ]
+    sub_model = _split_cli_model(model, _CODEX_CLI_PREFIX)
+    if sub_model:
+        args += ["-m", sub_model]
+    args.append("-")  # prompt on stdin
+    if system:
+        prompt = f"{system}\n\n{prompt}"
+    return args, prompt, out_file
+
+
+def run_cli_sync(provider: str, model: str, system: str, prompt: str) -> str:
+    """Blocking one-shot CLI call (for engines called from worker threads)."""
+    import subprocess
+    import tempfile
+    from pathlib import Path
+
+    with tempfile.TemporaryDirectory(prefix="oj-cli-") as workdir:
+        args, stdin, out_file = _cli_command(
+            provider, model, system, prompt, Path(workdir)
+        )
+        try:
+            proc = subprocess.run(
+                args,
+                input=stdin.encode("utf-8"),
+                capture_output=True,
+                cwd=workdir,
+                timeout=_CLI_TIMEOUT_SECONDS,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise ValueError(
+                f"{provider} timed out after {_CLI_TIMEOUT_SECONDS}s"
+            ) from exc
+        if proc.returncode != 0:
+            detail = (proc.stderr or proc.stdout).decode("utf-8", "replace")
+            raise ValueError(f"{provider} failed: {detail.strip()[-300:]}")
+        if out_file is not None and out_file.is_file():
+            return out_file.read_text(encoding="utf-8").strip()
+        return proc.stdout.decode("utf-8", "replace").strip()
+
+
+async def _stream_cli(
+    provider: str, model: str, messages: Sequence[Message]
+) -> AsyncIterator[str]:
+    """Run Claude Code / Codex CLI in a chat-only, no-tools mode."""
+    import asyncio
+    import tempfile
+    from pathlib import Path
+
+    system, prompt = _flatten_for_cli(messages)
+    with tempfile.TemporaryDirectory(prefix="oj-cli-") as workdir:
+        args, prompt, out_file = _cli_command(
+            provider, model, system, prompt, Path(workdir)
+        )
+        proc = await asyncio.create_subprocess_exec(
+            *args,
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+            cwd=workdir,
+        )
+        try:
+            out, err = await asyncio.wait_for(
+                proc.communicate(prompt.encode("utf-8")), _CLI_TIMEOUT_SECONDS
+            )
+        except asyncio.TimeoutError:
+            proc.kill()
+            raise ValueError(f"{provider} timed out after {_CLI_TIMEOUT_SECONDS}s")
+        if proc.returncode != 0:
+            detail = (err or out).decode("utf-8", "replace").strip()[-300:]
+            raise ValueError(f"{provider} failed: {detail or proc.returncode}")
+        if out_file is not None and out_file.is_file():
+            text = out_file.read_text(encoding="utf-8")
+        else:
+            text = out.decode("utf-8", "replace")
+    if text.strip():
+        yield text.strip()
+
+
+def _usable_models() -> dict[str, bool]:
+    """provider id -> usable now (authorized and not blocked)."""
+    return {row["id"]: row["usable"] for row in provider_status()}
+
+
+async def _stream_auto(
+    messages: Sequence[Message], temperature: float, max_tokens: int
+) -> AsyncIterator[str]:
+    """Try the ranked chain; on failure before any output, use the next one.
+
+    Falls back to the local default model last, so a reply always comes.
+    The first chunk names the model that answered (``[via <model>]``) only
+    in logs; the UI gets it from response metadata.
+    """
+    import logging
+
+    log = logging.getLogger(__name__)
+    usable = _usable_models()
+    tried: list[str] = []
+    for candidate in model_chain():
+        provider = get_provider(candidate)
+        if provider is None or not usable.get(provider, False):
+            continue
+        tried.append(candidate)
+        produced = False
+        try:
+            async for token in stream_cloud(
+                candidate, messages, temperature, max_tokens
+            ):
+                produced = True
+                yield token
+            if produced:
+                LAST_AUTO_MODEL["model"] = candidate
+                return
+        except Exception as exc:
+            if produced:  # partial answer already sent; don't splice another
+                return
+            log.warning("jarvis-auto: %s failed (%s); trying next", candidate, exc)
+    local = os.environ.get("OPENJARVIS_LOCAL_FALLBACK_MODEL", "qwen3.5:9b")
+    log.warning("jarvis-auto: falling back to local %s after %s", local, tried)
+    LAST_AUTO_MODEL["model"] = local
+    async for token in stream_local(local, messages, temperature, max_tokens):
+        yield token
+
+
+# Which chain entry answered the most recent jarvis-auto request.
+LAST_AUTO_MODEL: dict[str, str] = {"model": ""}
+
+
+def provider_status() -> list[dict[str, Any]]:
+    """Which providers are usable right now, and how they're paid for.
+
+    Never returns key values. ``authorized`` reflects what is actually
+    configured on this machine; nothing here enables billing.
+    """
+    keys = _load_keys()
+    free_only = (get_config_dir() / "free-cloud-only").exists()
+    from pathlib import Path
+
+    claude_signed_in = (Path.home() / ".claude" / ".credentials.json").is_file()
+    codex_signed_in = (Path.home() / ".codex" / "auth.json").is_file()
+    rows: list[dict[str, Any]] = [
+        {
+            "id": "claude_cli",
+            "label": "Claude (Claude Code subscription)",
+            "billing": "subscription",
+            "installed": bool(_cli_path("claude")),
+            "authorized": bool(_cli_path("claude")) and claude_signed_in,
+            "models": [
+                "claude-code:claude-opus-5-5",
+                "claude-code:claude-sonnet-5-5",
+                "claude-code:claude-haiku-5-5",
+            ],
+        },
+        {
+            "id": "codex_cli",
+            "label": "Codex (ChatGPT subscription)",
+            "billing": "subscription",
+            "installed": bool(_cli_path("codex")),
+            "authorized": bool(_cli_path("codex")) and codex_signed_in,
+            "models": [
+                "codex-cli:gpt-6.2-astra",
+                "codex-cli:gpt-6.2-sol",
+                "codex-cli:gpt-6.1-terra",
+            ],
+        },
+    ]
+    metered = [
+        ("anthropic", "Claude API", "ANTHROPIC_API_KEY", ["claude-sonnet-4-5"]),
+        ("openai", "OpenAI API", "OPENAI_API_KEY", ["gpt-5", "gpt-4.1"]),
+        ("xai", "xAI Grok API", "XAI_API_KEY", ["grok-4", "grok-3-mini"]),
+        (
+            "google",
+            "Google Gemini API",
+            "GEMINI_API_KEY",
+            ["gemini-3.8-flash", "gemini-3.5-flash-lite"],
+        ),
+        ("openrouter", "OpenRouter", "OPENROUTER_API_KEY", ["openrouter/free"]),
+    ]
+    compat_models = {
+        "groq": ["groq/openai/gpt-oss-120b", "groq/qwen/qwen3.8-27b"],
+        "cerebras": [
+            "cerebras/llama-3.3-70b",
+            "cerebras/qwen-3-235b-a22b-instruct-2507",
+        ],
+        "mistral": ["mistral/mistral-large-latest", "mistral/codestral-latest"],
+        "moonshot": ["kimi/kimi-k2-0905-preview"],
+        "deepseek": ["deepseek-api/deepseek-chat", "deepseek-api/deepseek-reasoner"],
+        "github": ["github/openai/gpt-4.1", "github/deepseek/DeepSeek-R1"],
+    }
+    for pid, (_prefix, _base, key, label) in OPENAI_COMPAT.items():
+        metered.append((pid, label, key, compat_models.get(pid, [])))
+    free_tier = _free_tier_providers()
+    for pid, label, key, models in metered:
+        has_key = bool(
+            keys.get(key) or (pid == "google" and keys.get("GOOGLE_API_KEY"))
+        )
+        rows.append(
+            {
+                "id": pid,
+                "label": label,
+                "billing": "metered_api",
+                "key_name": key,
+                "authorized": has_key,
+                "models": models,
+            }
+        )
+    for row in rows:
+        row["free_tier_confirmed"] = row["id"] in free_tier
+        blocked = (
+            free_only
+            and row["billing"] == "metered_api"
+            and row["id"] != "openrouter"
+            and not row["free_tier_confirmed"]
+        )
+        row["blocked_by_free_only"] = blocked
+        if not row["authorized"]:
+            if row["billing"] == "subscription":
+                row["detail"] = (
+                    "Not installed" if not row.get("installed") else "Not signed in"
+                )
+            else:
+                row["detail"] = f"Needs {row['key_name']}"
+        elif blocked:
+            row["detail"] = (
+                "Key found, but free-only mode blocks it until you confirm the "
+                "account has no billing attached"
+            )
+        elif row["free_tier_confirmed"]:
+            row["detail"] = "Ready (free tier, no billing attached)"
+        else:
+            row["detail"] = "Ready"
+        row["usable"] = row["authorized"] and not blocked
+    return rows
+
+
 async def stream_cloud(
     model: str,
     messages: Sequence[Message],
@@ -378,8 +856,60 @@ async def stream_cloud(
 ) -> AsyncIterator[str]:
     """Stream tokens from a cloud provider for the given model."""
     provider = get_provider(model)
+    if (get_config_dir() / "free-cloud-only").exists():
+        # Subscription CLIs bill the user's existing plan, not a metered key,
+        # so they stay allowed; every metered API route stays blocked.
+        free_route = (
+            provider in SUBSCRIPTION_PROVIDERS
+            or provider == "auto"  # each candidate is checked on its own
+            or provider in _free_tier_providers()
+            or (
+                provider == "openrouter"
+                and (
+                    _openrouter_model_id(model).endswith(":free")
+                    or _openrouter_model_id(model) == "openrouter/free"
+                )
+            )
+        )
+        if not free_route:
+            raise ValueError(
+                "Free-only mode: this API route is not verified free. "
+                "Use local Ollama, your Claude/Codex subscription, or an "
+                "OpenRouter free model."
+            )
 
-    if provider == "openai":
+    if provider == "auto":
+        async for token in _stream_auto(messages, temperature, max_tokens):
+            yield token
+
+    elif provider in SUBSCRIPTION_PROVIDERS:
+        async for token in _stream_cli(provider, model, messages):
+            yield token
+
+    elif provider in OPENAI_COMPAT:
+        prefix, base_url, key_name, _label = OPENAI_COMPAT[provider]
+        async for token in _stream_openai(
+            model[len(prefix) :],
+            messages,
+            temperature,
+            max_tokens,
+            base_url=base_url,
+            api_key_name=key_name,
+        ):
+            yield token
+
+    elif provider == "xai":
+        async for token in _stream_openai(
+            model,
+            messages,
+            temperature,
+            max_tokens,
+            base_url="https://api.x.ai/v1",
+            api_key_name="XAI_API_KEY",
+        ):
+            yield token
+
+    elif provider == "openai":
         async for token in _stream_openai(model, messages, temperature, max_tokens):
             yield token
 

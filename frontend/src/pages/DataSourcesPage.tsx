@@ -23,8 +23,8 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { SOURCE_CATALOG } from '../types/connectors';
-import type { ConnectRequest, ConnectorMeta, SyncStatus, OAuthSetupInfo } from '../types/connectors';
-import { listConnectors, connectSource, disconnectSourceUntilComplete, getConnector, getSyncStatus, triggerSync, startServerOAuth } from '../lib/connectors-api';
+import type { AutoSyncJob, AutoSyncStatus, ConnectRequest, ConnectorInfo, ConnectorMeta, SyncStatus, OAuthSetupInfo } from '../types/connectors';
+import { listConnectors, connectSource, disconnectSourceUntilComplete, getAutoSyncStatus, getConnector, getSyncStatus, triggerSync, startServerOAuth } from '../lib/connectors-api';
 
 // ---------------------------------------------------------------------------
 // Inline connect form (reused from AgentsPage pattern)
@@ -648,6 +648,7 @@ function formatBacklogRange(iso: string | null | undefined): string | null {
 
 export function SyncStatusDisplay({
   chunks,
+  documents,
   sync,
   unitLabel,
   connectorId,
@@ -655,6 +656,7 @@ export function SyncStatusDisplay({
   onSyncTriggered,
 }: {
   chunks: number;
+  documents?: number;
   sync: SyncStatus | undefined;
   unitLabel: string;
   connectorId: string;
@@ -716,11 +718,8 @@ export function SyncStatusDisplay({
     );
   }
 
-  // Treat the SyncEngine's checkpointed items_synced as the source of
-  // truth for "total indexed" — `chunks` from listConnectors counts
-  // embedding chunks (often != source items) and the checkpoint is what
-  // both the syncing and idle branches need to display consistently.
-  const totalIndexed = sync?.items_synced ?? chunks;
+  // Distinct source documents are authoritative; checkpoints may count chunks.
+  const totalIndexed = documents ?? sync?.items_synced ?? chunks;
   const itemsTotal = sync?.items_total ?? 0;
   const backlogRange = formatBacklogRange(sync?.oldest_item_date);
   // "Complete inbox" — the user has indexed everything reachable. Only
@@ -835,7 +834,56 @@ export function SyncStatusDisplay({
   );
 }
 
-function DataSourcesSection() {
+/** Which auto-sync job feeds an imported source. */
+function importJobFor(connectorId: string): string {
+  if (['imessage', 'apple_notes', 'apple_contacts', 'apple_calendar'].includes(connectorId)) return 'apple';
+  return connectorId;
+}
+
+function agoLabel(epochSeconds?: number | null): string | null {
+  if (!epochSeconds) return null;
+  return formatTimeAgo(new Date(epochSeconds * 1000).toISOString());
+}
+
+/** Auto-sync state line shown under each connected source. */
+function AutoSyncLine({ job }: { job: AutoSyncJob }) {
+  const last = agoLabel(job.last_success);
+  let text: string;
+  let color = 'var(--color-text-tertiary)';
+  if (job.state === 'syncing') text = 'Auto-sync running now…';
+  else if (job.state === 'error') {
+    text = `Auto-sync failed${job.failures && job.failures > 1 ? ` ${job.failures}× in a row` : ''}: ${job.error || 'unknown error'}`;
+    color = 'var(--color-error)';
+  } else if (job.state === 'unavailable') text = job.detail || 'Fresh import unavailable right now';
+  else text = last ? `Auto-sync · last successful ${last}` : 'Auto-sync scheduled';
+  if (job.state !== 'error' && job.state !== 'unavailable' && last && job.state === 'syncing') {
+    text += ` (last successful ${last})`;
+  }
+  return <div style={{ fontSize: 11, color, marginTop: 4 }}>{text}</div>;
+}
+
+/** Status for data imported from another device (e.g. Apple data from the Mac). */
+function ImportedSourceStatus({
+  documents, unitLabel, lastIndexed, job,
+}: {
+  documents: number;
+  unitLabel: string;
+  lastIndexed?: string | null;
+  job?: AutoSyncJob;
+}) {
+  const changed = formatTimeAgo(lastIndexed);
+  return (
+    <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 2 }}>
+      <span style={{ color: 'var(--color-success)' }}>
+        {documents.toLocaleString()} {unitLabel}
+      </span>
+      {' '}· imported from your Mac{changed ? ` · last change ${changed}` : ''}
+      {job && <AutoSyncLine job={job} />}
+    </div>
+  );
+}
+
+export function DataSourcesSection({ showSetup = false }: { showSetup?: boolean }) {
   const cachedConnectors = useAppStore((s) => s.cachedConnectors);
   const setCachedConnectors = useAppStore((s) => s.setCachedConnectors);
   const connectors = cachedConnectors ?? [];
@@ -856,7 +904,11 @@ function DataSourcesSection() {
           display_name: c.display_name,
           connected: c.connected,
           chunks: (c as any).chunks || 0,
+          documents: c.documents,
           auth_type: c.auth_type,
+          connection_kind: c.connection_kind,
+          import_status: (c.import_status as Record<string, unknown> | null) ?? null,
+          last_indexed_change: c.last_indexed_change ?? null,
         })),
       );
     } catch {
@@ -867,8 +919,21 @@ function DataSourcesSection() {
   const setConnectors = setCachedConnectors;
 
   // Poll sync status for connected sources
+  const [autoSyncJobs, setAutoSyncJobs] = useState<Record<string, AutoSyncJob>>({});
+  useEffect(() => {
+    let active = true;
+    const refresh = () =>
+      getAutoSyncStatus()
+        .then((s) => active && setAutoSyncJobs(Object.fromEntries(s.jobs.map((j) => [j.id, j]))))
+        .catch(() => {});
+    refresh();
+    const timer = setInterval(refresh, 15000);
+    return () => { active = false; clearInterval(timer); };
+  }, []);
+
   const loadSyncStatuses = useCallback(async () => {
-    const connected = connectors.filter((c) => c.connected);
+    // Imported sources (e.g. from the Mac) have no live connector here.
+    const connected = connectors.filter((c) => c.connected && c.connection_kind !== 'imported');
     const statuses: Record<string, SyncStatus> = {};
     await Promise.all(
       connected.map(async (c) => {
@@ -981,6 +1046,7 @@ function DataSourcesSection() {
             display_name: c.display_name,
             connected: c.connected,
             chunks: (c as any).chunks || 0,
+          documents: c.documents,
             auth_type: c.auth_type,
           })));
           break;
@@ -1038,7 +1104,7 @@ function DataSourcesSection() {
   })();
 
   const connected = unifiedConnectors.filter((c) => c.connected);
-  const notConnectedBase = unifiedConnectors.filter((c) => !c.connected);
+  const notConnectedBase = unifiedConnectors.filter((c) => !c.connected && !(c.chunks && ['imessage', 'apple_notes', 'apple_contacts', 'apple_calendar'].includes(c.connector_id)));
   // Always show the upload card in the not-connected list (it has no backend connector)
   const uploadEntry = { connector_id: 'upload', display_name: 'Upload / Paste', connected: false, chunks: 0, auth_type: 'local' };
   const notConnected = notConnectedBase.some((c) => c.connector_id === 'upload')
@@ -1104,21 +1170,34 @@ function DataSourcesSection() {
                     <div className="font-semibold" style={{ fontSize: 14, fontWeight: 600, color: 'var(--color-text)' }}>
                       {meta?.display_name ?? c.display_name}
                     </div>
-                    <SyncStatusDisplay
-                      chunks={c.chunks}
-                      sync={sync}
-                      unitLabel={unit}
-                      connectorId={c.connector_id}
-                      disabled={connectorActionsBusy}
-                      onSyncTriggered={loadConnectors}
-                    />
+                    {c.connection_kind === 'imported' ? (
+                      <ImportedSourceStatus
+                        documents={c.documents ?? 0}
+                        unitLabel={unit}
+                        lastIndexed={c.last_indexed_change}
+                        job={autoSyncJobs[importJobFor(c.connector_id)]}
+                      />
+                    ) : (
+                      <SyncStatusDisplay
+                        chunks={c.chunks}
+                        documents={c.documents}
+                        sync={sync}
+                        unitLabel={unit}
+                        connectorId={c.connector_id}
+                        disabled={connectorActionsBusy}
+                        onSyncTriggered={loadConnectors}
+                      />
+                    )}
+                    {c.connection_kind !== 'imported' && autoSyncJobs[c.connector_id] && (
+                      <AutoSyncLine job={autoSyncJobs[c.connector_id]} />
+                    )}
                     {disconnectError?.id === c.connector_id && (
                       <div style={{ fontSize: 11, color: 'var(--color-error)', marginTop: 4 }}>
                         Disconnect failed: {disconnectError.message}
                       </div>
                     )}
                   </div>
-                  <button
+                  {c.connection_kind !== 'imported' && <button
                     onClick={() => handleDisconnect(c.connector_id)}
                     disabled={connectorActionsBusy}
                     className="hud-label"
@@ -1136,7 +1215,7 @@ function DataSourcesSection() {
                     {disconnectingId === c.connector_id
                       ? sync?.state === 'stopping' ? 'Cleaning up…' : 'Disconnecting…'
                       : sync?.state === 'stopping' ? 'Finish disconnect' : 'Disconnect'}
-                  </button>
+                  </button>}
                 </div>
               </div>
             );
@@ -1146,7 +1225,7 @@ function DataSourcesSection() {
       )}
 
       {/* Not connected list */}
-      {notConnected.length > 0 && (
+      {showSetup && notConnected.length > 0 && (
         <section>
           <div className="hud-label mb-2 flex items-center gap-2">
             <span style={{ display: 'inline-block', width: 6, height: 6, borderRadius: 999, background: 'var(--color-text-tertiary)' }} />
@@ -2293,6 +2372,26 @@ function MemorySection() {
 // Main page
 // ---------------------------------------------------------------------------
 
+function AutoSyncSummary() {
+  const [status, setStatus] = useState<AutoSyncStatus | null>(null);
+  useEffect(() => {
+    let active = true;
+    const refresh = () => getAutoSyncStatus().then((s) => active && setStatus(s)).catch(() => {});
+    refresh();
+    const timer = setInterval(refresh, 15000);
+    return () => { active = false; clearInterval(timer); };
+  }, []);
+  if (!status?.available) return null;
+  const minutes = Math.round((status.interval_seconds ?? 600) / 60);
+  const failing = status.jobs.filter((j) => j.state === 'error');
+  return (
+    <p className="text-xs mb-4" style={{ color: failing.length ? 'var(--color-error)' : 'var(--color-text-secondary)' }}>
+      {status.running ? `Auto-sync on · every ${minutes} min` : 'Auto-sync not running (start the Jarvis service)'}
+      {failing.length > 0 && ` · ${failing.length} source${failing.length > 1 ? 's' : ''} failing: ${failing.map((j) => j.label).join(', ')}`}
+    </p>
+  );
+}
+
 export function DataSourcesPage() {
   const [agents, setAgents] = useState<ManagedAgent[]>([]);
   const [activeTab, setActiveTab] = useState<'sources' | 'messaging' | 'memory'>('sources');
@@ -2381,7 +2480,7 @@ export function DataSourcesPage() {
       </div>
 
       <div>
-        {activeTab === 'sources' && <DataSourcesSection />}
+        {activeTab === 'sources' && <><AutoSyncSummary /><DataSourcesSection /></>}
         {activeTab === 'messaging' && (
           firstAgent ? (
             <MessagingSection agentId={firstAgent.id} />

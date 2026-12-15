@@ -40,7 +40,32 @@ export interface ConnectorInfo {
   auth_url?: string;
   mcp_tools?: string[];
   chunks?: number;
+  documents?: number;
+  last_indexed_change?: string | null;
   oauth_setup?: OAuthSetupInfo | null;
+  /** "native" = connected here; "imported" = data imported from another device (e.g. your Mac). */
+  connection_kind?: 'native' | 'imported' | 'none';
+  import_status?: AutoSyncJob | Record<string, unknown> | null;
+}
+
+export interface AutoSyncJob {
+  id: string;
+  label: string;
+  kind: 'connector' | 'importer';
+  state: 'pending' | 'syncing' | 'ok' | 'error' | 'unavailable' | 'unknown';
+  last_success?: number | null;
+  last_attempt?: number | null;
+  next_run?: number;
+  failures?: number;
+  error?: string;
+  detail?: string;
+}
+
+export interface AutoSyncStatus {
+  available: boolean;
+  running: boolean;
+  interval_seconds?: number;
+  jobs: AutoSyncJob[];
 }
 
 export interface SyncStatus {
@@ -505,11 +530,11 @@ export const SOURCE_CATALOG: ConnectorMeta[] = [
         label: 'Click the "Permissions" tab at the top. Check "files.metadata.read" and "files.content.read" → click "Submit" at the bottom to save',
       },
       {
-        label: 'Go back to the "Settings" tab. Under "OAuth 2", find "Generated access token" and click "Generate". Copy the token and paste it below',
+        label: 'Register the local OAuth callback URL shown in Jarvis, then paste App key:App secret below. Continue through Dropbox consent for renewable access.',
       },
     ],
     inputFields: [
-      { name: 'token', placeholder: 'Access token (sl.u...)', type: 'password' },
+      { name: 'token', placeholder: 'App key:App secret or access token', type: 'password' },
     ],
   },
   {

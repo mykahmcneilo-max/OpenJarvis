@@ -17,13 +17,17 @@ import {
   Loader2,
   ScrollText,
   Database,
+  LayoutDashboard,
 } from 'lucide-react';
 import { ConversationList } from './ConversationList';
+import { RudyNavigation } from './RudyNavigation';
+import { CHAT_PATH, RUDY_BUILD } from '../../lib/rudy-build';
 import { useAppStore } from '../../lib/store';
 
 export function Sidebar() {
   const navigate = useNavigate();
   const location = useLocation();
+  const showChatTools = !RUDY_BUILD || location.pathname === CHAT_PATH;
   const [searchQuery, setSearchQuery] = useState('');
 
   const sidebarOpen = useAppStore((s) => s.sidebarOpen);
@@ -45,16 +49,17 @@ export function Sidebar() {
   const handleNewChat = () => {
     // Don't create a new chat if the current one is empty
     if (messages.length === 0) {
-      navigate('/');
+      navigate(CHAT_PATH);
       return;
     }
     createConversation(selectedModel);
-    navigate('/');
+    navigate(CHAT_PATH);
   };
 
   const navItems = [
-    { path: '/', icon: MessageSquare, label: 'Chat' },
+    { path: CHAT_PATH, icon: MessageSquare, label: 'Chat' },
     { path: '/dashboard', icon: BarChart3, label: 'Dashboard' },
+    { path: '/rudy', icon: LayoutDashboard, label: 'RUDY Command' },
     { path: '/data-sources', icon: Database, label: 'Data Sources' },
     { path: '/agents', icon: Bot, label: 'Agents' },
     { path: '/logs', icon: ScrollText, label: 'Logs' },
@@ -68,6 +73,7 @@ export function Sidebar() {
       {!sidebarOpen && (
         <button
           onClick={toggleSidebar}
+          aria-label={RUDY_BUILD ? 'Open sidebar' : undefined}
           className="fixed top-3 left-3 z-30 p-2 rounded-lg transition-colors cursor-pointer"
           style={{ color: 'var(--color-text-secondary)', background: 'var(--color-bg-secondary)' }}
           onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-bg-tertiary)')}
@@ -78,6 +84,7 @@ export function Sidebar() {
       )}
 
       <aside
+        inert={RUDY_BUILD && !sidebarOpen}
         className={`
           flex flex-col h-full shrink-0 transition-all duration-200 ease-in-out overflow-hidden
           fixed md:relative z-30
@@ -95,6 +102,7 @@ export function Sidebar() {
           <div className="flex items-center justify-between px-3 pt-3 pb-2">
             <button
               onClick={toggleSidebar}
+              aria-label={RUDY_BUILD ? 'Close sidebar' : undefined}
               className="p-2 rounded-lg transition-colors cursor-pointer"
               style={{ color: 'var(--color-text-secondary)' }}
               onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-bg-tertiary)')}
@@ -113,7 +121,7 @@ export function Sidebar() {
               >
                 <ThemeIcon size={16} />
               </button>
-              <button
+              {showChatTools && <button
                 onClick={handleNewChat}
                 className="p-2 rounded-lg transition-colors cursor-pointer"
                 style={{ color: 'var(--color-text-secondary)' }}
@@ -122,10 +130,11 @@ export function Sidebar() {
                 title="New chat"
               >
                 <Plus size={18} />
-              </button>
+              </button>}
             </div>
           </div>
 
+          {showChatTools && <>
           {/* Model badge */}
           <button
             onClick={() => setCommandPaletteOpen(true)}
@@ -190,8 +199,10 @@ export function Sidebar() {
           <div className="flex-1 overflow-y-auto px-2">
             <ConversationList searchQuery={searchQuery} />
           </div>
+          </>}
 
           {/* Bottom nav */}
+          {RUDY_BUILD ? <div className="overflow-y-auto"><RudyNavigation /></div> : (
           <nav className="px-2 pb-3 pt-2 flex flex-col gap-0.5" style={{ borderTop: '1px solid var(--color-border)' }}>
             {navItems.map((item) => {
               const isActive = location.pathname === item.path;
@@ -228,6 +239,7 @@ export function Sidebar() {
               );
             })}
           </nav>
+          )}
         </div>
       </aside>
     </>

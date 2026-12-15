@@ -1,13 +1,8 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { Routes, Route } from 'react-router';
-import { Layout } from './components/Layout';
-import { ChatPage } from './pages/ChatPage';
-import { DashboardPage } from './pages/DashboardPage';
-import { SettingsPage } from './pages/SettingsPage';
-import { GetStartedPage } from './pages/GetStartedPage';
-import { AgentsPage } from './pages/AgentsPage';
-import { DataSourcesPage } from './pages/DataSourcesPage';
-import { LogsPage } from './pages/LogsPage';
+import { AppRoutes } from './AppRoutes';
+
+// RUDY Command desktop build: skips the OpenJarvis backend setup (no uv sync, no second server).
+const RUDY_BUILD = import.meta.env.VITE_RUDY_COMMAND === '1';
 import { CommandPalette } from './components/CommandPalette';
 import { SetupScreen } from './components/SetupScreen';
 import { Toaster } from './components/ui/sonner';
@@ -19,7 +14,7 @@ import { track, hashId } from './lib/analytics';
 import { offerAnalyticsChoice } from './lib/analytics-invitation';
 
 export default function App() {
-  const [setupDone, setSetupDone] = useState(!isTauri());
+  const [setupDone, setSetupDone] = useState(!isTauri() || RUDY_BUILD);
   const handleSetupReady = useCallback(() => {
     setSetupDone(true);
     // Only fire once per install — guard against setup screen re-appearing
@@ -128,7 +123,7 @@ export default function App() {
   }, [optInEnabled, optInDisplayName, optInEmail, optInAnonId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Wait for desktop setup before fetching identity or marking the dialog seen.
-  useEffect(() => offerAnalyticsChoice({
+  useEffect(() => RUDY_BUILD ? undefined : offerAnalyticsChoice({
     ready: setupDone,
     sharingModalSeen: optInModalSeen,
     open: () => setOptInModalOpen(true),
@@ -191,20 +186,10 @@ export default function App() {
   return (
     <>
       <UpdateChecker />
-      <Routes>
-        <Route element={<Layout />}>
-          <Route index element={<ChatPage />} />
-          <Route path="dashboard" element={<DashboardPage />} />
-          <Route path="settings" element={<SettingsPage />} />
-          <Route path="get-started" element={<GetStartedPage />} />
-          <Route path="data-sources" element={<DataSourcesPage />} />
-          <Route path="agents" element={<AgentsPage />} />
-          <Route path="logs" element={<LogsPage />} />
-        </Route>
-      </Routes>
+      <AppRoutes />
       <Toaster position="bottom-right" />
       {commandPaletteOpen && <CommandPalette />}
-      {optInModalOpen && (
+      {optInModalOpen && !RUDY_BUILD && (
         <OptInModal onClose={() => setOptInModalOpen(false)} />
       )}
     </>

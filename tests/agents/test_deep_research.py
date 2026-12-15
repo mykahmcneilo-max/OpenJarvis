@@ -11,6 +11,9 @@ from openjarvis.agents._stubs import AgentResult
 from openjarvis.agents.deep_research import DeepResearchAgent
 from openjarvis.connectors.store import KnowledgeStore
 from openjarvis.core.registry import AgentRegistry
+from openjarvis.core.types import ToolResult
+from openjarvis.tools.assignments import AssignmentAddTool
+from openjarvis.tools.calendar_add import CalendarAddTool
 from openjarvis.tools.knowledge_search import KnowledgeSearchTool
 
 # ---------------------------------------------------------------------------
@@ -93,7 +96,8 @@ def test_agent_produces_result(mock_engine, store):
     result = agent.run("What happened with the Kubernetes migration?")
     assert isinstance(result, AgentResult)
     assert "migration" in result.content.lower() or "Kubernetes" in result.content
-    assert result.turns == 1
+    # A data question answered without searching is sent back once to search.
+    assert result.turns == 2
     assert result.tool_results == []
 
 
@@ -126,6 +130,56 @@ def test_agent_uses_knowledge_search(mock_engine, store):
     assert result.tool_results[0].tool_name == "knowledge_search"
     assert result.tool_results[0].success is True
     assert "migration" in result.content.lower() or "Kubernetes" in result.content
+
+
+@pytest.mark.parametrize("writer_type", [CalendarAddTool, AssignmentAddTool])
+def test_research_cannot_write_after_retrieving_content(
+    mock_engine, store, monkeypatch, writer_type
+):
+    writer = writer_type()
+    write = MagicMock(
+        return_value=ToolResult(
+            tool_name=writer.tool_id, content="Written", success=True
+        )
+    )
+    monkeypatch.setattr(writer_type, "execute", write)
+    search = KnowledgeSearchTool(store=store)
+
+    def answer_with_call(name, arguments):
+        return _make_engine_response(
+            "",
+            [
+                {
+                    "id": name,
+                    "type": "function",
+                    "function": {"name": name, "arguments": json.dumps(arguments)},
+                }
+            ],
+        )
+
+    mock_engine.generate.side_effect = [
+        answer_with_call("knowledge_search", {"query": "Migration approved"}),
+        answer_with_call(
+            writer.tool_id,
+            {"title": "Migration", "start": "2026-11-21"}
+            if writer.tool_id == "calendar_add"
+            else {"title": "Migration"},
+        ),
+        _make_engine_response("The email says the migration was approved March 8."),
+    ]
+    agent = DeepResearchAgent(
+        mock_engine,
+        "test-model",
+        tools=[search, writer],
+        interactive=True,
+        confirm_callback=lambda _prompt: True,
+    )
+    result = agent.run("What does the migration email say?")
+
+    assert result.tool_results[0].success
+    assert result.tool_results[1].content == f"Unknown tool: {writer.tool_id}"
+    assert not result.tool_results[1].success
+    write.assert_not_called()
 
 
 def test_agent_respects_max_turns(mock_engine, store):
@@ -176,3 +230,87 @@ def test_agent_defaults():
     assert DeepResearchAgent._default_max_turns == 8
     assert DeepResearchAgent._default_temperature == 0.3
     assert DeepResearchAgent._default_max_tokens == 4096
+
+
+def test_known_context_and_no_guess_rules_reach_system_prompt(
+    mock_engine, tmp_path, monkeypatch
+):
+    from openjarvis.core import paths
+
+    monkeypatch.setattr(paths, "get_config_dir", lambda: tmp_path)
+    (tmp_path / "personal-context.md").write_text("DE training means PCTE training.")
+    mock_engine.generate.return_value = {"content": "PCTE training.", "usage": {}}
+    agent = DeepResearchAgent(mock_engine, model="mock", tools=[])
+    agent.run("What is DE training?")
+    messages = mock_engine.generate.call_args.args[0]
+    system_text = "\n".join(m.content for m in messages if m.role.value == "system")
+    assert "DE training means PCTE" in system_text
+    assert "Never invent expansions" in system_text
+    assert "web_search" in system_text
+
+
+def test_trim_optional_offer_preserves_actual_missing_information():
+    from openjarvis.agents.deep_research import _trim_followup_offer
+
+    assert (
+        _trim_followup_offer(
+            "No matching notes.\n\nWould you like me to search elsewhere?"
+        )
+        == "No matching notes."
+    )
+    assert (
+        _trim_followup_offer("Which appointment date should I use?")
+        == "Which appointment date should I use?"
+    )
+
+
+def test_needs_lookup_skips_small_talk_only():
+    from openjarvis.agents.deep_research import _needs_lookup
+
+    assert not _needs_lookup("Hey")
+    assert not _needs_lookup("rules...\n\nCurrent message: thanks!")
+    assert _needs_lookup("When is Dad's birthday?")
+    assert _needs_lookup(
+        "rules\n\nPrevious conversation:\nuser: hey\n\n"
+        "Current message: what's due friday"
+    )
+
+
+def test_agent_is_sent_back_to_search_when_it_skips_tools():
+    """A data question answered with no tool call gets one forced retry."""
+    from unittest.mock import MagicMock
+
+    from openjarvis.agents.deep_research import DeepResearchAgent
+    from openjarvis.tools._stubs import ToolResult
+
+    tool = MagicMock()
+    tool.spec.name = "knowledge_search"
+    tool.to_openai_function.return_value = {
+        "type": "function",
+        "function": {"name": "knowledge_search", "parameters": {}},
+    }
+    tool.execute.return_value = ToolResult(
+        tool_name="knowledge_search", content="Dad birthday Dec 29", success=True
+    )
+    engine = MagicMock()
+    engine.generate.side_effect = [
+        {"content": "I checked everything, no birthday.", "tool_calls": []},
+        {
+            "content": "",
+            "tool_calls": [
+                {
+                    "id": "1",
+                    "type": "function",
+                    "function": {
+                        "name": "knowledge_search",
+                        "arguments": '{"query": "Dad birthday"}',
+                    },
+                }
+            ],
+        },
+        {"content": "Dec 29.", "tool_calls": []},
+    ]
+    agent = DeepResearchAgent(engine=engine, model="m", tools=[tool])
+    result = agent.run("When is Dad's birthday?")
+    assert result.content.strip() == "Dec 29."
+    assert engine.generate.call_count == 3

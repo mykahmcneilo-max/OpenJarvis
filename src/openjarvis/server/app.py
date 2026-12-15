@@ -33,6 +33,25 @@ _MANAGED_SHUTDOWN_GRACE_SECONDS = 0.25
 _MANAGED_SHUTDOWN_DRAIN_SECONDS = 10.0
 
 
+def _start_text_scheduler(app: FastAPI, channel: Any) -> None:
+    """Reminders, morning brief and evening wrap-up by iMessage (owner number only)."""
+    if getattr(app.state, "text_scheduler", None) is not None:
+        return
+    from openjarvis.server.notify_routes import _owner_numbers
+    from openjarvis.server.text_assistant import TextScheduler
+
+    def _send(text: str) -> bool:
+        ok = False
+        for number in _owner_numbers():
+            try:
+                ok = bool(channel.send_message(number, text).get("ok")) or ok
+            except Exception:
+                logger.warning("text scheduler send failed")
+        return ok
+
+    app.state.text_scheduler = TextScheduler(_send).start()
+
+
 def _restore_sendblue_bindings(app: FastAPI) -> None:
     """Restore SendBlue channel bindings from the database on startup.
 
@@ -45,6 +64,22 @@ def _restore_sendblue_bindings(app: FastAPI) -> None:
         if mgr is None:
             return
 
+        # Register EVERY SendBlue binding's channel for webhook verification;
+        # the first one also gets wired into the ChannelBridge below.
+        from openjarvis.channels.sendblue import SendBlueChannel
+
+        all_channels = []
+        for agent in mgr.list_agents():
+            agent_id = agent.get("id", agent.get("agent_id", ""))
+            for b in mgr.list_channel_bindings(agent_id):
+                if b.get("channel_type") != "sendblue":
+                    continue
+                ch = SendBlueChannel.from_binding_config(b.get("config", {}))
+                if ch._api_key_id and ch._api_secret_key:
+                    ch.connect()
+                    all_channels.append(ch)
+        app.state.sendblue_channels = all_channels
+
         # Check all agents for sendblue bindings
         for agent in mgr.list_agents():
             agent_id = agent.get("id", agent.get("agent_id", ""))
@@ -52,20 +87,12 @@ def _restore_sendblue_bindings(app: FastAPI) -> None:
             for b in bindings:
                 if b.get("channel_type") != "sendblue":
                     continue
-                config = b.get("config", {})
-                api_key_id = config.get("api_key_id", "")
-                api_secret_key = config.get("api_secret_key", "")
-                from_number = config.get("from_number", "")
-                if not api_key_id or not api_secret_key:
-                    continue
-
                 from openjarvis.channels.sendblue import SendBlueChannel
 
-                sb = SendBlueChannel(
-                    api_key_id=api_key_id,
-                    api_secret_key=api_secret_key,
-                    from_number=from_number,
-                )
+                sb = SendBlueChannel.from_binding_config(b.get("config", {}))
+                from_number = sb._from_number
+                if not sb._api_key_id or not sb._api_secret_key:
+                    continue
                 sb.connect()
                 app.state.sendblue_channel = sb
 
@@ -119,6 +146,7 @@ def _restore_sendblue_bindings(app: FastAPI) -> None:
                         agent_manager=mgr,
                         deep_research_agent=dr_agent,
                     )
+                _start_text_scheduler(app, sb)
 
                 logger.info(
                     "Restored SendBlue channel binding: %s",
@@ -154,6 +182,41 @@ class _NoCacheStaticFiles(StaticFiles):
             await send(message)
 
         await super().__call__(scope, receive, _send_with_headers)
+
+
+def _mount_rudy(app: FastAPI, config=None) -> None:
+    """Mount the RUDY Command API at /v1/rudy when ``[rudy] enabled`` (default off).
+
+    Scoped to the prefix: loopback Host only, foreign Origin refused, per-session
+    X-RUDY-Token on every mutation (see openjarvis.rudy.router.make_guard). Global
+    CORS is not touched. Background work starts with the app, not at import.
+    """
+    try:
+        from openjarvis.core.config import load_config
+
+        cfg = config if config is not None else load_config()
+        if not getattr(getattr(cfg, "rudy", None), "enabled", False):
+            return
+        from openjarvis.rudy import router as rudy_router
+
+        prefix = "/v1/rudy"
+        app.include_router(
+            rudy_router.create_rudy_router(guard=rudy_router.make_guard(prefix)),
+            prefix=prefix,
+        )
+        # Phase 8: the standalone :8765 server still owns the worker and the
+        # auto-approve loop on the shared RUDY_HOME; a second copy here would
+        # claim the same jobs. Opt in with RUDY_JARVIS_BACKGROUND=1 (phase 9).
+        def _rudy_startup() -> None:
+            if os.environ.get("RUDY_JARVIS_BACKGROUND", "0") == "1":
+                rudy_router.ensure_background()
+            else:
+                logger.info("RUDY background left to the standalone server")
+
+        app.on_event("startup")(_rudy_startup)
+        logger.info("RUDY API mounted at %s", prefix)
+    except Exception as exc:  # never take Jarvis down for the optional router
+        logger.warning("RUDY router not mounted: %s", exc)
 
 
 def create_app(
@@ -481,11 +544,38 @@ def create_app(
     app.include_router(create_digest_router())
     app.include_router(upload_router)
     app.include_router(research_router)
+    from openjarvis.server.notify_routes import create_notify_router
+
+    app.include_router(create_notify_router())
     app.include_router(analytics_router)
     include_all_routes(app)
 
+    _mount_rudy(app, config)
+
     # Restore SendBlue channel bindings from database on startup
     _restore_sendblue_bindings(app)
+
+    @app.get("/v1/sync/status")
+    async def auto_sync_status():
+        """Auto-sync state per source (last success, state, error, next run)."""
+        import json as _json
+
+        svc = getattr(app.state, "auto_sync", None)
+        if svc is not None:
+            return {**svc.snapshot(), "available": True}
+        from openjarvis.core.paths import get_config_dir
+
+        path = get_config_dir() / "auto_sync.json"
+        try:
+            raw = _json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {"available": False, "running": False, "jobs": []}
+        return {
+            "available": True,
+            "running": False,
+            "interval_seconds": raw.get("interval_seconds"),
+            "jobs": list(raw.get("jobs", {}).values()),
+        }
 
     # Add security headers middleware
     try:

@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+import threading
 import time
 import uuid
 from datetime import datetime, timezone
@@ -171,7 +172,29 @@ class KnowledgeStore(MemoryBackend):
 
         self._conn = sqlite3.connect(self._db_path, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
+        # Searches get one read-only connection per thread, so a long sync
+        # write on ``self._conn`` can't make them wait (WAL readers never
+        # block on the writer). An in-memory DB can't be reopened, so it
+        # keeps the single connection.
+        self._readers = threading.local()
+        self._reader_conns: List[sqlite3.Connection] = []
+        self._reader_lock = threading.Lock()
         self._setup()
+
+    def _read_conn(self) -> sqlite3.Connection:
+        """This thread's read-only connection (the writer for :memory:)."""
+        if self._db_path == ":memory:":
+            return self._conn
+        conn = getattr(self._readers, "conn", None)
+        if conn is None:
+            uri = f"{Path(self._db_path).resolve().as_uri()}?mode=ro"
+            conn = sqlite3.connect(uri, uri=True, check_same_thread=False)
+            conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA busy_timeout=5000;")
+            self._readers.conn = conn
+            with self._reader_lock:
+                self._reader_conns.append(conn)
+        return conn
 
     def __enter__(self) -> "KnowledgeStore":
         return self
@@ -365,8 +388,6 @@ class KnowledgeStore(MemoryBackend):
         # as apostrophes, hyphens and question marks is otherwise parsed as
         # query syntax and can turn a matching search into an empty result.
         terms = re.findall(r"\w+", query)
-        if not terms:
-            return []
         fts_query = " OR ".join(f'"{term}"' for term in terms)
 
         def _clean_str(val: Optional[str]) -> Optional[str]:
@@ -410,6 +431,23 @@ class KnowledgeStore(MemoryBackend):
             filters.append("kc.timestamp <= ?")
             params.append(until_str)
 
+        # No keywords: a filter-only listing ("this week's calendar") returns
+        # the matching chunks in time order instead of nothing. Without any
+        # narrowing filter there is nothing meaningful to list.
+        if not terms:
+            if not filters:
+                return []
+            filters.append("kc.deleted_at IS NULL")
+            listing_sql = f"""
+                SELECT kc.id, kc.content, kc.source, kc.metadata, 1.0 AS score
+                FROM knowledge_chunks kc
+                WHERE {" AND ".join(filters)}
+                ORDER BY kc.timestamp ASC
+                LIMIT ?
+            """
+            rows = self._read_conn().execute(listing_sql, params + [top_k]).fetchall()
+            return self._rows_to_results(rows)
+
         # Always exclude tombstoned rows.
         filters.append("kc.deleted_at IS NULL")
 
@@ -432,7 +470,11 @@ class KnowledgeStore(MemoryBackend):
         """
 
         try:
-            rows = self._conn.execute(sql, [fts_query] + params + [top_k]).fetchall()
+            rows = (
+                self._read_conn()
+                .execute(sql, [fts_query] + params + [top_k])
+                .fetchall()
+            )
         except sqlite3.OperationalError as exc:
             # Only malformed FTS expressions are empty searches. Other SQLite
             # failures must reach callers rather than masquerade as no matches.
@@ -440,21 +482,7 @@ class KnowledgeStore(MemoryBackend):
                 return []
             raise
 
-        results: List[RetrievalResult] = []
-        for row in rows:
-            meta = json.loads(row["metadata"]) if row["metadata"] else {}
-            # Ensure chunk_id is always present in metadata (backfill for
-            # rows stored before this field was added to combined_meta).
-            if "chunk_id" not in meta:
-                meta["chunk_id"] = row["id"]
-            results.append(
-                RetrievalResult(
-                    content=row["content"],
-                    score=float(row["score"]),
-                    source=row["source"],
-                    metadata=meta,
-                )
-            )
+        results = self._rows_to_results(rows)
 
         get_event_bus().publish(
             EventType.MEMORY_RETRIEVE,
@@ -473,6 +501,25 @@ class KnowledgeStore(MemoryBackend):
         )
         return results
 
+    @staticmethod
+    def _rows_to_results(rows: Iterable[Any]) -> List[RetrievalResult]:
+        results: List[RetrievalResult] = []
+        for row in rows:
+            meta = json.loads(row["metadata"]) if row["metadata"] else {}
+            # Ensure chunk_id is always present in metadata (backfill for
+            # rows stored before this field was added to combined_meta).
+            if "chunk_id" not in meta:
+                meta["chunk_id"] = row["id"]
+            results.append(
+                RetrievalResult(
+                    content=row["content"],
+                    score=float(row["score"]),
+                    source=row["source"],
+                    metadata=meta,
+                )
+            )
+        return results
+
     def chunk_hashes(self, doc_id: str, source_id: str) -> Dict[int, str]:
         """Return ``{chunk_index: content_hash}`` for one document's body chunks.
 
@@ -488,6 +535,30 @@ class KnowledgeStore(MemoryBackend):
             (doc_id, source_id),
         ).fetchall()
         return {row[0]: row[1] or "" for row in rows}
+
+    def identity_matches(
+        self,
+        doc_id: str,
+        source_id: str,
+        title: str,
+        author: str,
+        participants: List[str],
+        participants_raw: List[str],
+    ) -> bool:
+        """Notice contact renames even when message text has not changed."""
+        rows = self._conn.execute(
+            "SELECT title, author, participants, participants_raw "
+            "FROM knowledge_chunks "
+            "WHERE doc_id = ? AND source_id = ?",
+            (doc_id, source_id),
+        ).fetchall()
+        return bool(rows) and all(
+            row[0] == title
+            and row[1] == author
+            and json.loads(row[2]) == participants
+            and json.loads(row[3]) == participants_raw
+            for row in rows
+        )
 
     def embedding_versions(self, doc_id: str, source_id: str) -> set[str]:
         """Return the distinct ``embedding_model_version`` values on a document's body.
@@ -575,11 +646,14 @@ class KnowledgeStore(MemoryBackend):
         return [r[0] for r in rows]
 
     def close(self) -> None:
-        """Close the underlying SQLite connection."""
-        try:
-            self._conn.close()
-        except Exception:
-            pass
+        """Close the writer and every per-thread read connection."""
+        with self._reader_lock:
+            conns, self._reader_conns = self._reader_conns, []
+        for conn in [*conns, self._conn]:
+            try:
+                conn.close()
+            except Exception:
+                pass
 
 
 __all__ = ["KnowledgeStore"]

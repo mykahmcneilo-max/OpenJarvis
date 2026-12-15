@@ -10,10 +10,10 @@ const OLLAMA_PORT: u16 = 11434;
 const JARVIS_PORT: u16 = 8000;
 #[cfg(not(all(target_os = "windows", target_arch = "aarch64")))]
 const DESKTOP_UV_SYNC_COMMAND: &str =
-    "uv sync --extra desktop --extra inference-cloud --extra inference-google --group desktop-native";
+    "uv sync --inexact --extra desktop --extra inference-cloud --extra inference-google --group desktop-native";
 #[cfg(all(target_os = "windows", target_arch = "aarch64"))]
 const DESKTOP_UV_SYNC_COMMAND: &str =
-    "uv sync --python cpython-3.12-windows-x86_64-none --extra desktop --extra inference-cloud --extra inference-google --group desktop-native";
+    "uv sync --inexact --python cpython-3.12-windows-x86_64-none --extra desktop --extra inference-cloud --extra inference-google --group desktop-native";
 
 /// Small, fast model used when startup needs a default Ollama tag.
 const STARTUP_MODEL: &str = "qwen3.5:4b";
@@ -1392,7 +1392,8 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
     // override from config instead of hard-coding JARVIS_PORT.
     {
         let client = reqwest::Client::builder()
-            .timeout(Duration::from_secs(2))
+            .no_proxy()
+            .timeout(Duration::from_secs(5))
             .build()
             .unwrap();
         match client
@@ -1529,6 +1530,7 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
     sync_cmd
         .args([
             "sync",
+            "--inexact",
             "--extra",
             "desktop",
             "--extra",
@@ -2163,6 +2165,13 @@ const MANAGED_CLOUD_KEY_NAMES: &[&str] = &[
     "OPENROUTER_API_KEY",
     "ATLASCLOUD_API_KEY",
     "MINIMAX_API_KEY",
+    "XAI_API_KEY",
+    "GROQ_API_KEY",
+    "CEREBRAS_API_KEY",
+    "MISTRAL_API_KEY",
+    "MOONSHOT_API_KEY",
+    "DEEPSEEK_API_KEY",
+    "GITHUB_MODELS_TOKEN",
     "TAVILY_API_KEY",
 ];
 
@@ -3373,6 +3382,20 @@ pub fn run() {
                 let _ = window.set_focus();
             }
         }))
+        .on_page_load(|window, _| {
+            // Native assets ship in the executable; a PWA cache can hide repairs.
+            let _ = window.eval(r#"
+                if ('serviceWorker' in navigator) {
+                    navigator.serviceWorker.getRegistrations().then(async registrations => {
+                        await Promise.all(registrations.map(r => r.unregister()));
+                        if (navigator.serviceWorker.controller && !sessionStorage.getItem('oj-native-cache-reset')) {
+                            sessionStorage.setItem('oj-native-cache-reset', '1');
+                            location.reload();
+                        }
+                    });
+                }
+            "#);
+        })
         .setup(move |app| {
             // System tray
             let show = MenuItemBuilder::with_id("show", "Show / Hide").build(app)?;

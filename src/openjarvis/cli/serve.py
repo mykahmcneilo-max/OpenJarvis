@@ -375,6 +375,24 @@ def serve(
         )
         sys.exit(1)
 
+    # Best-first failover ("jarvis-auto"): app chat, agents and iMessage all
+    # start at the best available model and move down the ranked list when
+    # one is out of credits or failing; the local model above is the last
+    # link. On when ~/.openjarvis/auto-failover exists (OPENJARVIS_AUTO_FAILOVER=0
+    # turns it off).
+    local_model_name = model_name
+    if (get_config_dir() / "auto-failover").exists() and os.environ.get(
+        "OPENJARVIS_AUTO_FAILOVER", "1"
+    ) != "0":
+        from openjarvis.engine.failover import AUTO_MODEL, FailoverEngine
+
+        engine = FailoverEngine(engine, local_model_name)
+        model_name = AUTO_MODEL
+        console.print(
+            f"  Models:    [cyan]{AUTO_MODEL}[/cyan] (best first, "
+            f"local {local_model_name} last)"
+        )
+
     # Set up the memory backend before resolving agent and channel tools so
     # storage/retrieval tools receive a live backend. ``context_from_memory``
     # controls only prompt-context injection, so disabling it must not leave
@@ -590,7 +608,7 @@ def serve(
         memory_service = build_memory_service(
             config,
             engine,
-            model_name,
+            local_model_name,  # background extraction stays local and free
             event_bus=bus,
         )
         if memory_service is not None:
@@ -824,6 +842,29 @@ def serve(
             "enabled on non-loopback interface. This allows any website to make "
             "authenticated requests to your instance."
         )
+
+    # Keep connected sources fresh (every 10 min, no overlap, resumes after
+    # restart). Set OPENJARVIS_AUTO_SYNC=0 to disable.
+    if os.environ.get("OPENJARVIS_AUTO_SYNC", "1") != "0":
+        try:
+            from pathlib import Path as _Path
+
+            from openjarvis.core.paths import get_config_dir as _config_dir
+            from openjarvis.server.auto_sync import AutoSync
+
+            local_host = (
+                "127.0.0.1" if bind_host in ("0.0.0.0", "::", "") else bind_host
+            )
+            auto_sync = AutoSync(
+                f"http://{local_host}:{bind_port}",
+                _config_dir(),
+                repo_dir=_Path.cwd(),
+            )
+            if auto_sync.start(initial_delay=60):
+                console.print("  Sync:   [cyan]every 10 min[/cyan]")
+            app.state.auto_sync = auto_sync
+        except Exception as exc:
+            logger.debug("Auto-sync not started: %s", exc)
 
     from openjarvis.server.daemon import run_server
 

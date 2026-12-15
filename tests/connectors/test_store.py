@@ -567,3 +567,73 @@ def test_context_manager_closes_on_exception(tmp_path: Path) -> None:
 
     with pytest.raises(sqlite3.ProgrammingError):
         ks._conn.execute("SELECT 1")
+
+
+def test_filter_only_listing_returns_matches_in_time_order(tmp_path):
+    """Empty query + filters lists matching chunks (e.g. this week's calendar)."""
+    from datetime import datetime
+
+    from openjarvis.connectors.store import KnowledgeStore
+
+    store = KnowledgeStore(str(tmp_path / "k.db"))
+    for day, title in ((19, "Dentist"), (17, "Gym"), (30, "Later")):
+        store.store(
+            f"{title} event",
+            source="gcalendar",
+            doc_id=f"cal:{day}",
+            timestamp=datetime(2026, 11, day),
+        )
+    store.store(
+        "Gym email", source="gmail", doc_id="m:1", timestamp=datetime(2026, 11, 18)
+    )
+
+    hits = store.retrieve(
+        "", top_k=10, source="gcalendar", since="2026-11-16", until="2026-11-23"
+    )
+    assert [h.content for h in hits] == ["Gym event", "Dentist event"]
+    assert store.retrieve("", top_k=10) == []
+
+
+# ---------------------------------------------------------------------------
+# Searches use their own read connection (iMessage search timeouts, 2026-11-22)
+# ---------------------------------------------------------------------------
+
+
+def test_retrieve_does_not_share_the_writer_connection(ks: KnowledgeStore) -> None:
+    """A sync batch still open on the writer must not leak into searches."""
+    import threading
+
+    _store(ks, content="sorry package jacket chocolates", source="imessage")
+    ks._conn.execute("BEGIN")
+    ks._conn.execute("DELETE FROM knowledge_chunks")
+    try:
+        found: list = []
+        t = threading.Thread(
+            target=lambda: found.extend(ks.retrieve("sorry package", top_k=3))
+        )
+        t.start()
+        t.join(timeout=10)
+        assert not t.is_alive(), "search blocked behind the open write"
+        assert [r.content for r in found] == ["sorry package jacket chocolates"]
+    finally:
+        ks._conn.rollback()
+
+
+def test_retrieve_sees_rows_committed_after_first_search(ks: KnowledgeStore) -> None:
+    _store(ks, content="first note about bowling", source="obsidian")
+    assert len(ks.retrieve("bowling")) == 1
+    _store(ks, content="second note about bowling", source="obsidian")
+    assert len(ks.retrieve("bowling")) == 2
+
+
+def test_retrieve_in_memory_store_still_works() -> None:
+    mem = KnowledgeStore(db_path=":memory:")
+    _store(mem, content="in memory bowling note", source="obsidian")
+    assert len(mem.retrieve("bowling")) == 1
+    mem.close()
+
+
+def test_knowledge_search_tool_allows_a_slow_large_index() -> None:
+    from openjarvis.tools.knowledge_search import KnowledgeSearchTool
+
+    assert KnowledgeSearchTool(store=None).spec.timeout_seconds >= 60

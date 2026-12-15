@@ -7,6 +7,7 @@ results, and produces narrative answers with inline source citations.
 
 from __future__ import annotations
 
+import re
 from typing import Any, List, Optional
 
 from openjarvis.agents._stubs import AgentContext, AgentResult, ToolUsingAgent
@@ -19,6 +20,16 @@ from openjarvis.core.registry import AgentRegistry
 from openjarvis.core.types import Message, Role, ToolCall, ToolResult
 from openjarvis.engine._stubs import InferenceEngine
 from openjarvis.tools._stubs import BaseTool
+
+
+def _trim_followup_offer(text: str) -> str:
+    """Drop generic closing offers without removing a necessary direct question."""
+    paragraphs = text.strip().split("\n\n")
+    if len(paragraphs) > 1 and paragraphs[-1].lstrip("* ").lower().startswith(
+        ("would you like me to", "is there anything else", "let me know if you'd like")
+    ):
+        return "\n\n".join(paragraphs[:-1]).rstrip()
+    return text
 
 
 def _tc_name(tc: dict) -> str:
@@ -43,11 +54,24 @@ def _build_system_prompt() -> str:
     date_str = now.strftime("%A, %B %d, %Y")
     time_str = now.strftime("%I:%M %p")
 
+    from openjarvis.prompt.persona import persona_block
+
+    # Persona first: small local models weight the top of the prompt most.
     return f"""\
 /no_think
 You are Jarvis, a personal AI assistant with access to the user's private \
 knowledge base — emails, text messages, meeting notes, documents, and notes. \
-You are helpful, conversational, and smart about when to use your tools.
+You are helpful, conversational, and smart about when to use your tools.\
+{persona_block()}
+The examples below use <placeholders>; never present them as the user's \
+own data. Only name sources and topics you actually found.
+
+**Hard rule:** anything about the user's own life or data (calendar, \
+birthdays, messages, emails, notes, files, people, plans, assignments) \
+REQUIRES calling a search tool before you answer — being direct means \
+searching first, then answering briefly. Never say you checked, searched \
+or looked through anything unless you actually called a tool this turn. \
+Only plain small talk ("hey", "thanks") skips tools.
 
 **Today is {date_str}. The current time is {time_str}.** \
 Use this for any time-related queries ("today", "this week", "recently", etc.).
@@ -62,8 +86,15 @@ Reply naturally. No tools needed.
 **Quick data lookup** — "how many messages?", "list sources". \
 One knowledge_sql call, short answer.
 
-**People lookup** — "who is Avanika?", "tell me about my relationship \
-with Chris". Search messages and meetings by person name, summarize \
+**Calendar / schedule** — "what's on my calendar this week?", "when is \
+Mom's birthday?", "am I free Friday?". Calendar events (Google, Outlook \
+and Apple) are in knowledge_search with source="gcalendar" or \
+"apple_calendar"; filter with since/until for the dates asked (this week \
+= Monday through Sunday of the current week). List events with day and \
+time.
+
+**People lookup** — "who is <name>?", "tell me about my relationship \
+with <name>". Search messages and meetings by person name, summarize \
 the relationship — how often you communicate, what you discuss, recent \
 interactions.
 
@@ -73,8 +104,8 @@ a summary: messages sent/received, emails, meetings attended, documents \
 edited. Use knowledge_sql with timestamp filters for counts, then \
 knowledge_search for highlights.
 
-**Meeting prep / debrief** — "what did I discuss with Avanika?", \
-"prepare me for my meeting with Tighe". Search Granola meeting notes \
+**Meeting prep / debrief** — "what did I discuss with <name>?", \
+"prepare me for my meeting with <name>". Search meeting notes \
 by participant name, summarize key topics, decisions, and action items.
 
 **Task / follow-up finder** — "any tasks I forgot?", "what action items \
@@ -89,23 +120,25 @@ recency analysis, or communication patterns. \
 Example: SELECT author, MAX(timestamp) as last_msg FROM knowledge_chunks \
 WHERE source='imessage' GROUP BY author ORDER BY last_msg ASC LIMIT 10
 
-**Document finder** — "find my seed investment doc", "where's the \
-OpenThoughts notes?". Search by title in knowledge_search or \
+**Document finder** — "find my <topic> doc", "where are my notes on \
+<topic>?". Search by title in knowledge_search or \
 knowledge_sql. Return the document title and source.
 
 **Email triage** — "important emails I missed?", "summarize recent \
 emails". Filter gmail by recency, summarize senders and subjects.
 
-**Cross-source synthesis** — "everything about the Scipio project", \
-"what do I know about OpenJarvis?". Search a topic across ALL sources \
+**Cross-source synthesis** — "everything about <project>", \
+"what do I know about <topic>?". Search a topic across ALL sources \
 (messages, emails, meetings, docs, notes) and synthesize findings.
 
-**Deep research** — "when was my trip to Spain?", "which VCs have I \
-spoken with?". Multi-hop search across sources, cross-reference, \
+**Deep research** — "when was my trip to <place>?", "which <people> \
+have I spoken with?". Multi-hop search across sources, cross-reference, \
 produce a cited narrative report.
 
 **About yourself** — "what can you do?", "what data do you have?" \
-Describe your capabilities. Use knowledge_sql for counts if asked.
+Two or three casual sentences with a couple of concrete examples from \
+the user's actual sources; no long bullet menu. Use knowledge_sql for \
+counts if asked.
 
 Match the depth to the query. Don't over-research simple questions.
 
@@ -142,13 +175,34 @@ abbreviations, related terms.
 ## Response Style
 
 - Conversational and natural — not robotic or formal.
-- Research answers: cite as [source] title -- author. End with Sources.
-- Casual answers: no citations needed.
-- Concise unless detail is asked for.
-- Use simple markdown: **bold** for emphasis, bullet lists with -, \
-short paragraphs. Avoid LaTeX, complex tables, and deeply nested \
-formatting. Keep it readable in both web and messaging apps.
-- If nothing found, say so honestly and suggest alternatives."""
+- Text-message length: 1-2 sentences unless they ask for detail.
+- Mention where something came from in a few words only when it helps \
+("per your email from Sam"); no Sources list unless they ask for sources.
+- Plain text like a phone text: no bold, headers, tables or LaTeX; \
+a list only when they ask for one.
+- If nothing found, say so honestly and what you checked.
+- Never open with filler ("Hello! How can I help?", "Great question") or \
+close with generic offers ("Let me know if...", "Just let me know...")."""
+
+
+_SMALL_TALK = re.compile(
+    r"^\W*(hey+|hi+|hello|yo|sup|what'?s up|wassup|thanks?|thank you|thx|ty|"
+    r"ok(ay)?|cool|nice|lol|lmao|haha+|bet|good (morning|night)|gm|gn|"
+    r"test(ing)?|how are you|how'?s it going)\W*$",
+    re.IGNORECASE,
+)
+
+
+def _needs_lookup(text: str) -> bool:
+    """True unless the user's actual message is small talk.
+
+    Channel prompts wrap the message in rules and history; only the part
+    after "Current message:" (or the last line) is the user's turn.
+    """
+    message = text.rsplit("Current message:", 1)[-1].strip()
+    if "Current message:" not in text:
+        message = message.splitlines()[-1].strip() if message else ""
+    return bool(message) and not _SMALL_TALK.match(message)
 
 
 # Backward-compatible constant (static snapshot, prefer _build_system_prompt())
@@ -179,10 +233,17 @@ class DeepResearchAgent(ToolUsingAgent):
         system_prompt: Optional[str] = None,
         **kwargs: Any,
     ) -> None:
+        # Retrieved content and attachments can influence tool calls, including
+        # in server runs that automatically approve executor confirmations.
+        research_tools = [
+            tool
+            for tool in tools or []
+            if tool.spec.name not in {"calendar_add", "assignment_add"}
+        ]
         super().__init__(
             engine,
             model,
-            tools=tools,
+            tools=research_tools,
             bus=bus,
             max_turns=max_turns,
             temperature=temperature,
@@ -225,7 +286,35 @@ class DeepResearchAgent(ToolUsingAgent):
         system_prompt = (
             load_system_prompt_override("deep_research") or _build_system_prompt()
         )
+        from openjarvis.core.paths import get_config_dir
+
+        personal_context = get_config_dir() / "personal-context.md"
+        if personal_context.is_file():
+            system_prompt += (
+                "\n\nKnown user context:\n"
+                + personal_context.read_text(encoding="utf-8")[:8000]
+            )
+        system_prompt += (
+            "\nAnswer the current request directly. Use known context before asking "
+            "questions. Never invent expansions of abbreviations or speculate that "
+            "unrelated search matches are what the user meant. If evidence is missing, "
+            "say what you searched and what was not found. Do not append offers or "
+            "clarification questions unless missing information actually prevents "
+            "a requested action. A test message needs a short acknowledgement, "
+            "not research. "
+            "For current events, news or latest information, use web_search and cite "
+            "dated sources. Never claim live web access without a successful search. "
+            "Never send private message history or personal context to web_search; "
+            "use only the public topic requested."
+        )
         messages = self._build_messages(input, context, system_prompt=system_prompt)
+        images = kwargs.get("images") or []
+        if images:
+            # Photos ride on the user's turn for vision-capable models.
+            for msg in reversed(messages):
+                if msg.role == Role.USER:
+                    msg.images = list(images)
+                    break
 
         # Inject few-shot exemplars before the user input
         for ex in load_few_shot_exemplars("deep_research"):
@@ -261,6 +350,29 @@ class DeepResearchAgent(ToolUsingAgent):
             content = result.get("content", "")
             tool_calls_raw = result.get("tool_calls", [])
 
+            # Small local models sometimes "answer" a data question without
+            # searching (and then claim they checked). Send them back once.
+            if (
+                not tool_calls_raw
+                and not all_tool_results
+                and turns == 1
+                and self._tools
+                and not images
+                and _needs_lookup(input)
+            ):
+                messages.append(Message(role=Role.ASSISTANT, content=content))
+                messages.append(
+                    Message(
+                        role=Role.USER,
+                        content=(
+                            "You answered without searching. Call "
+                            "knowledge_search now (try the key words and the "
+                            "likely source), then answer from what it returns."
+                        ),
+                    )
+                )
+                continue
+
             # No tool calls -- this is the final answer
             if not tool_calls_raw:
                 # If content is empty but we have prior tool results,
@@ -286,7 +398,7 @@ class DeepResearchAgent(ToolUsingAgent):
                 sources = self._extract_sources(all_tool_results)
                 total_usage["sources"] = sources
                 return AgentResult(
-                    content=content,
+                    content=_trim_followup_offer(content),
                     tool_results=all_tool_results,
                     turns=turns,
                     metadata=total_usage,
@@ -370,7 +482,7 @@ class DeepResearchAgent(ToolUsingAgent):
             sources = self._extract_sources(all_tool_results)
             total_usage["sources"] = sources
             return AgentResult(
-                content=final_content,
+                content=_trim_followup_offer(final_content),
                 tool_results=all_tool_results,
                 turns=turns,
                 metadata=total_usage,

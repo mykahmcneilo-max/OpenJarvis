@@ -155,14 +155,172 @@ def _ensure_identity_prompt(messages: list[Message], app_config) -> list[Message
     return [combined_system, *non_system_messages]
 
 
+def _engine_serves_auto(engine) -> bool:
+    """True when the server engine runs jarvis-auto itself (failover engine)."""
+    from openjarvis.engine.failover import AUTO_MODEL
+
+    try:
+        return bool(engine is not None and engine.can_serve(AUTO_MODEL)) and (
+            getattr(engine, "engine_id", "") == "failover"
+        )
+    except Exception:
+        return False
+
+
+async def _subscription_cli_completion(request_body, model: str):
+    """Non-streaming completion through a subscription CLI (Claude/Codex)."""
+    import time as _time
+    import uuid as _uuid
+
+    from openjarvis.server.cloud_router import stream_cloud
+
+    messages = _to_messages(request_body.messages)
+    try:
+        text = "".join(
+            [
+                token
+                async for token in stream_cloud(
+                    model, messages, request_body.temperature, request_body.max_tokens
+                )
+            ]
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    from openjarvis.server.cloud_router import AUTO_MODEL, LAST_AUTO_MODEL
+
+    answered = LAST_AUTO_MODEL["model"] if model == AUTO_MODEL else model
+    return {
+        "id": f"chatcmpl-{_uuid.uuid4().hex[:24]}",
+        "object": "chat.completion",
+        "created": int(_time.time()),
+        "model": answered,
+        "openjarvis": {"agent": "Jarvis", "model": answered},
+        "choices": [
+            {
+                "index": 0,
+                "message": {"role": "assistant", "content": text},
+                "finish_reason": "stop",
+            }
+        ],
+    }
+
+
+async def _maybe_named_agent_reply(request_body, request: Request, engine, model):
+    """Answer with a named agent when the last user turn addresses one.
+
+    Returns a response (JSON or SSE) or ``None`` to continue normally. The
+    reply carries ``openjarvis: {agent, model}`` so the UI can show who
+    actually answered.
+    """
+    import asyncio
+    import json as _json
+    import time as _time
+    import uuid as _uuid
+
+    manager = getattr(request.app.state, "agent_manager", None)
+    last = next(
+        (m for m in reversed(request_body.messages or []) if m.role == "user"), None
+    )
+    if manager is None or last is None or not isinstance(last.content, str):
+        return None
+    from openjarvis.agents.name_router import resolve_mention, run_named_agent
+
+    try:
+        mention = resolve_mention(last.content, manager.list_agents())
+    except Exception:
+        return None
+    if not (mention.routed or mention.error):
+        return None
+
+    if mention.error:
+        out = {"content": mention.error, "agent": "Jarvis", "model": "", "note": ""}
+    else:
+        context = "\n".join(
+            f"{m.role}: {m.content}"
+            for m in (request_body.messages or [])[:-1][-8:]
+            if m.role in ("user", "assistant") and isinstance(m.content, str)
+        )
+        default_model = getattr(request.app.state, "model", "") or model
+        out = await asyncio.to_thread(
+            run_named_agent,
+            mention,
+            engine=engine,
+            default_model=default_model,
+            context=context,
+            bus=getattr(request.app.state, "bus", None),
+        )
+    text = f"{out['content']}\n\n{out['note']}".strip()
+    meta = {"agent": out["agent"], "model": out["model"]}
+    cid = f"chatcmpl-{_uuid.uuid4().hex[:24]}"
+    created = int(_time.time())
+    if not request_body.stream:
+        return {
+            "id": cid,
+            "object": "chat.completion",
+            "created": created,
+            "model": out["model"] or model,
+            "choices": [
+                {
+                    "index": 0,
+                    "message": {"role": "assistant", "content": text},
+                    "finish_reason": "stop",
+                }
+            ],
+            "openjarvis": meta,
+        }
+
+    async def _events():
+        chunk = {
+            "id": cid,
+            "object": "chat.completion.chunk",
+            "created": created,
+            "model": out["model"] or model,
+            "choices": [{"index": 0, "delta": {"role": "assistant", "content": text}}],
+            "openjarvis": meta,
+        }
+        yield f"data: {_json.dumps(chunk)}\n\n"
+        done = {
+            **chunk,
+            "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}],
+        }
+        yield f"data: {_json.dumps(done)}\n\n"
+        yield "data: [DONE]\n\n"
+
+    return StreamingResponse(_events(), media_type="text/event-stream")
+
+
 @router.post("/v1/chat/completions")
 async def chat_completions(request_body: ChatCompletionRequest, request: Request):
     """Handle chat completion requests (streaming and non-streaming)."""
     engine = request.app.state.engine
     agent = getattr(request.app.state, "agent", None)
     model = request_body.model
+
+    # "Hey Tony, ..." -> the named agent answers, same as from the phone.
+    named = await _maybe_named_agent_reply(request_body, request, engine, model)
+    if named is not None:
+        return named
+    from openjarvis.server.cloud_router import (
+        OPENAI_COMPAT,
+        SUBSCRIPTION_PROVIDERS,
+        get_provider,
+    )
+
+    # Subscription CLIs (Claude Code / Codex), jarvis-auto, xAI and the
+    # OpenAI-compatible providers (Groq, Cerebras, ...) have no local engine
+    # behind them: they always go through the cloud router, never the agent.
+    # jarvis-auto goes through the agent when the server engine is the
+    # failover engine (same tools/persona as iMessage); otherwise straight
+    # through the cloud router's chain.
+    router_only = SUBSCRIPTION_PROVIDERS | {"xai"} | set(OPENAI_COMPAT)
+    if not _engine_serves_auto(engine):
+        router_only = router_only | {"auto"}
+    subscription_cli = get_provider(model) in router_only
+    if subscription_cli and not request_body.stream:
+        return await _subscription_cli_completion(request_body, model)
     use_server_agent = (
         agent is not None
+        and not subscription_cli
         and not request_body.tools
         and (not request_body.stream or bool(getattr(agent, "_tools", None)))
     )
@@ -726,7 +884,23 @@ def _handle_agent(
         ],
         usage=usage,
         complexity=complexity_info,
+        openjarvis=_answered_by(agent, model),
     )
+
+
+def _answered_by(agent, model: str):
+    """Which chain model answered a jarvis-auto turn (None otherwise)."""
+    from openjarvis.engine.failover import AUTO_MODEL
+
+    if model != AUTO_MODEL:
+        return None
+    from openjarvis.server.cloud_router import LAST_AUTO_MODEL
+
+    last = getattr(getattr(agent, "_engine", None), "last_model", "")
+    if not isinstance(last, str) or not last:
+        last = LAST_AUTO_MODEL["model"]
+    answered = last if isinstance(last, str) and last else model
+    return {"agent": "Jarvis", "model": answered}
 
 
 async def _handle_agent_stream(
@@ -819,6 +993,8 @@ async def _handle_agent_stream(
         finish_data["usage"] = response.usage.model_dump()
         if complexity_info is not None:
             finish_data["complexity"] = complexity_info.model_dump()
+        if response.openjarvis:
+            finish_data["openjarvis"] = response.openjarvis
         yield f"data: {_json.dumps(finish_data)}\n\n"
 
         _record_completed_exchange(
@@ -1161,6 +1337,30 @@ async def _handle_stream(
     )
 
 
+@router.get("/v1/providers")
+async def list_providers() -> dict:
+    """Model providers: billing kind (subscription/metered/local), whether
+    they're actually authorized here, and whether free-only mode blocks them.
+    Never includes key values."""
+    from openjarvis.server.cloud_router import provider_status
+
+    rows = await asyncio.to_thread(provider_status)
+    rows.insert(
+        0,
+        {
+            "id": "ollama",
+            "label": "Local (Ollama on this PC)",
+            "billing": "local",
+            "authorized": True,
+            "usable": True,
+            "blocked_by_free_only": False,
+            "detail": "Free, private, always available as fallback",
+            "models": [],
+        },
+    )
+    return {"providers": rows}
+
+
 @router.get("/v1/models")
 async def list_models(request: Request) -> ModelListResponse:
     """List selectable engine models for the installed-model picker.
@@ -1201,19 +1401,20 @@ async def list_models(request: Request) -> ModelListResponse:
     if active_model and active_model in model_ids:
         model_ids = [active_model] + [m for m in model_ids if m != active_model]
 
-    return ModelListResponse(
-        data=[
-            ModelObject(
-                id=mid,
-                owned_by=(
-                    _engine_key_for_model(engine, mid)
-                    if _engine_key_for_model(engine, mid) in ("litellm", "nim")
-                    else "openjarvis"
-                ),
-            )
-            for mid in model_ids
-        ],
-    )
+    data = [
+        ModelObject(
+            id=mid,
+            owned_by=(
+                _engine_key_for_model(engine, mid)
+                if _engine_key_for_model(engine, mid) in ("litellm", "nim")
+                else "openjarvis"
+            ),
+        )
+        for mid in model_ids
+    ]
+    # Subscription/cloud models are listed by GET /v1/providers (with their
+    # billing kind and authorization), not mixed into this engine list.
+    return ModelListResponse(data=data)
 
 
 @router.post("/v1/models/pull")
@@ -1464,7 +1665,13 @@ async def server_info(request: Request):
 async def health(request: Request):
     """Health check endpoint."""
     engine = request.app.state.engine
-    healthy = engine.health()
+    # The engine check is a blocking call to Ollama; run it off the event loop with a cap, so a busy
+    # Ollama (other local bots generating) can't freeze the whole API or trip the watchdog.
+    import asyncio
+    try:
+        healthy = await asyncio.wait_for(asyncio.to_thread(engine.health), timeout=5)
+    except asyncio.TimeoutError:
+        return {"status": "ok", "engine": "busy"}
     if not healthy:
         raise HTTPException(status_code=503, detail="Engine unhealthy")
     return {"status": "ok"}

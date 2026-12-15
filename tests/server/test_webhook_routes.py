@@ -16,6 +16,16 @@ from fastapi.testclient import TestClient
 
 from openjarvis.server.webhook_routes import create_webhook_router
 
+_TEST_SENDER = "120255501" + "01"
+_TEST_EMAIL = "user@example.test"
+
+
+@pytest.fixture(autouse=True)
+def _configure_test_senders(monkeypatch):
+    monkeypatch.setenv(
+        "OPENJARVIS_WEBHOOK_ALLOWED_SENDERS", f"+{_TEST_SENDER},{_TEST_EMAIL}"
+    )
+
 
 @pytest.fixture
 def mock_bridge():
@@ -47,7 +57,7 @@ class TestTwilioWebhook:
             resp = twilio_client.post(
                 "/webhooks/twilio",
                 data={
-                    "From": "+15551234567",
+                    "From": "+" + _TEST_SENDER,
                     "Body": "hello jarvis",
                     "MessageSid": "SM123",
                 },
@@ -63,7 +73,7 @@ class TestTwilioWebhook:
             resp = twilio_client.post(
                 "/webhooks/twilio",
                 data={
-                    "From": "+15551234567",
+                    "From": "+" + _TEST_SENDER,
                     "Body": "hello",
                     "MessageSid": "SM123",
                 },
@@ -92,7 +102,7 @@ class TestBlueBubblesWebhook:
             json={
                 "type": "new-message",
                 "data": {
-                    "handle": {"address": "user@icloud.com"},
+                    "handle": {"address": _TEST_EMAIL},
                     "text": "hello from imessage",
                     "guid": "msg-123",
                 },
@@ -190,7 +200,7 @@ class TestWhatsAppWebhook:
                             "value": {
                                 "messages": [
                                     {
-                                        "from": "15551234567",
+                                        "from": _TEST_SENDER,
                                         "text": {"body": "hello wa"},
                                         "id": "wamid.abc123",
                                         "type": "text",
@@ -227,7 +237,7 @@ class TestWebhooksFailClosed:
         c = self._client(mock_bridge)  # no twilio_auth_token
         resp = c.post(
             "/webhooks/twilio",
-            data={"From": "+15551234567", "Body": "hi", "MessageSid": "SM1"},
+            data={"From": "+" + _TEST_SENDER, "Body": "hi", "MessageSid": "SM1"},
         )
         assert resp.status_code == 403
         mock_bridge.handle_incoming.assert_not_called()
@@ -261,3 +271,65 @@ class TestWebhooksFailClosed:
             },
         )
         assert resp.status_code == 403
+
+
+@pytest.mark.parametrize("provider", ["twilio", "bluebubbles", "whatsapp", "sendblue"])
+@pytest.mark.parametrize("policy", ["allowed", "unknown", "empty"])
+def test_webhook_owner_allowlist(provider, policy, monkeypatch, caplog, mock_bridge):
+    from types import SimpleNamespace
+
+    sender = _TEST_SENDER
+    other = sender[:-2] + "02"
+    allowed = {"allowed": "+" + sender, "unknown": "+" + other, "empty": ""}
+    monkeypatch.setenv("OPENJARVIS_WEBHOOK_ALLOWED_SENDERS", allowed[policy])
+    app = FastAPI()
+    app.include_router(
+        create_webhook_router(
+            bridge=mock_bridge,
+            twilio_auth_token="twilio-secret",
+            bluebubbles_password="bb-secret",
+            whatsapp_app_secret="wa-secret",
+            sendblue_channel=SimpleNamespace(webhook_secret="sb-secret"),
+        )
+    )
+    if provider == "twilio":
+        request = {"data": {"From": "+" + sender, "Body": "hello"}}
+    elif provider == "bluebubbles":
+        request = {
+            "json": {
+                "type": "new-message",
+                "data": {"handle": {"address": "+" + sender}, "text": "hello"},
+            },
+            "headers": {"Authorization": "bb-secret"},
+        }
+    elif provider == "whatsapp":
+        message = {"type": "text", "from": sender, "text": {"body": "hello"}}
+        value = {"messages": [message]}
+        body = json.dumps({"entry": [{"changes": [{"value": value}]}]}).encode()
+        sig = hmac.new(b"wa-secret", body, hashlib.sha256).hexdigest()
+        request = {"content": body, "headers": {"X-Hub-Signature-256": f"sha256={sig}"}}
+    else:
+        request = {
+            "json": {
+                "from_number": "+" + sender,
+                "media_url": "https://example.test/a",
+            },
+            "headers": {"sb-signing-secret": "sb-secret"},
+        }
+
+    with (
+        patch(
+            "openjarvis.server.webhook_routes._validate_twilio_signature",
+            return_value=True,
+        ),
+        patch("openjarvis.server.webhook_routes.asyncio.to_thread") as dispatch,
+    ):
+        response = TestClient(app).post(f"/webhooks/{provider}", **request)
+
+    assert response.status_code == 200
+    if policy == "allowed":
+        dispatch.assert_called_once()
+    else:
+        dispatch.assert_not_called()
+        assert f"****{sender[-4:]}" in caplog.text
+        assert sender not in caplog.text

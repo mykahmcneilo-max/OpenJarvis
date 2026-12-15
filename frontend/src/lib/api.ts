@@ -93,6 +93,10 @@ export const getApiKey = (): string => {
   if (import.meta.env.VITE_OPENJARVIS_API_KEY) {
     return import.meta.env.VITE_OPENJARVIS_API_KEY as string;
   }
+  // Merged RUDY Command build: same key, friendlier name. Never commit a value.
+  if (import.meta.env.VITE_JARVIS_API_KEY) {
+    return import.meta.env.VITE_JARVIS_API_KEY as string;
+  }
   return '';
 };
 
@@ -191,6 +195,25 @@ export async function fetchModels(): Promise<ModelInfo[]> {
   if (!res.ok) throw new Error(`Failed to fetch models: ${res.status}`);
   const data = await res.json();
   return data.data || [];
+}
+
+/** A model provider and whether it's actually usable here (GET /v1/providers). */
+export interface ProviderStatus {
+  id: string;
+  label: string;
+  billing: 'local' | 'subscription' | 'metered_api';
+  authorized: boolean;
+  usable: boolean;
+  blocked_by_free_only: boolean;
+  detail: string;
+  models: string[];
+  key_name?: string;
+}
+
+export async function fetchProviders(): Promise<ProviderStatus[]> {
+  const res = await apiFetch('/v1/providers');
+  if (!res.ok) throw new Error(`Failed to fetch providers: ${res.status}`);
+  return (await res.json()).providers || [];
 }
 
 export async function fetchRecommendedModel(): Promise<{ model: string; reason: string }> {

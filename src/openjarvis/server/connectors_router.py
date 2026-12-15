@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from datetime import datetime, timezone
 from functools import wraps
 from typing import TYPE_CHECKING, Any, Dict, Optional
 
@@ -38,6 +39,79 @@ def _knowledge_sources(connector_id: str, connector: Any = None) -> tuple[str, .
             return tuple(getter())
     explicit = getattr(connector, "indexed_sources", ())
     return tuple(explicit) if explicit else (connector_id,)
+
+
+# Sources imported from the user's Mac by the auto-sync importer.
+_MAC_IMPORTED = {"imessage", "apple_notes", "apple_contacts", "apple_calendar"}
+# Indexed sources with no registered connector (fed by local importers).
+_IMPORTED_ONLY = {"onedrive": ("OneDrive", "onedrive")}
+
+
+def _import_status(job_id: str) -> Dict[str, Any]:
+    """Auto-sync state for an importer job (from auto_sync.json)."""
+    import json as _json
+
+    from openjarvis.core.paths import get_config_dir
+
+    try:
+        jobs = _json.loads(
+            (get_config_dir() / "auto_sync.json").read_text(encoding="utf-8")
+        ).get("jobs", {})
+    except (OSError, ValueError):
+        return {"state": "unknown"}
+    job = jobs.get(job_id) or {}
+    return {
+        k: job.get(k)
+        for k in (
+            "state",
+            "last_success",
+            "last_attempt",
+            "next_run",
+            "error",
+            "detail",
+        )
+    }
+
+
+def _imported_only_sources(listed: set) -> list:
+    """Summaries for indexed sources that have no registered connector."""
+    out = []
+    try:
+        from openjarvis.connectors.store import KnowledgeStore
+
+        with KnowledgeStore() as store:
+            for source, (label, job) in _IMPORTED_ONLY.items():
+                if source in listed:
+                    continue
+                chunks, documents, last = store._conn.execute(
+                    "SELECT COUNT(*), COUNT(DISTINCT doc_id), MAX(last_synced) "
+                    "FROM knowledge_chunks WHERE source = ? AND deleted_at IS NULL",
+                    (source,),
+                ).fetchone()
+                if not documents:
+                    continue
+                out.append(
+                    {
+                        "connector_id": source,
+                        "display_name": label,
+                        "auth_type": "local",
+                        "connected": True,
+                        "connection_kind": "imported",
+                        "chunks": chunks,
+                        "documents": documents,
+                        "last_indexed_change": (
+                            datetime.fromtimestamp(
+                                float(last), tz=timezone.utc
+                            ).isoformat()
+                            if last is not None
+                            else None
+                        ),
+                        "import_status": _import_status(job),
+                    }
+                )
+    except Exception:
+        logger.debug("Imported-only source summary failed", exc_info=True)
+    return out
 
 
 def _ensure_connectors_registered() -> None:
@@ -144,6 +218,8 @@ def create_connectors_router():
     def _connector_summary(connector_id: str, instance: Any) -> Dict[str, Any]:
         """Build the dict returned by GET /connectors."""
         chunks = 0
+        documents = 0
+        last_indexed_change = None
         try:
             from openjarvis.connectors.store import KnowledgeStore
 
@@ -151,21 +227,40 @@ def create_connectors_router():
             placeholders = ", ".join("?" for _ in sources)
             with KnowledgeStore() as store:
                 rows = store._conn.execute(
-                    f"SELECT COUNT(*) FROM knowledge_chunks "
-                    f"WHERE source IN ({placeholders})",
+                    f"SELECT COUNT(*), COUNT(DISTINCT doc_id), MAX(last_synced) "
+                    f"FROM knowledge_chunks WHERE source IN ({placeholders}) "
+                    "AND deleted_at IS NULL",
                     sources,
                 ).fetchone()
-                chunks = rows[0] if rows else 0
+                if rows:
+                    chunks, documents, last_indexed_change = rows
+                    if last_indexed_change is not None:
+                        last_indexed_change = datetime.fromtimestamp(
+                            float(last_indexed_change), tz=timezone.utc
+                        ).isoformat()
         except Exception:
             pass
 
-        return {
+        native = bool(instance.is_connected())
+        summary: Dict[str, Any] = {
             "connector_id": connector_id,
             "display_name": getattr(instance, "display_name", connector_id),
             "auth_type": getattr(instance, "auth_type", "unknown"),
-            "connected": instance.is_connected(),
+            "connected": native,
+            "connection_kind": "native" if native else "none",
             "chunks": chunks,
+            "documents": documents,
+            "last_indexed_change": last_indexed_change,
         }
+        # Apple sources on Windows: their connectors look for Mac file paths,
+        # but the data is imported from the Mac. Indexed data = connected.
+        if not native and connector_id in _MAC_IMPORTED and documents:
+            summary.update(
+                connected=True,
+                connection_kind="imported",
+                import_status=_import_status("apple"),
+            )
+        return summary
 
     def _maybe_oauth_client_pair(
         connector_id: str, req: ConnectRequest
@@ -430,8 +525,12 @@ def create_connectors_router():
     # ------------------------------------------------------------------
 
     @router.get("")
-    async def list_connectors():
-        """List all registered connectors with their connection status."""
+    def list_connectors():
+        """List all registered connectors with their connection status.
+
+        Plain ``def`` on purpose: each summary runs a COUNT over the knowledge
+        DB, which froze the whole event loop (and /health) when run inline.
+        """
         _ensure_connectors_registered()
         results = []
         for key in sorted(ConnectorRegistry.keys()):
@@ -447,6 +546,7 @@ def create_connectors_router():
                         "connected": False,
                     }
                 )
+        results.extend(_imported_only_sources({r["connector_id"] for r in results}))
         return {"connectors": results}
 
     @router.get("/{connector_id}")
@@ -524,6 +624,8 @@ def create_connectors_router():
             if auth_type == "filesystem":
                 # Filesystem connectors accept a vault / directory path.
                 if req.path:
+                    if connector_id == "obsidian":
+                        instance.configure(req.path)
                     instance._vault_path = req.path
                     from pathlib import Path
 
@@ -781,11 +883,24 @@ def create_connectors_router():
             "scope": " ".join(provider.scopes),
             **provider.extra_auth_params,
         }
+        if connector_id == "dropbox":
+            import secrets
+
+            params["state"] = secrets.token_urlsafe(32)
         auth_url = f"{provider.auth_endpoint}?{urlencode(params)}"
 
         from fastapi.responses import RedirectResponse
 
-        return RedirectResponse(url=auth_url)
+        response = RedirectResponse(url=auth_url)
+        if connector_id == "dropbox":
+            response.set_cookie(
+                "oj-dropbox-state",
+                params["state"],
+                max_age=600,
+                httponly=True,
+                samesite="lax",
+            )
+        return response
 
     @router.get("/{connector_id}/oauth/callback")
     @_serialized_async
@@ -794,6 +909,7 @@ def create_connectors_router():
         request: Request,
         code: str = "",
         error: str = "",
+        state: str = "",
     ):
         """Handle OAuth callback from the provider."""
         from fastapi.responses import HTMLResponse
@@ -824,6 +940,12 @@ def create_connectors_router():
                 status_code=400,
             )
 
+        if connector_id == "dropbox":
+            import secrets
+
+            expected = request.cookies.get("oj-dropbox-state", "")
+            if not state or not expected or not secrets.compare_digest(state, expected):
+                raise HTTPException(400, "Invalid OAuth state; reconnect Dropbox")
         if not code:
             raise HTTPException(400, "Missing authorization code")
 

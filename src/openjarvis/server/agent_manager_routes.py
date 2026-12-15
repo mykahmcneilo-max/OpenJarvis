@@ -611,6 +611,40 @@ def _instantiate_managed_tool(
     )
 
 
+def _existing_sendblue_secret(manager: Any, config: Dict[str, Any]) -> str:
+    """Return the webhook secret already used for this SendBlue account."""
+    from openjarvis.channels.sendblue import SendBlueChannel
+
+    key_id = SendBlueChannel.from_binding_config(config)._api_key_id
+    for agent in manager.list_agents():
+        agent_id = agent.get("id", agent.get("agent_id", ""))
+        for binding in manager.list_channel_bindings(agent_id):
+            if binding.get("channel_type") != "sendblue":
+                continue
+            other = SendBlueChannel.from_binding_config(binding.get("config", {}))
+            if other.webhook_secret and (not key_id or other._api_key_id == key_id):
+                return other.webhook_secret
+    return ""
+
+
+def _is_public_https_url(url: str) -> bool:
+    """True for https URLs on a public host (not localhost/tauri/LAN)."""
+    import ipaddress
+    from urllib.parse import urlparse
+
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme != "https" or not host:
+        return False
+    if host == "localhost" or host.endswith((".localhost", ".local")):
+        return False
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return "." in host
+    return ip.is_global
+
+
 def _build_deep_research_tools(
     engine: Any,
     model: str,
@@ -1848,6 +1882,20 @@ def create_agent_manager_router(
     ):
         if not manager.get_agent(agent_id):
             raise HTTPException(status_code=404, detail="Agent not found")
+        if req.channel_type == "sendblue":
+            # The inbound webhook fails closed without a secret, so mint one
+            # here and persist it with the binding (survives restarts).
+            import secrets as _secrets
+
+            req.config = dict(req.config or {})
+            # SendBlue sends ONE secret per account webhook. Reuse the secret
+            # of any existing binding for the same SendBlue account, so a
+            # second agent binding can't make the secrets diverge (which made
+            # every inbound text fail with 403 after a restart).
+            existing = _existing_sendblue_secret(manager, req.config)
+            req.config.setdefault(
+                "webhook_secret", existing or _secrets.token_urlsafe(32)
+            )
         binding = manager.bind_channel(
             agent_id,
             channel_type=req.channel_type,
@@ -1912,24 +1960,20 @@ def create_agent_manager_router(
 
         # Initialize SendBlue channel if binding sendblue
         if req.channel_type == "sendblue":
+            from openjarvis.channels.sendblue import SendBlueChannel
+
             config = req.config or {}
-            api_key_id = config.get("api_key_id", "")
-            api_secret_key = config.get("api_secret_key", "")
-            from_number = config.get("from_number", "")
+            sb_channel = SendBlueChannel.from_binding_config(config)
+            api_key_id = sb_channel._api_key_id
+            api_secret_key = sb_channel._api_secret_key
+            from_number = sb_channel._from_number
             if api_key_id and api_secret_key:
                 try:
-                    from openjarvis.channels.sendblue import (
-                        SendBlueChannel,
-                    )
-
-                    sb_channel = SendBlueChannel(
-                        api_key_id=api_key_id,
-                        api_secret_key=api_secret_key,
-                        from_number=from_number,
-                    )
                     sb_channel.connect()
                     # Store on app state so webhook route can use it
                     request.app.state.sendblue_channel = sb_channel
+                    known = getattr(request.app.state, "sendblue_channels", [])
+                    request.app.state.sendblue_channels = [*known, sb_channel]
 
                     # Create or update the channel bridge
                     bridge = getattr(request.app.state, "channel_bridge", None)
@@ -2488,14 +2532,35 @@ def create_agent_manager_router(
     async def sendblue_register_webhook(request: Request):
         """Auto-register the /webhooks/sendblue endpoint with SendBlue."""
         body = await request.json()
-        api_key_id = body.get("api_key_id", "")
-        api_secret_key = body.get("api_secret_key", "")
+        bound = getattr(request.app.state, "sendblue_channel", None)
+        api_key_id = body.get("api_key_id", "") or getattr(bound, "_api_key_id", "")
+        api_secret_key = body.get("api_secret_key", "") or getattr(
+            bound, "_api_secret_key", ""
+        )
         webhook_url = body.get("webhook_url", "")
         if not webhook_url:
             raise HTTPException(
                 status_code=400,
                 detail="webhook_url is required",
             )
+        if not _is_public_https_url(webhook_url):
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "webhook_url must be a public https URL that SendBlue can "
+                    "reach (e.g. your ngrok address), not a local app address"
+                ),
+            )
+        # Use the secret of the bound channel so SendBlue echoes it back
+        # and the inbound route can verify it.
+        webhook_secret = body.get("webhook_secret", "") or getattr(
+            getattr(request.app.state, "sendblue_channel", None),
+            "webhook_secret",
+            "",
+        )
+        hook: Dict[str, Any] = {"url": webhook_url}
+        if webhook_secret:
+            hook["secret"] = webhook_secret
 
         import httpx
 
@@ -2508,9 +2573,7 @@ def create_agent_manager_router(
                         "sb-api-secret-key": api_secret_key,
                         "Content-Type": "application/json",
                     },
-                    json={
-                        "receive": webhook_url,
-                    },
+                    json={"webhooks": [hook], "type": "receive"},
                 )
             return {
                 "registered": resp.status_code < 300,
@@ -2571,6 +2634,55 @@ def create_agent_manager_router(
                 status_code=502,
                 detail=f"Failed to send test message: {exc}",
             )
+
+    @sendblue_router.get("/conversations")
+    async def sendblue_conversations(request: Request):
+        """Phone conversations for the regular chat list.
+
+        Each conversation has a stable id (never the phone number) and
+        messages with timestamps, attachments, the answering agent/model and
+        the real delivery status reported by SendBlue.
+        """
+        bridge = getattr(request.app.state, "channel_bridge", None)
+        store = getattr(bridge, "_session_store", None)
+        owned = store is None
+        if owned:
+            from openjarvis.server.session_store import SessionStore
+
+            store = SessionStore()
+        try:
+            if not getattr(request.app.state, "_sendblue_backfilled", False):
+                store.backfill_logged_messages("sendblue")
+                request.app.state._sendblue_backfilled = True
+            return {
+                "conversations": store.logged_conversations("sendblue"),
+                "available": True,
+            }
+        finally:
+            if owned:
+                store.close()
+
+    @sendblue_router.get("/media/{media_id}")
+    async def sendblue_media(media_id: str):
+        """Serve a stored inbound photo for chat previews (local only)."""
+        import re as _re
+
+        from fastapi.responses import FileResponse
+
+        from openjarvis.channels.sendblue import ALLOWED_MEDIA_TYPES
+        from openjarvis.core.paths import get_config_dir
+
+        if not _re.fullmatch(r"[0-9a-f]{32}\.[a-z]{3,4}", media_id):
+            raise HTTPException(status_code=404, detail="Not found")
+        path = get_config_dir() / "media" / "sendblue" / media_id
+        if not path.is_file():
+            raise HTTPException(status_code=404, detail="Not found")
+        ext = "." + media_id.rsplit(".", 1)[-1]
+        media_type = next(
+            (t for t, e in ALLOWED_MEDIA_TYPES.items() if e == ext),
+            "application/octet-stream",
+        )
+        return FileResponse(path, media_type=media_type)
 
     @sendblue_router.get("/health")
     async def sendblue_health(request: Request):

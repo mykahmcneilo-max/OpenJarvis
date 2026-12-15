@@ -1,0 +1,81 @@
+import { disposeClone } from './dispose-clone';
+import { useEffect, useMemo, useRef } from 'react';
+import { useFrame, useLoader } from '@react-three/fiber';
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+
+// CC0 "SWAT" by Quaternius (poly.pizza/m/Btfn3G5Xv4), rigged and animated. First draft written by the
+// free local agent (aider + qwen2.5-coder:14b), corrected in review.
+
+export type AgentClip = 'idle' | 'walk' | 'work' | 'wait' | 'done' | 'alarm';
+export const AGENT_MODEL_URL = '/rudy/models/swat.glb';
+export const OFFICER_MODEL_URL = '/rudy/models/character-soldier.glb';
+
+const swatClips: Record<AgentClip, string> = {
+  idle: 'CharacterArmature|Idle',
+  walk: 'CharacterArmature|Walk',
+  work: 'CharacterArmature|Interact',
+  wait: 'CharacterArmature|Idle_Neutral',
+  done: 'CharacterArmature|Wave',
+  alarm: 'CharacterArmature|Interact',
+};
+
+const officerClips: Record<AgentClip, string> = {
+  idle: 'CharacterArmature|Idle',
+  walk: 'CharacterArmature|Run',
+  work: 'CharacterArmature|Yes',
+  wait: 'CharacterArmature|Idle',
+  done: 'CharacterArmature|Wave',
+  alarm: 'CharacterArmature|No',
+};
+
+export function RudyGlbAgent({ clip, tint, scale = 0.5, officer = false }: { clip: AgentClip; tint: string; scale?: number; officer?: boolean }) {
+  const gltf = useLoader(GLTFLoader, officer ? OFFICER_MODEL_URL : AGENT_MODEL_URL);
+  const model = useMemo(() => {
+    const c = cloneSkinned(gltf.scene);
+    c.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.castShadow = true;
+      const m = (mesh.material as THREE.MeshStandardMaterial).clone();
+      if (officer && /main/i.test(m.name) && m.color) {
+        m.color = m.color.clone().lerp(new THREE.Color('#d4a843'), 0.6);
+      } else if (!officer && /^swat_black$/i.test(m.name) && m.color) {
+        // field uniform: olive drab instead of near-black so figures read under coloured room light
+        m.color = new THREE.Color('#4a5a3c');
+        m.roughness = 0.85;
+      } else if (!officer && /^swat$/i.test(m.name) && m.color) {
+        m.color = new THREE.Color('#7d8a63').lerp(new THREE.Color(tint), 0.3);
+        m.roughness = 0.8;
+      } else if (/main|cloth|body|suit/i.test(m.name) && m.color) {
+        m.color = m.color.clone().lerp(new THREE.Color(tint), 0.35);
+      }
+      mesh.material = m;
+    });
+    return c;
+  }, [gltf.scene, tint, officer]);
+  const mixer = useMemo(() => new THREE.AnimationMixer(model), [model]);
+  const current = useRef<THREE.AnimationAction | null>(null);
+
+  useEffect(() => {
+    const clipMap = officer ? officerClips : swatClips;
+    const found = THREE.AnimationClip.findByName(gltf.animations, clipMap[clip]);
+    if (!found) return;
+    const next = mixer.clipAction(found);
+    if (current.current === next) return;
+    next.reset().fadeIn(0.25).play();
+    current.current?.fadeOut(0.25);
+    current.current = next;
+  }, [clip, gltf.animations, mixer, officer]);
+
+  useEffect(() => () => {
+    mixer.stopAllAction();
+    mixer.uncacheRoot(model);
+    disposeClone(model, true); // each clone owns a Skeleton (bone texture) and its own materials
+  }, [mixer, model]);
+
+  useFrame((_, dt) => mixer.update(dt));
+  // Rigged characters are authored with their feet at the origin (a skinned bounding box is unreliable), so the parent group sits them on the terrain.
+  return <primitive object={model} scale={scale} />;
+}

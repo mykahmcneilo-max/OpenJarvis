@@ -5,10 +5,12 @@ import { Sidebar } from './Sidebar/Sidebar';
 import { SystemPulse } from './SystemPulse';
 import { useAppStore } from '../lib/store';
 import { checkHealth } from '../lib/api';
+import { useChannelConversationSync } from '../lib/channelSync';
 
 export function Layout() {
   const sidebarOpen = useAppStore((s) => s.sidebarOpen);
   const [apiReachable, setApiReachable] = useState<boolean | null>(null);
+  useChannelConversationSync();
 
   useEffect(() => {
     const check = () => checkHealth().then(setApiReachable);
@@ -47,8 +49,8 @@ export function Layout() {
           <span>Cannot reach OpenJarvis backend</span>
           <button
             onClick={() => navigate('/settings')}
-            className="text-sm underline cursor-pointer ml-auto shrink-0"
-            style={{ color: 'var(--color-accent)' }}
+            className="text-sm font-semibold underline cursor-pointer ml-auto shrink-0"
+            style={{ color: 'var(--color-text)' }}
           >
             Change URL
           </button>

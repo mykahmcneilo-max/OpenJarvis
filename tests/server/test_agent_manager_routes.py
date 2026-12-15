@@ -92,6 +92,47 @@ class TestAgentManagerRoutes:
         assert resp.status_code == 200
         assert resp.json()["registered"] is True
         instance.post.assert_awaited_once()
+        sent = instance.post.await_args.kwargs["json"]
+        assert sent == {
+            "webhooks": [{"url": "https://example.com/webhooks/sendblue"}],
+            "type": "receive",
+        }
+
+    def test_sendblue_register_webhook_includes_secret(self, client):
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = {"ok": True}
+
+        with patch("httpx.AsyncClient") as mock_client_cls:
+            instance = mock_client_cls.return_value.__aenter__.return_value
+            instance.post = AsyncMock(return_value=mock_resp)
+            client.post(
+                "/v1/channels/sendblue/register-webhook",
+                json={
+                    "api_key_id": "key-id",
+                    "api_secret_key": "secret",
+                    "webhook_url": "https://example.com/webhooks/sendblue",
+                    "webhook_secret": "s3cret",
+                },
+            )
+        hook = instance.post.await_args.kwargs["json"]["webhooks"][0]
+        assert hook["secret"] == "s3cret"
+
+    def test_sendblue_bind_generates_webhook_secret(self, client, manager):
+        agent_id = client.post("/v1/managed-agents", json={"name": "sb-agent"}).json()[
+            "id"
+        ]
+        with patch("openjarvis.channels.sendblue.SendBlueChannel.connect"):
+            resp = client.post(
+                f"/v1/managed-agents/{agent_id}/channels",
+                json={
+                    "channel_type": "sendblue",
+                    "config": {"api_key_id": "k", "api_secret_key": "s"},
+                },
+            )
+        assert resp.status_code < 300
+        (binding,) = manager.list_channel_bindings(agent_id)
+        assert len(binding["config"]["webhook_secret"]) >= 32
 
     def test_sendblue_test_message_uses_async_http_client(self, client):
         mock_resp = MagicMock()
@@ -883,3 +924,31 @@ class TestLightweightSystemEngineResolution:
         assert results == [backend] * 8
         assert runtime.memory_backend is backend
         assert runtime._owns_memory_backend is True
+
+
+def test_public_https_url_check():
+    from openjarvis.server.agent_manager_routes import _is_public_https_url
+
+    assert _is_public_https_url("https://abc.ngrok-free.dev/webhooks/sendblue")
+    for bad in (
+        "http://tauri.localhost/webhooks/sendblue",
+        "https://localhost:8000/x",
+        "https://127.0.0.1/x",
+        "https://192.168.0.5/x",
+        "https://my-mac.local/x",
+        "http://example.com/x",
+    ):
+        assert not _is_public_https_url(bad), bad
+
+
+def test_second_sendblue_binding_reuses_account_secret(manager):
+    from openjarvis.server.agent_manager_routes import _existing_sendblue_secret
+
+    a = manager.create_agent(name="A")
+    manager.bind_channel(
+        a["id"],
+        channel_type="sendblue",
+        config={"api_key": "k1", "api_secret": "s", "webhook_secret": "SECRET1"},
+    )
+    assert _existing_sendblue_secret(manager, {"api_key_id": "k1"}) == "SECRET1"
+    assert _existing_sendblue_secret(manager, {"api_key_id": "other"}) == ""
