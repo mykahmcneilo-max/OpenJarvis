@@ -138,3 +138,12 @@ def test_only_code_and_public_research_seats_are_premium():
         if s["duty"]
         in ("ux_research", "ceo_memo", "team_digest", "army_brief", "standup")
     )
+
+
+def test_total_calls_sums_every_day_in_the_ledger(ops):
+    assert premium.total_calls() == 0
+    premium.ledger_path().write_text(json.dumps({
+        "2026-12-13": {"usd": 0.1, "calls": 3, "by_model": {}},
+        "2026-12-14": {"usd": 0.2, "calls": 4, "by_model": {}},
+    }), encoding="utf-8")
+    assert premium.total_calls() == 7

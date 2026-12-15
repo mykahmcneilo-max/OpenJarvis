@@ -727,7 +727,9 @@ def health() -> dict:
         .db.execute("select coalesce(sum(used_tokens),0) from missions")
         .fetchone()[0]
     )
-    out["premium_calls"] = 0
+    from .premium import total_calls
+
+    out["premium_calls"] = total_calls()
     return out
 
 

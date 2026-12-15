@@ -451,7 +451,7 @@ def _leads(run: Run) -> None:
         run.m["leads"] = leads
         st["evidence"] = leads
         summary = f"{len(leads)} integrable leads across {len(run.m['aspects'])} aspects"
-        text = run.model(st, SYSTEM, "Rank these leads by fit for the request. One line each.\nREQUEST: " + run.m["request"] + "\n" + "\n".join(f"- {l['name']}: {l['why']}" for l in leads))
+        text = run.model(st, SYSTEM, "Rank these leads by fit for the request. One line each.\nREQUEST: " + run.m["request"] + "\n" + "\n".join(f"- {lead['name']}: {lead['why']}" for lead in leads))
         return text or summary
 
     run.step("leads", "reuse-scout-01", fn)
@@ -467,7 +467,7 @@ def _peer_review(run: Run) -> None:
         def fn(st: dict, rid=rid) -> str:
             checks = []
             for a in run.m["aspects"]:
-                n = len([l for l in run.m.get("leads", []) if l["aspect"] == a["id"]])
+                n = len([lead for lead in run.m.get("leads", []) if lead["aspect"] == a["id"]])
                 checks.append({"aspect": a["id"], "reviewer": rid, "verdict": "supported" if n else "needs-evidence", "leads": n})
             verdicts.extend(checks)
             st["evidence"] = checks
@@ -484,7 +484,7 @@ def _peer_review(run: Run) -> None:
 def _refine(run: Run) -> None:
     def fn(st: dict) -> str:
         open_q = sorted({v["aspect"] for v in run.m["peer_review"] if v["verdict"] == "needs-evidence"})
-        keep = [l for l in run.m["leads"] if l["aspect"] not in open_q]
+        keep = [lead for lead in run.m["leads"] if lead["aspect"] not in open_q]
         run.m["refined"] = {"open_questions": open_q, "leads": keep}
         st["evidence"] = [{"source": "peer_review", "ref": a, "text": "needs more evidence before work starts"} for a in open_q]
         base = f"{len(keep)} leads kept; open questions on {', '.join(open_q) or 'none'}"
@@ -496,7 +496,7 @@ def _refine(run: Run) -> None:
 
 def _integrate(run: Run) -> None:
     def fn(st: dict) -> str:
-        keep = {l["aspect"]: l for l in run.m["refined"]["leads"]}
+        keep = {lead["aspect"]: lead for lead in run.m["refined"]["leads"]}
         tasks = []
         for a in run.m["aspects"]:
             tasks.append(

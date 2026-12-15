@@ -219,7 +219,7 @@ def best_cloud(board: dict | None = None, category: str | None = None, min_score
 
 
 def write_note(board: dict) -> None:
-    lines = [f"# RUDY Model Scoreboard", "",
+    lines = ["# RUDY Model Scoreboard", "",
              f"Updated {time.strftime('%Y-%m-%d %H:%M', time.localtime(board['finished_at']))} · "
              f"{len(TESTS)} auto-graded questions per model (hard ones count double) · no votes needed", "",
              "| # | Model | Where | Score | Hard | Facts | Math | Logic | Code | Instr. | Answered | Median s |",
