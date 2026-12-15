@@ -30,10 +30,14 @@ describe('desktop routes', () => {
   it.each([
     ['/', 'command'], ['/rudy', 'command'], ['/missions', 'missions'],
     ['/intelligence', 'intelligence'], ['/settings', 'Settings'], ['/chat', 'OpenJarvis chat'],
-    ['/dashboard', 'Dashboard'], ['/data-sources', 'Data Sources'], ['/agents', 'Agents'],
-    ['/logs', 'Logs'], ['/get-started', 'Get Started'],
+    ['/data-sources', 'Data Sources'], ['/agents', 'Agents'],
   ])('renders %s in a RUDY build', (path, view) => {
     expect(route(path, true)).toContain(`<h1>${view}</h1>`);
+  });
+
+  // User 2026-12-14: the RUDY app drops pages they don't use (zeroed telemetry, empty logs, upstream onboarding).
+  it.each(['/dashboard', '/logs', '/get-started'])('has no %s page in a RUDY build', (path) => {
+    expect(route(path, true)).not.toContain('<h1>');
   });
 
   it('keeps the original home and RUDY overview in standard builds', () => {
@@ -52,8 +56,9 @@ describe('desktop routes', () => {
       .toEqual(['/', '/missions', '/intelligence', '/settings']);
     expect(primary).toMatch(/aria-current="page"[^>]*>.*?Command<\/a>/);
     expect(html).toMatch(/<summary[^>]*>More<\/summary>/);
-    for (const path of ['/chat', '/dashboard', '/data-sources', '/agents', '/logs', '/get-started']) {
+    for (const path of ['/chat', '/data-sources', '/agents']) {
       expect(html.split('</summary>')[1]).toContain(`href="${path}"`);
     }
+    for (const path of ['/dashboard', '/logs', '/get-started']) expect(html).not.toContain(`href="${path}"`);
   });
 });

@@ -22,12 +22,12 @@ export function AppRoutes({ rudyBuild = RUDY_BUILD }: { rudyBuild?: boolean }) {
           <Route path="intelligence" element={<RudyOperationsPage view="intelligence" />} />
           <Route path="chat" element={<ChatPage />} />
         </>}
-        <Route path="dashboard" element={<DashboardPage />} />
+        {!rudyBuild && <Route path="dashboard" element={<DashboardPage />} />}
         <Route path="settings" element={<SettingsPage />} />
-        <Route path="get-started" element={<GetStartedPage />} />
+        {!rudyBuild && <Route path="get-started" element={<GetStartedPage />} />}
         <Route path="data-sources" element={<DataSourcesPage />} />
         <Route path="agents" element={<AgentsPage />} />
-        <Route path="logs" element={<LogsPage />} />
+        {!rudyBuild && <Route path="logs" element={<LogsPage />} />}
         <Route path="rudy" element={rudyBuild ? command : <RudyCommandPage />} />
       </Route>
     </Routes>

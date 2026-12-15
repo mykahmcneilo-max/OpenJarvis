@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { Activity, BarChart3, Bot, Brain, Cable, Database, MessageSquare, ScrollText, Settings } from 'lucide-react';
+import { Activity, Bot, Brain, Database, MessageSquare } from 'lucide-react';
 import { ChatArea } from '../Chat/ChatArea';
 import {
   checkHealth, fetchManagedAgents, getMemoryStats, searchMemory,
@@ -18,15 +18,12 @@ export type JarvisPanelId = 'chat' | 'connectors' | 'status' | 'memory'
   | 'settings' | 'agents' | 'logs' | 'datasources' | 'dashboard';
 
 const buttons: { id: JarvisPanelId; label: string; icon: typeof Brain }[] = [
+  // User 2026-12-14: only what's useful. Connectors and Memory are tabs inside Data Sources; Settings is
+  // already under "Go to"; Logs was always empty; Dashboard showed zeroed power telemetry.
   { id: 'chat', label: 'Jarvis chat', icon: MessageSquare },
-  { id: 'connectors', label: 'Connectors', icon: Cable },
-  { id: 'status', label: 'Status', icon: Activity },
-  { id: 'memory', label: 'Memory', icon: Brain },
-  { id: 'settings', label: 'Settings', icon: Settings },
-  { id: 'agents', label: 'Agents', icon: Bot },
-  { id: 'logs', label: 'Logs', icon: ScrollText },
   { id: 'datasources', label: 'Data Sources', icon: Database },
-  { id: 'dashboard', label: 'Dashboard', icon: BarChart3 },
+  { id: 'agents', label: 'Agents', icon: Bot },
+  { id: 'status', label: 'Status', icon: Activity },
 ];
 
 function useLoad<T>(load: () => Promise<T>) {

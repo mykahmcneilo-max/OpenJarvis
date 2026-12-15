@@ -123,7 +123,7 @@ export default function App() {
   }, [optInEnabled, optInDisplayName, optInEmail, optInAnonId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Wait for desktop setup before fetching identity or marking the dialog seen.
-  useEffect(() => offerAnalyticsChoice({
+  useEffect(() => RUDY_BUILD ? undefined : offerAnalyticsChoice({
     ready: setupDone,
     sharingModalSeen: optInModalSeen,
     open: () => setOptInModalOpen(true),
@@ -189,7 +189,7 @@ export default function App() {
       <AppRoutes />
       <Toaster position="bottom-right" />
       {commandPaletteOpen && <CommandPalette />}
-      {optInModalOpen && (
+      {optInModalOpen && !RUDY_BUILD && (
         <OptInModal onClose={() => setOptInModalOpen(false)} />
       )}
     </>

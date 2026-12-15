@@ -11,14 +11,14 @@ import { JarvisDock, JarvisMenuButtons, openJarvisPanel } from './JarvisPanels';
 import { JarvisGlassPanel } from './JarvisGlassPanel';
 
 describe('Jarvis glass panels', () => {
-  it('lists chat, connectors, status and memory entry points', () => {
+  it('lists only the useful entry points: chat, data sources, agents and status', () => {
     const html = renderToStaticMarkup(<JarvisDock />);
-    for (const label of ['Jarvis chat', 'Connectors', 'Status', 'Memory']) expect(html).toContain(label);
+    for (const label of ['Jarvis chat', 'Data Sources', 'Agents', 'Status']) expect(html).toContain(label);
     expect(html).not.toContain('role="dialog"');
   });
-  it('lists settings, agents, logs, data sources and dashboard entry points', () => {
+  it('drops duplicate and empty panels (connectors, memory, settings, logs, dashboard)', () => {
     const html = renderToStaticMarkup(<JarvisDock />);
-    for (const label of ['Settings', 'Agents', 'Logs', 'Data Sources', 'Dashboard']) expect(html).toContain(label);
+    for (const label of ['>Connectors<', '>Memory<', '>Settings<', '>Logs<', '>Dashboard<']) expect(html).not.toContain(label);
   });
   it('wraps content in a frosted dialog', () => {
     const html = renderToStaticMarkup(<JarvisGlassPanel title="Status" onClose={() => {}}><p>x</p></JarvisGlassPanel>);
@@ -28,7 +28,7 @@ describe('Jarvis glass panels', () => {
   });
   it('offers every panel as a menu button for the 3D world menu', () => {
     const html = renderToStaticMarkup(<JarvisMenuButtons />);
-    for (const label of ['Jarvis chat', 'Connectors', 'Status', 'Memory', 'Settings', 'Agents', 'Logs', 'Data Sources', 'Dashboard']) expect(html).toContain(label);
+    for (const label of ['Jarvis chat', 'Data Sources', 'Agents', 'Status']) expect(html).toContain(label);
   });
   it('opens a panel by dispatching the jarvis-open-panel event', () => {
     const seen: unknown[] = [];

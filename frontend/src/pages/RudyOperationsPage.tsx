@@ -5,7 +5,6 @@ import { departmentId, departmentLabel, FLOOR_ASSIGNMENT_LIMIT, floorDepartments
 import { rudyControl, rudyMuted, rudyPanel, RudyMissionInspector, RudyWorkerList } from '../components/Rudy/RudyWorkers';
 import { useRudyFeed, type RudyMission, type RudyOrg, type RudyReport } from '../lib/rudy-feed';
 import { RudyReportCards } from './RudyCommandPage';
-import { StudioPage } from './StudioPage';
 
 const JarvisMenuButtons = lazy(() => import('../components/Jarvis/JarvisPanels').then((m) => ({ default: m.JarvisMenuButtons })));
 const JarvisDock = lazy(() => import('../components/Jarvis/JarvisPanels').then((m) => ({ default: m.JarvisDock })));
@@ -155,10 +154,7 @@ export function RudyOperationsPage({ view }: { view: View }) {
           {view === 'intelligence' ? 'No intelligence missions reported.' : 'No missions yet.'}
         </p>}
         <RudyMissionBoard key={view} view={view} missions={visible} />
-        {view === 'command' && <>
-          <StudioPage embedded />
-          <CommandReports />
-        </>}
+        {view === 'command' && <CommandReports />}
       </div>
     </div>
   );

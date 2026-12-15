@@ -1,6 +1,6 @@
 import { Link, useLocation } from 'react-router';
 import {
-  BarChart3, Bot, Database, LayoutDashboard, MessageSquare, Radar, Rocket, ScrollText, Settings,
+  Bot, Database, LayoutDashboard, MessageSquare, Radar, ScrollText, Settings,
 } from 'lucide-react';
 
 const mainViews = [
@@ -12,11 +12,8 @@ const mainViews = [
 
 const moreViews = [
   { path: '/chat', label: 'Chat', icon: MessageSquare },
-  { path: '/dashboard', label: 'Dashboard', icon: BarChart3 },
   { path: '/agents', label: 'Agents', icon: Bot },
-  { path: '/logs', label: 'Logs', icon: ScrollText },
   { path: '/data-sources', label: 'Data Sources', icon: Database },
-  { path: '/get-started', label: 'Get Started', icon: Rocket },
 ];
 
 function ViewLinks({ views }: { views: typeof mainViews }) {
