@@ -53,23 +53,42 @@ export function KayBuilding({ kind, team, scale = 2 }: { kind: StructureKind; te
   );
 }
 
-const trooperClips: Record<AgentClip, string> = { idle: 'Idle', walk: 'Walking_A', work: 'Interact', wait: '2H_Melee_Idle', done: 'Cheer', alarm: 'Block' };
+/** RUDY hero trooper (built by ~/.openjarvis/rudy/hero/build_hero_bot.py): black screen face, olive helmet + NVG, unit armband. */
+export const HERO_TROOPER = '/rudy/models/hero/rudy-trooper.glb';
+/** The hero GLB is ~1.1 units tall and KayKit units were ~2.45, so callers' `scale` keeps its meaning. */
+export const HERO_SCALE = 2.1;
+/** The GLB also carries run, salute, talk and point for scenes that want them. */
+export const trooperClips: Record<AgentClip, string> = { idle: 'idle', walk: 'walk', work: 'work', wait: 'wait', done: 'cheer', alarm: 'alarm' };
+const ONE_SHOT = new Set(['salute', 'point']);
 
-export function KayTrooper({ clip, team, scale = 0.8, variant = 'Knight' }: { clip: AgentClip; team: Team; scale?: number; variant?: 'Knight' | 'Barbarian' | 'Rogue' }) {
-  const gltf = useLoader(GLTFLoader, `${KAYKIT}units/${variant}.glb`);
+/** `variant` is kept for old callers; every trooper is the RUDY hero bot, told apart by its team-coloured armband. */
+export function KayTrooper({ clip, team, scale = 0.8 }: { clip: AgentClip; team: Team; scale?: number; variant?: 'Knight' | 'Barbarian' | 'Rogue' }) {
+  const gltf = useLoader(GLTFLoader, HERO_TROOPER);
   const model = useMemo(() => {
     const c = cloneSkinned(gltf.scene);
     c.traverse((o) => {
       const m = o as THREE.Mesh;
-      if (m.isMesh) m.castShadow = true;
+      if (!m.isMesh) return;
+      m.castShadow = true;
+      m.receiveShadow = true;
+      const tint = (src: THREE.Material) => {
+        const mat = (src as THREE.MeshStandardMaterial).clone();
+        if (mat.name === 'RUDY_Armband') mat.color.set(teamColor[team]);
+        if (mat.name === 'RUDY_EyeGlow' || mat.name === 'RUDY_NVGLens') mat.emissiveIntensity = 2.2;
+        return mat;
+      };
+      m.material = Array.isArray(m.material) ? m.material.map(tint) : tint(m.material);
     });
     return c;
-  }, [gltf.scene]);
+  }, [gltf.scene, team]);
   const mixer = useMemo(() => new THREE.AnimationMixer(model), [model]);
   useEffect(() => {
-    const a = gltf.animations.find((x) => x.name === trooperClips[clip]) ?? gltf.animations.find((x) => x.name === 'Idle');
+    const a = gltf.animations.find((x) => x.name === trooperClips[clip]) ?? gltf.animations.find((x) => x.name === 'idle');
     if (!a) return;
     const act = mixer.clipAction(a);
+    const once = ONE_SHOT.has(a.name);
+    act.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
+    act.clampWhenFinished = once;
     act.reset().fadeIn(0.25).play();
     return () => {
       act.fadeOut(0.25);
@@ -79,7 +98,7 @@ export function KayTrooper({ clip, team, scale = 0.8, variant = 'Knight' }: { cl
   useFrame((_, dt) => mixer.update(dt));
   return (
     <group scale={scale}>
-      <primitive object={model} />
+      <primitive object={model} scale={HERO_SCALE} />
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]}>
         <ringGeometry args={[0.42, 0.56, 24]} />
         <meshBasicMaterial color={teamColor[team]} />
