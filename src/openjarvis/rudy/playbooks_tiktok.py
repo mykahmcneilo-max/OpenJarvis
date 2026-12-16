@@ -83,8 +83,10 @@ def _check_saves(ctx: dict) -> dict:
         log.write(f"\n--- {time.strftime('%Y-%m-%d %H:%M:%S')} (RUDY TikTok scout)\n")
         log.flush()
         # The child removes the lock when it ends (cmd /c chain), even if a video fails.
-        cmd = f'"{BROWSER_PY}" "{FULLWATCH}" run --limit {WATCH_PER_RUN} & del "{LOCK}"'
-        subprocess.Popen(["cmd", "/c", cmd], cwd=RUDY, stdout=log, stderr=log, stdin=subprocess.DEVNULL,
+        # One string, not a list: a list makes Python escape the inner quotes as \" which cmd cannot read.
+        # cmd /c strips the outer pair of quotes, leaving: "python" "fullwatch" run ... & del "lock".
+        cmd = f'cmd /c ""{BROWSER_PY}" "{FULLWATCH}" run --limit {WATCH_PER_RUN} & del "{LOCK}""'
+        subprocess.Popen(cmd, cwd=RUDY, stdout=log, stderr=log, stdin=subprocess.DEVNULL,
                          creationflags=NO_WINDOW | DETACHED, close_fds=True, env=os.environ.copy())
         started = True
     return {"saves": {"answer": summary(cols, vids, started, busy), "new": len(vids), "collections": cols}}
