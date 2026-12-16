@@ -57,6 +57,12 @@ const at = (deg: number, r: number): V2 => [Math.sin(rad(deg)) * r, Math.cos(rad
 
 export type Lot = { id: BuildingId; pos: V2; rot: number; door: V2; angle: number };
 
+/**
+ * The Cloud Guardian (user 2026-12-15: "anime inspired 3D model for the big cloud model on the island").
+ * Floats on its own cloud in the gap between the Studio and the Workshop, inside the home view, facing the gate.
+ */
+export const GUARDIAN = { pos: at(267, 64), yaw: Math.atan2(-at(267, 64)[0], 30 - at(267, 64)[1]), clear: 15 };
+
 /** Where each building stands, which way it faces (rot about y), and its door in world space. */
 export function lots(): Lot[] {
   const out: Lot[] = [{ id: 'hq', pos: [0, 0], rot: 0, door: [BUILDINGS.hq.door[0], BUILDINGS.hq.door[1]], angle: 0 }];

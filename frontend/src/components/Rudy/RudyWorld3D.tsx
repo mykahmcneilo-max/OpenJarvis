@@ -16,7 +16,7 @@ import { RudyProgress } from './RudyProgress';
 import { Controls, hasWebGL, Inspector, PerfProbe, SkyFx, skyFor, type Focus, type Hover, type Sky } from './rudy-3d-kit';
 import { RudyTown, TOWN_HOME_CAM } from './RudyTown';
 import { TownBuildingCard, TownMinimap } from './RudyTownPanels';
-import { BUILDINGS, crew, lots, type BuildingId, type TownBot } from './town-plan';
+import { BUILDINGS, GUARDIAN, crew, lots, type BuildingId, type TownBot } from './town-plan';
 
 // RUDY Command 3D. The world is RUDY Town (2026-12-15): Command HQ on a plaza, nine function buildings round a ring
 // road, and every bot walks the roads between the buildings its mission needs. The old islands, city, harbor,
@@ -28,11 +28,11 @@ const HOME_CAM = TOWN_HOME_CAM;
 const LOTS = lots();
 const lotPos = (id: BuildingId) => LOTS.find((l) => l.id === id)!;
 
-function TownScene({ shown, selectedId, onSelect, setHover, reduced, focus, sky, general, picked, onPick }: {
+function TownScene({ shown, selectedId, onSelect, setHover, reduced, focus, sky, general, picked, onPick, onGuardian }: {
   shown: TownBot[]; selectedId: string | null; onSelect: (id: string) => void;
   setHover: (h: Hover) => void; reduced: boolean; focus: Focus; sky: Sky;
   general: { overlay: RefObject<HTMLDivElement | null>; onOpen: () => void };
-  picked: BuildingId | null; onPick: (id: BuildingId | null) => void;
+  picked: BuildingId | null; onPick: (id: BuildingId | null) => void; onGuardian: () => void;
 }) {
   // Celebrate missions that just finished: a spark fountain at the Barracks door (never on first load).
   const seen = useRef<Map<string, string>>(new Map());
@@ -55,7 +55,7 @@ function TownScene({ shown, selectedId, onSelect, setHover, reduced, focus, sky,
       <directionalLight position={[-40, 70, 30]} intensity={1.3 + sky.light * 1.2} color="#ffe3bd" castShadow shadow-mapSize={[2048, 2048]}
         shadow-bias={-0.0004} shadow-normalBias={0.03} shadow-camera-left={-90} shadow-camera-right={90} shadow-camera-top={90} shadow-camera-bottom={-90} shadow-camera-far={300} />
       <directionalLight position={[50, 30, -40]} intensity={0.35 + sky.light * 0.25} color="#a9c8ff" />
-      <RudyTown missions={shown} selectedId={selectedId} onSelect={onSelect} setHover={setHover} picked={picked} onPick={onPick} reduced={reduced} />
+      <RudyTown missions={shown} selectedId={selectedId} onSelect={onSelect} setHover={setHover} picked={picked} onPick={onPick} reduced={reduced} onGuardian={onGuardian} />
       <RudyGeneral overlay={general.overlay} onOpen={general.onOpen} reduced={reduced} at={[-6.5, 0.05, 11.5]} />
       {bursts.map((b) => <RudyBurst key={b.id} at={b.at} reduced={reduced} onDone={() => dropBurst(b.id)} />)}
       <IntroSweep home={HOME_CAM} reduced={reduced} />
@@ -125,6 +125,9 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
     fly([l.pos[0], BUILDINGS[id].height / 3, l.pos[1]], [fx, Math.hypot(fx, fz) * 0.9, fz]);
   };
 
+  /** Face the Cloud Guardian from the front, level with its chest. */
+  const flyGuardian = () => fly([GUARDIAN.pos[0], 20, GUARDIAN.pos[1]], [Math.sin(GUARDIAN.yaw), 0.25, Math.cos(GUARDIAN.yaw)]);
+
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     // One Esc dismisses the keyboard inspector and leaves full window together.
     if (event.key === 'Escape' && (picked || progress || keyInspect || menuOpen || (full && !immersive))) {
@@ -155,7 +158,7 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
           ? <CutawayScene missions={missions} selectedId={selectedId} onSelect={onSelect} onStationSelect={onStationSelect}
               hover={hover} setHover={setHover} reduced={reduced} now={now} focus={focus} onFocus={fly} sky={sky} />
           : <TownScene shown={shown} selectedId={selectedId} onSelect={onSelect} setHover={setHover} reduced={reduced}
-              focus={focus} sky={sky} general={{ overlay: generalOverlay, onOpen: openChat }} picked={picked} onPick={setPicked} />}
+              focus={focus} sky={sky} general={{ overlay: generalOverlay, onOpen: openChat }} picked={picked} onPick={setPicked} onGuardian={flyGuardian} />}
         <PerfProbe onSample={noop} />
       </Canvas>
       <Inspector hover={hover} selected={hover || keyInspect ? selected : undefined} missions={shown} />

@@ -10,9 +10,10 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { RudyMission } from '../../lib/rudy-feed';
 import { RudyGlbAgent, type AgentClip } from './RudyGlbAgent';
 import { ContactShadow } from './RudyContactShadow';
+import { RudyCloudGuardian } from './RudyCloudGuardian';
 import { Label, type Hover } from './rudy-3d-kit';
 import {
-  BUILDINGS, ROAD, SPOKES, buildGraph, hashId, itinerary, lots, standSpot, walkPath,
+  BUILDINGS, GUARDIAN, ROAD, SPOKES, buildGraph, hashId, itinerary, lots, standSpot, walkPath,
   type BuildingId, type Graph, type Lot, type Stop, type V2,
   stepAlong,
 } from './town-plan';
@@ -82,6 +83,7 @@ function Dressing({ lotList }: { lotList: Lot[] }) {
   const { trees, lamps } = useMemo(() => {
     const t: [number, number, number][] = []; const l: [number, number][] = [];
     const clear = (x: number, z: number) => lotList.every((lot) => Math.hypot(lot.pos[0] - x, lot.pos[1] - z) > 12)
+      && Math.hypot(GUARDIAN.pos[0] - x, GUARDIAN.pos[1] - z) > GUARDIAN.clear
       && Math.abs(Math.hypot(x, z) - ROAD.ring) > ROAD.width && !(Math.abs(x) < 6 && z > ROAD.ring);
     for (let i = 0; i < 140; i++) {
       const a = (i * 137.5 * Math.PI) / 180; const r = 40 + ((i * 7919) % 37);
@@ -364,9 +366,11 @@ const TownBot = memo(function TownBot({ mission, graph, lotBy, selected, onHover
   && a.onHover === b.onHover && a.onPick === b.onPick); // the feed polls every 1.5 s with fresh objects; skip no-op re-renders
 
 // ---------------------------------------------------------------- the town
-export function RudyTown({ missions, selectedId, onSelect, setHover, picked, onPick, reduced }: {
+export function RudyTown({ missions, selectedId, onSelect, setHover, picked, onPick, reduced, onGuardian }: {
   missions: RudyMission[]; selectedId: string | null; onSelect: (id: string) => void;
   setHover: (h: Hover) => void; picked: BuildingId | null; onPick: (id: BuildingId | null) => void; reduced: boolean;
+  /** Clicking the Cloud Guardian flies the camera up to it. */
+  onGuardian?: () => void;
 }) {
   const lotList = useMemo(() => lots(), []);
   const lotBy = useMemo(() => new Map(lotList.map((l) => [l.id, l])), [lotList]);
@@ -382,6 +386,7 @@ export function RudyTown({ missions, selectedId, onSelect, setHover, picked, onP
       <Ground lotList={lotList} />
       <Dressing lotList={lotList} />
       <Gate />
+      <RudyCloudGuardian reduced={reduced} onPick={onGuardian} />
       {lotList.map((l) => (
         <Building key={l.id} lot={l} hovered={hovered === l.id} picked={picked === l.id} count={counts.get(l.id) ?? 0} reduced={reduced}
           onHover={(id) => { setHovered(id); setHover(null); }} onPick={onPick} />
