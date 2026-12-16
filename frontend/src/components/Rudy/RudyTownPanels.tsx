@@ -5,18 +5,13 @@ import type { RudyMission } from '../../lib/rudy-feed';
 import { departmentLabel } from './floor-layout';
 import { statusColor } from './world-layout';
 import { inside } from './RudyTown';
-import { BUILDINGS, BUILDING_IDS, ROAD, lots, stationOf, type BuildingId } from './town-plan';
+import { BUILDINGS, BUILDING_IDS, ROAD, lots, stationOf, type BuildingId, type TownBot } from './town-plan';
+import { ago, botName, jobName, statusWord } from '../../lib/plain-names';
 
 type At = [number, number, number];
 
-const STATUS_WORDS: Record<string, string> = {
-  queued: 'briefing at HQ', working: 'working', reviewing: 'being reviewed', waiting: 'waiting',
-  blocked: 'waiting (stuck)', done: 'finished', cancelled: 'stood down',
-};
-
-export function TownBuildingCard({ id, missions, onClose, onSelect, onFly, onOpenList }: {
-  id: BuildingId; missions: RudyMission[]; onClose: () => void; onSelect: (id: string) => void;
-  onFly: () => void; onOpenList?: (department: string) => void;
+export function TownBuildingCard({ id, missions, onClose, onSelect, onFly }: {
+  id: BuildingId; missions: TownBot[]; onClose: () => void; onSelect: (id: string) => void; onFly: () => void;
 }) {
   const spec = BUILDINGS[id];
   const here = useMemo(() => missions.filter((m) => stationOf(m) === id), [missions, id]);
@@ -39,7 +34,7 @@ export function TownBuildingCard({ id, missions, onClose, onSelect, onFly, onOpe
         <p className="mt-1 text-sm text-white/80">{spec.blurb}</p>
         {spec.departments.length > 0 && <p className="mt-2 text-xs text-white/60">Teams: {spec.departments.map(departmentLabel).join(' · ')}</p>}
         <div className="mt-3 flex gap-2 text-sm">
-          <span className="rounded-full bg-white/10 px-3 py-1">{here.length} bot{here.length === 1 ? '' : 's'} assigned</span>
+          <span className="rounded-full bg-white/10 px-3 py-1">{here.length} bot{here.length === 1 ? '' : 's'} here</span>
           <span className="rounded-full px-3 py-1" style={{ background: inNow ? `${spec.accent}33` : 'rgba(255,255,255,0.08)' }}>{inNow} inside now</span>
         </div>
         <ul className="mt-3 space-y-1">
@@ -47,19 +42,19 @@ export function TownBuildingCard({ id, missions, onClose, onSelect, onFly, onOpe
             <li key={m.id}>
               <button type="button" onClick={() => onSelect(m.id)} className="flex w-full items-center gap-2 rounded-xl bg-white/5 px-3 py-2 text-left text-sm hover:bg-white/15">
                 <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: statusColor(m.status) }} />
-                <span className="min-w-0 flex-1 truncate">{m.playbook}</span>
-                <span className="shrink-0 text-xs text-white/60">{STATUS_WORDS[m.status] ?? m.status}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium">{botName(m.worker)}</span>
+                  <span className="block truncate text-xs text-white/70">{jobName(m.playbook, m.onShift || m.status === 'done')}{(m.onShift || m.status === 'done') && ago(m.updated) ? ` · ${ago(m.updated)}` : ''}</span>
+                </span>
+                <span className="shrink-0 text-xs text-white/70">{m.onShift ? 'On shift' : statusWord(m.status)}</span>
               </button>
             </li>
           ))}
-          {!here.length && <li className="rounded-xl bg-white/5 px-3 py-2 text-sm text-white/60">No bots here right now.</li>}
+          {!here.length && <li className="rounded-xl bg-white/5 px-3 py-2 text-sm text-white/60">No bots work here yet.</li>}
           {here.length > 12 && <li className="px-3 text-xs text-white/60">and {here.length - 12} more</li>}
         </ul>
         <div className="mt-3 flex gap-2">
           <button type="button" onClick={onFly} className="flex-1 rounded-xl bg-white/15 px-3 py-2 text-sm hover:bg-white/25">Zoom in</button>
-          {onOpenList && spec.departments.length > 0 && (
-            <button type="button" onClick={() => onOpenList(spec.departments[0])} className="flex-1 rounded-xl bg-white/15 px-3 py-2 text-sm hover:bg-white/25">Mission list</button>
-          )}
         </div>
       </div>
     </aside>

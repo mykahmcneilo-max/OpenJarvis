@@ -20,9 +20,11 @@ describe('divisionProgress', () => {
 
 describe('plain words', () => {
   it('turns playbook ids into readable text', () => {
-    expect(plainPlaybook('school.assignments_due')).toBe('School: assignments due');
-    expect(currentStepText(m('a', 'running'))).toBe('Working on: School: assignments due (step 2 of 3)');
-    expect(currentStepText(m('a', 'blocked'))).toContain('Stuck on');
+    expect(plainPlaybook('school.assignments_due')).toBe('Found homework that is due');
+    expect(plainPlaybook('calendar.next_events')).toBe('Checked your calendar');
+    expect(currentStepText(m('a', 'running'))).toBe('Finding homework that is due (step 2 of 3)');
+    expect(currentStepText(m('a', 'blocked'))).toContain('Stuck finding homework');
+    for (const p of ['calendar.next_events', 'some.new_thing']) expect(plainPlaybook(p)).not.toMatch(/[._]/);
   });
 });
 

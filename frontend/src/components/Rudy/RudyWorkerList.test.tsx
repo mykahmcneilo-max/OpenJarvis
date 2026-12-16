@@ -34,14 +34,21 @@ describe('RUDY floor worker list', () => {
     expect(row).toContain('type="button"');
     expect(row).toContain('aria-pressed="true"');
     expect(row).toContain('aria-controls="rudy-mission-inspector"');
-    for (const text of ['School worker', 'school.assignments_due', 'School &amp; Ops', 'blocked', 'Step 2 of 3']) {
+    for (const text of ['homework that is due', 'School &amp; Ops', 'Stuck', 'Step 2 of 3']) {
       expect(html).toContain(text);
     }
+    expect(html).not.toContain('school.assignments_due');
   });
 
-  it('provides the same assignment, evidence and next step in the shared inspector', () => {
+  it('shows plain words in the town, with no code names or technical sections', () => {
+    const html = renderToStaticMarkup(<RudyMissionInspectorView mission={mission} detail={{ data: detail }} />);
+    for (const text of ['Job', 'homework that is due', 'Next step']) expect(html).toContain(text);
+    for (const text of ['school.assignments_due', 'Evidence', 'Diagnose']) expect(html).not.toContain(text);
+  });
+
+  it('keeps assignment, evidence and next step for operators', () => {
     const html = renderToStaticMarkup(
-      <RudyMissionInspectorView mission={mission} detail={{ data: detail }} />,
+      <RudyMissionInspectorView mission={mission} detail={{ data: detail }} operator />,
     );
     for (const text of ['Assignment', 'school.assignments_due', 'Evidence', 'Source date was missing',
       'Next step', 'Check source dates', 'School report is stale', 'Diagnose']) {

@@ -1,3 +1,4 @@
+import { jobName } from './plain-names';
 export function missionProgress(missions: { status: string, department?: string }[]) {
     const result: {
         total: number,
@@ -67,20 +68,16 @@ export type ProgressGroup = {
 const RUNNING = new Set(['running', 'working']);
 const WAITING = new Set(['queued', 'waiting', 'pending', 'reviewing']);
 
-export const plainPlaybook = (playbook: string): string => {
-    const [head, ...rest] = playbook.split('.');
-    const words = (rest.length ? rest.join(' ') : head).replace(/[_-]+/g, ' ').trim();
-    return rest.length ? `${head[0]?.toUpperCase() ?? ''}${head.slice(1)}: ${words}` : words;
-};
+export const plainPlaybook = (playbook: string): string => jobName(playbook, true);
 
 /** Plain-words "what is it doing now" for a mission, with no codes or JSON. */
 export function currentStepText(m: ProgressMission): string {
-    const what = plainPlaybook(m.playbook);
-    if (m.status === 'done') return `Finished: ${what}`;
-    if (m.status === 'cancelled') return `Stopped: ${what}`;
-    if (m.status === 'blocked') return `Stuck on ${what}`;
+    const what = jobName(m.playbook).replace(/^\w/, (c) => c.toLowerCase());
+    if (m.status === 'done') return jobName(m.playbook, true);
+    if (m.status === 'cancelled') return `Stopped ${what}`;
+    if (m.status === 'blocked') return `Stuck ${what}`;
     const n = m.total_steps > 0 ? ` (step ${Math.min(Math.max(0, m.step) + 1, m.total_steps)} of ${m.total_steps})` : '';
-    return `${WAITING.has(m.status) ? 'Next up' : 'Working on'}: ${what}${n}`;
+    return WAITING.has(m.status) ? `Next up: ${what}` : `${jobName(m.playbook)}${n}`;
 }
 
 /** Per-division progress for the Progress panel. Cancelled missions are left out of the percentage. */

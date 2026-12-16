@@ -197,6 +197,31 @@ export function onDuty(missions: RudyMission[], limit: number): RudyMission[] {
   return [...missions.filter((m) => ACTIVE.has(m.status)), ...missions.filter((m) => !ACTIVE.has(m.status))].slice(0, limit);
 }
 
+/** A bot as the town shows it: its latest job, and whether it is on shift. */
+export type TownBot = RudyMission & { onShift?: boolean };
+/**
+ * RUDY's jobs finish in seconds and repeat about hourly, so a "working" status is almost never caught live
+ * (user 2026-12-15: "i want to see bots working"). A bot whose last job finished within this window is on shift:
+ * it works at its building between runs. Older ones are off duty.
+ */
+export const ON_SHIFT_MINUTES = 90;
+
+/** One figure per bot (its latest job), on-shift bots shown working, busiest first. */
+export function crew(missions: RudyMission[], nowMs: number, limit = 40): TownBot[] {
+  const latest = new Map<string, RudyMission>();
+  for (const m of missions) {
+    const key = m.worker || m.id;
+    const prev = latest.get(key);
+    if (!prev || (m.updated ?? 0) > (prev.updated ?? 0)) latest.set(key, m);
+  }
+  const bots: TownBot[] = [...latest.values()].map((m) => {
+    const recent = m.status === 'done' && typeof m.updated === 'number' && nowMs / 1000 - m.updated < ON_SHIFT_MINUTES * 60;
+    return recent ? { ...m, status: 'working', onShift: true } : m;
+  });
+  const rank = (b: TownBot) => (b.status === 'working' ? 0 : ACTIVE.has(b.status) ? 1 : 2);
+  return bots.sort((a, b) => rank(a) - rank(b) || (b.updated ?? 0) - (a.updated ?? 0)).slice(0, limit);
+}
+
 /** Spot to stand at outside a door: fanned out around it so several bots don't overlap. */
 export function standSpot(lot: Lot, slot: number): V2 {
   const out: V2 = [lot.door[0] - lot.pos[0], lot.door[1] - lot.pos[1]];

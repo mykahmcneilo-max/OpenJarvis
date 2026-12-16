@@ -16,7 +16,7 @@ import { RudyProgress } from './RudyProgress';
 import { Controls, hasWebGL, Inspector, PerfProbe, SkyFx, skyFor, type Focus, type Hover, type Sky } from './rudy-3d-kit';
 import { RudyTown, TOWN_HOME_CAM } from './RudyTown';
 import { TownBuildingCard, TownMinimap } from './RudyTownPanels';
-import { BUILDINGS, lots, onDuty, type BuildingId } from './town-plan';
+import { BUILDINGS, crew, lots, type BuildingId, type TownBot } from './town-plan';
 
 // RUDY Command 3D. The world is RUDY Town (2026-12-15): Command HQ on a plaza, nine function buildings round a ring
 // road, and every bot walks the roads between the buildings its mission needs. The old islands, city, harbor,
@@ -28,13 +28,12 @@ const HOME_CAM = TOWN_HOME_CAM;
 const LOTS = lots();
 const lotPos = (id: BuildingId) => LOTS.find((l) => l.id === id)!;
 
-function TownScene({ missions, selectedId, onSelect, setHover, reduced, focus, sky, general, picked, onPick }: {
-  missions: RudyMission[]; selectedId: string | null; onSelect: (id: string) => void;
+function TownScene({ shown, selectedId, onSelect, setHover, reduced, focus, sky, general, picked, onPick }: {
+  shown: TownBot[]; selectedId: string | null; onSelect: (id: string) => void;
   setHover: (h: Hover) => void; reduced: boolean; focus: Focus; sky: Sky;
   general: { overlay: RefObject<HTMLDivElement | null>; onOpen: () => void };
   picked: BuildingId | null; onPick: (id: BuildingId | null) => void;
 }) {
-  const shown = useMemo(() => onDuty(missions, FLOOR_ASSIGNMENT_LIMIT), [missions]);
   // Celebrate missions that just finished: a spark fountain at the Barracks door (never on first load).
   const seen = useRef<Map<string, string>>(new Map());
   const [bursts, setBursts] = useState<{ id: string; at: [number, number, number] }[]>([]);
@@ -113,7 +112,8 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
     return () => document.removeEventListener('visibilitychange', update);
   }, []);
   const selected = missions.find((m) => m.id === selectedId);
-  const shown = onDuty(missions, FLOOR_ASSIGNMENT_LIMIT);
+  // One figure per bot; bots that worked in the last 90 min are on shift (see crew()).
+  const shown = useMemo(() => crew(missions, Date.now(), FLOOR_ASSIGNMENT_LIMIT), [missions]);
   const sky = useMemo(() => {
     const open = missions.slice(0, FLOOR_ASSIGNMENT_LIMIT).filter((m) => m.status !== 'done' && m.status !== 'cancelled');
     return skyFor(new Date().getHours(), 0, open.length) // no stormy 'something is stuck' weather;
@@ -130,11 +130,11 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
     if (event.key === 'Escape' && (picked || progress || keyInspect || menuOpen || (full && !immersive))) {
       event.preventDefault(); setPicked(null); setKeyInspect(false); setMenuOpen(false); setProgress(false); if (!immersive) setFull(false); return;
     }
-    if (!missions.length || (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft')) return;
+    if (!shown.length || (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft')) return;
     event.preventDefault();
-    const i = missions.findIndex((m) => m.id === selectedId);
+    const i = shown.findIndex((m) => m.id === selectedId);
     const step = event.key === 'ArrowRight' ? 1 : -1;
-    onSelect(missions[(i + step + missions.length) % missions.length].id);
+    onSelect(shown[(i + step + shown.length) % shown.length].id);
     setKeyInspect(true);
   }
 
@@ -143,7 +143,7 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
   const view = (
     <div className={`${full ? 'fixed inset-0 z-[9999] h-screen' : 'relative h-[min(72vh,52rem)] min-h-[30rem] rounded-lg'} w-full overflow-hidden bg-[#050b14] outline-none focus-visible:ring-2 focus-visible:ring-[#38e1ff]`}
       tabIndex={0} role="application" onKeyDown={onKeyDown} onPointerMove={() => keyInspect && setKeyInspect(false)}
-      aria-label={`RUDY Command, town 3D view. Click a building to see its job and bots. Use the left and right arrow keys to step through workers; the worker list button shows every worker as text.`}>
+      aria-label={`RUDY Command, town 3D view. Click a building to see its job and bots. Use the left and right arrow keys to step through the bots.`}>
       <Canvas key={mode} shadows={mode === 'field' ? 'soft' : false} dpr={[1, 1.5]} frameloop={visible ? 'always' : 'never'}
         camera={mode === 'cutaway'
           ? { position: cutCam.position, fov: cutCam.fov, near: 0.5, far: 300 }
@@ -154,21 +154,20 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
         {mode === 'cutaway'
           ? <CutawayScene missions={missions} selectedId={selectedId} onSelect={onSelect} onStationSelect={onStationSelect}
               hover={hover} setHover={setHover} reduced={reduced} now={now} focus={focus} onFocus={fly} sky={sky} />
-          : <TownScene missions={missions} selectedId={selectedId} onSelect={onSelect} setHover={setHover} reduced={reduced}
+          : <TownScene shown={shown} selectedId={selectedId} onSelect={onSelect} setHover={setHover} reduced={reduced}
               focus={focus} sky={sky} general={{ overlay: generalOverlay, onOpen: openChat }} picked={picked} onPick={setPicked} />}
         <PerfProbe onSample={noop} />
       </Canvas>
-      <Inspector hover={hover} selected={hover || keyInspect ? selected : undefined} missions={missions} />
+      <Inspector hover={hover} selected={hover || keyInspect ? selected : undefined} missions={shown} />
       {mode === 'field' && <RudyGeneralOverlay overlay={generalOverlay} say={say} onOpen={openChat} />}
       <RudyAskWidget missions={missions} onOpen={onSelect} onOpenChange={setAskOpen} openSignal={openSignal} onSay={setSay} />
       {!askOpen && <TownMinimap missions={shown} onFly={flyTo} onPick={setPicked} />}
       {picked && <TownBuildingCard id={picked} missions={shown} onClose={() => setPicked(null)} onSelect={onSelect}
-        onFly={() => flyTo(picked)}
-        onOpenList={onStationSelect} />}
+        onFly={() => flyTo(picked)} />}
       {progress && <RudyProgress missions={missions} onOpenMission={onSelect} onClose={() => setProgress(false)} />}
       {forces && <RudyForces onClose={() => setForces(false)} />}
       <div className="pointer-events-none absolute left-3 top-3 rounded-full border border-white/35 bg-[#0b1726]/40 px-4 py-1.5 text-sm font-semibold text-white shadow-lg backdrop-blur-xl">
-        RUDY TOWN · {shown.length} of {missions.length} bots on duty
+        RUDY TOWN · {shown.filter((b) => b.status === 'working').length} bots working · {shown.length} in town
       </div>
       {detail && <aside aria-label="Selected bot" tabIndex={0} className="rudy-reveal pointer-events-auto absolute bottom-4 left-3 top-24 z-10 w-[24rem] max-w-[calc(100%-1.5rem)] overflow-y-auto rounded-3xl shadow-2xl">
         {onCloseDetail && <button type="button" onClick={onCloseDetail} aria-label="Close details" className="sticky top-2 z-10 float-right m-2 rounded-full bg-[#0b1726]/80 px-2.5 py-1 text-sm text-white hover:bg-[#0b1726]">✕</button>}

@@ -26,7 +26,7 @@ function MissionsPanel() {
   return <div className="p-4"><RudyMissionBoard view="missions" missions={real} /></div>;
 }
 
-import { JARVIS_OPEN_EVENT as OPEN_EVENT, openJarvisPanel, type JarvisPanelId } from '../../lib/jarvis-panel-event';
+import { dockListening, JARVIS_OPEN_EVENT as OPEN_EVENT, openJarvisPanel, type JarvisPanelId } from '../../lib/jarvis-panel-event';
 
 export { openJarvisPanel, type JarvisPanelId };
 
@@ -159,7 +159,9 @@ export function JarvisDock({ buttons: showButtons = true }: { buttons?: boolean 
   useEffect(() => {
     const on = (event: Event) => setOpen((event as CustomEvent<JarvisPanelId>).detail);
     window.addEventListener(OPEN_EVENT, on);
-    return () => window.removeEventListener(OPEN_EVENT, on);
+    const waiting = dockListening(true);
+    if (waiting) setOpen(waiting);
+    return () => { window.removeEventListener(OPEN_EVENT, on); dockListening(false); };
   }, []);
   return (
     <>

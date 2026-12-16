@@ -4,6 +4,7 @@ import { RudyIntelligence } from '../components/Rudy/RudyIntelligence';
 import { departmentId, departmentLabel, floorDepartments, statusTokens } from '../components/Rudy/floor-layout';
 import { rudyControl, rudyMuted, rudyPanel, RudyMissionInspector, RudyWorkerList } from '../components/Rudy/RudyWorkers';
 import { useRudyFeed, type RudyMission } from '../lib/rudy-feed';
+import { statusWord } from '../lib/plain-names';
 
 const JarvisMenuButtons = lazy(() => import('../components/Jarvis/JarvisPanels').then((m) => ({ default: m.JarvisMenuButtons })));
 const JarvisDock = lazy(() => import('../components/Jarvis/JarvisPanels').then((m) => ({ default: m.JarvisDock })));
@@ -104,12 +105,12 @@ export function RudyMissionBoard({ view, missions }: { view: View; missions: Rud
               </select>
             </label>}
             {view === 'missions' && missions.length > 0 && <label className={`${rudyMuted} flex flex-wrap items-center gap-2`}>
-              Status
+              Show
               <select className={`${rudyControl} bg-[var(--color-bg-secondary)]`} value={status}
                 onChange={(event) => setStatus(event.target.value)}>
-                <option value="">All statuses</option>
+                <option value="">Everything</option>
                 {[...new Set([...Object.keys(statusTokens), ...missions.map((mission) => mission.status)])].map((value) => (
-                  <option value={value} key={value}>{value}</option>
+                  <option value={value} key={value}>{statusWord(value)}</option>
                 ))}
               </select>
             </label>}

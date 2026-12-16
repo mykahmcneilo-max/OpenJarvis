@@ -12,7 +12,7 @@ describe('RUDY Missions', () => {
   it('shows the owner and API step count in the mission list', () => {
     const html = renderToStaticMarkup(<RudyWorkerList missions={[mission]} label="Missions"
       selectedId={null} onSelect={() => {}} />);
-    expect(html).toContain('Owner');
+    expect(html).not.toContain('school.assignments_due');
     expect(html).toContain('School worker');
     expect(html).toContain('Step 2 of 3');
   });

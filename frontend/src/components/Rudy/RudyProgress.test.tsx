@@ -10,7 +10,7 @@ const missions = [
 describe('RudyProgress', () => {
   it('shows percent and counts but hides retry, cancel and stuck troubleshooting, with no code', () => {
     const html = renderToStaticMarkup(<RudyProgress missions={missions} onOpenMission={() => {}} onClose={() => {}} />);
-    for (const text of ['50%', '1 done', '1 blocked', 'See last output', 'What these bots can do']) {
+    for (const text of ['50%', '1 done', '1 stuck', 'See what it did', 'What these bots can do']) {
       expect(html).toContain(text);
     }
     for (const hidden of ['Stuck on', 'Retry', 'Cancel', 'Pause']) expect(html).not.toContain(hidden);

@@ -1,3 +1,4 @@
+import { ago, botName, jobName, statusWord } from '../../lib/plain-names';
 import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -308,20 +309,15 @@ export function Inspector({ hover, selected, missions }: { hover: Hover; selecte
   const id = hover?.kind === 'unit' ? hover.id : hover?.kind === 'incident' ? hover.id.replace(/^incident-/, '') : selected?.id;
   const m = missions.find((x) => x.id === id);
   if (!m) return null;
-  const total = m.total_steps;
-  const done = Math.max(0, Math.min(m.step, total));
+  const shift = (m as RudyMission & { onShift?: boolean }).onShift;
+  const finished = shift || m.status === 'done';
+  const when = ago(m.updated);
   return (
     <aside key={`m-${m.id}`} className={panel} aria-live="polite">
-      <span className={tag}>[ STATUS ]</span>
-      <p className="text-sm font-semibold">{m.worker ?? 'Unassigned worker'}</p>
-      <p>Class {departmentLabel(m.department || 'hq')} · Status <span style={{ color: statusColor(m.status) }}>{m.status}</span></p>
-      {typeof m.used_tokens === 'number' && <p>Tokens used {m.used_tokens.toLocaleString()}</p>}
-      <span className={`${tag} mt-2`}>[ QUEST ]</span>
-      <p className="font-semibold">{m.playbook}</p>
-      {total > 0 ? <>
-        <p>Step {Math.min(done + 1, total)} of {total}</p>
-        <div className="mt-1 h-1.5 rounded bg-[#163050]"><div className="rudy-bar h-1.5 rounded bg-[#38e1ff]" style={{ width: `${(100 * done) / total}%` }} /></div>
-      </> : <p>Step count unavailable</p>}
+      <p className="text-sm font-semibold">{botName(m.worker)}</p>
+      <p><span style={{ color: statusColor(m.status) }}>{shift ? 'On shift' : statusWord(m.status)}</span> · {departmentLabel(m.department || 'hq')}</p>
+      <p className="mt-1">{jobName(m.playbook, finished)}{finished && when ? ` · ${when}` : ''}</p>
+      <p className="mt-1 text-[#7fd8ff]">Click for details</p>
     </aside>
   );
 }

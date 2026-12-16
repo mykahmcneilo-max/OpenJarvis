@@ -49,11 +49,11 @@ function Division({ g, caps, onOpen, onAct, busy }: { g: ProgressGroup; caps: Re
         <ProgressRing percent={g.percent} label={g.label} />
         <div className="min-w-0 flex-1">
           <h3 className="truncate text-sm font-semibold">{g.label}</h3>
-          <p className="text-xs text-white/75">{g.running} running · {g.done} done · {g.blocked} blocked</p>
+          <p className="text-xs text-white/75">{g.running} running · {g.done} done · {g.blocked} stuck</p>
         </div>
       </div>
       {g.current && g.current.status !== 'blocked' && <p className="text-xs">{currentStepText(g.current)}</p>}
-      {output && <button type="button" className={btn} onClick={() => onOpen(output.id)}>See last output: {plainPlaybook(output.playbook)}</button>}
+      {output && <button type="button" className={btn} onClick={() => onOpen(output.id)}>See what it did: {plainPlaybook(output.playbook)}</button>}
       {SHOW_TROUBLESHOOTING && g.blockedMissions.length > 0 && <ul aria-label={`${g.label} blocked work`} className="space-y-1.5">
         {g.blockedMissions.slice(0, 2).map((m) => <MissionRow key={m.id} m={m} onOpen={onOpen} onAct={onAct} busy={busy} />)}
         {g.blockedMissions.length > 2 && <li className="px-1 text-xs text-white/70">and {g.blockedMissions.length - 2} more stuck</li>}

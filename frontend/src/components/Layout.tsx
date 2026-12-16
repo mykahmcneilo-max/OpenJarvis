@@ -5,6 +5,8 @@ import { Sidebar } from './Sidebar/Sidebar';
 import { SystemPulse } from './SystemPulse';
 import { useAppStore } from '../lib/store';
 import { checkHealth } from '../lib/api';
+import { openJarvisPanel } from '../lib/jarvis-panel-event';
+import { RUDY_BUILD } from '../lib/rudy-build';
 import { useChannelConversationSync } from '../lib/channelSync';
 
 export function Layout() {
@@ -48,7 +50,7 @@ export function Layout() {
           />
           <span>Cannot reach OpenJarvis backend</span>
           <button
-            onClick={() => navigate('/settings')}
+            onClick={() => (RUDY_BUILD ? openJarvisPanel('settings') : navigate('/settings'))}
             className="text-sm font-semibold underline cursor-pointer ml-auto shrink-0"
             style={{ color: 'var(--color-text)' }}
           >
@@ -58,8 +60,9 @@ export function Layout() {
       )}
 
       <div className="flex flex-1 min-h-0 relative z-10">
-        <Sidebar />
-        {sidebarOpen && (
+        {/* RUDY app: no sidebar of pages; the town's glass menu opens everything as a bubble (user 2026-12-15). */}
+        {!RUDY_BUILD && <Sidebar />}
+        {!RUDY_BUILD && sidebarOpen && (
           <div
             className="fixed inset-0 z-20 bg-black/40 md:hidden"
             onClick={() => useAppStore.getState().setSidebarOpen(false)}

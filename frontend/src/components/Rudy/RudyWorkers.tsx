@@ -1,3 +1,4 @@
+import { ago, botName, jobName, plainBlocker, plainResult, statusWord } from '../../lib/plain-names';
 import { useEffect, useRef, useState } from 'react';
 import {
   runMissionAction, useRudyFeed, type RudyDiagnosis, type RudyFeed, type RudyMission, type RudyMissionDetail,
@@ -13,7 +14,7 @@ function MissionStatus({ status }: { status: string }) {
   return (
     <span className="inline-flex items-center gap-1.5 font-medium">
       <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ background: `var(${statusToken(status)})` }} />
-      {status}
+      {statusWord(status)}
     </span>
   );
 }
@@ -35,11 +36,11 @@ export function RudyWorkerList({ missions, selectedId, onSelect, label = 'Worker
             <button type="button" aria-controls={inspectorId} aria-pressed={selected}
               onClick={() => onSelect(mission.id)}
               className={`grid w-full cursor-pointer gap-x-4 gap-y-1 rounded-lg px-3 py-2.5 text-left text-sm [overflow-wrap:anywhere] hover:bg-[var(--color-bg-tertiary)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--color-accent)] sm:grid-cols-[minmax(0,1fr)_auto] ${selected ? 'bg-[var(--color-accent-subtle)]' : ''}`}>
-              <span className="font-medium">{label === 'Missions' && <span className={rudyMuted}>Owner · </span>}{mission.worker || 'Unassigned worker'}</span>
+              <span className="font-medium">{botName(mission.worker)}</span>
               <MissionStatus status={mission.status} />
-              <span className={rudyMuted}>{mission.playbook} · {departmentLabel(departmentId(mission))}</span>
+              <span className={rudyMuted}>{jobName(mission.playbook, mission.status === 'done')} · {departmentLabel(departmentId(mission))}{mission.status === 'done' && ago(mission.updated) ? ` · ${ago(mission.updated)}` : ''}</span>
               <span className={rudyMuted}>
-                {total > 0 ? `Step ${Math.min(completed + 1, total)} of ${total} · ${Math.round(100 * completed / total)}%` : 'Step count unavailable'}
+                {mission.status === 'done' ? '' : total > 0 ? `Step ${Math.min(completed + 1, total)} of ${total}` : ''}
               </span>
             </button>
           </li>
@@ -147,8 +148,8 @@ export function RudyMissionInspectorView({ mission, detail, operator = false }: 
   return (
     <div className="space-y-4 [overflow-wrap:anywhere]">
       <div>
-        <h3 className="text-base font-semibold">{mission.worker || 'Unassigned worker'}</h3>
-        <p className={rudyMuted}><MissionStatus status={mission.status} /> · {departmentLabel(departmentId(mission))}</p>
+        <h3 className="text-base font-semibold">{operator ? mission.worker || 'Unassigned worker' : botName(mission.worker)}</h3>
+        <p className={rudyMuted}><MissionStatus status={mission.status} /> · {departmentLabel(departmentId(mission))}{!operator && ago(mission.updated) ? ` · ${ago(mission.updated)}` : ''}</p>
       </div>
       <dl className="space-y-2 text-sm">
         {operator && <>
@@ -164,18 +165,20 @@ export function RudyMissionInspectorView({ mission, detail, operator = false }: 
           </div>
         </>}
         <div>
-          <dt className="font-medium">Assignment</dt>
-          <dd>{mission.playbook}</dd>
+          <dt className="font-medium">{operator ? 'Assignment' : 'Job'}</dt>
+          <dd>{operator ? mission.playbook : jobName(mission.playbook, mission.status === 'done')}</dd>
         </div>
-        <div>
+        {(operator || mission.status !== 'done') && <div>
           <dt className="font-medium">Next step</dt>
           <dd>{nextStep(mission, detail.data)}</dd>
-        </div>
+        </div>}
       </dl>
-      {result?.blocker && <p className="text-sm"><strong>Blocker</strong> · {result.blocker}</p>}
+      {result?.blocker && <p className="text-sm"><strong>{operator ? 'Blocker' : 'Why it is stuck'}</strong> · {operator ? result.blocker : plainBlocker(result.blocker)}</p>}
       {output != null && <div>
-        <h4 className="text-sm font-semibold">Result</h4>
-        <p className="whitespace-pre-wrap text-sm">{typeof output === 'string' ? output : JSON.stringify(output, null, 2)}</p>
+        <h4 className="text-sm font-semibold">{operator ? 'Result' : 'What it found'}</h4>
+        <p className="whitespace-pre-wrap text-sm">{operator
+          ? (typeof output === 'string' ? output : JSON.stringify(output, null, 2))
+          : plainResult(mission.playbook, output)}</p>
         {operator && <dl className={rudyMuted}>
           <div><dt className="font-medium">Source</dt><dd>{result?.source || 'Source unavailable'}</dd></div>
           <div><dt className="font-medium">Source date</dt><dd>{result?.date || 'Source date unavailable'}</dd></div>
@@ -187,7 +190,7 @@ export function RudyMissionInspectorView({ mission, detail, operator = false }: 
         </dl>}
       </div>}
       {operator && <MissionOperator mission={mission} detail={detail} />}
-      <div>
+      {operator && <div>
         <button type="button" className={rudyControl} aria-expanded={showDiagnosis} aria-controls="rudy-diagnosis"
           onClick={() => setShowDiagnosis((show) => !show)}>Diagnose</button>
         <div id="rudy-diagnosis" className="pt-2 text-sm" hidden={!showDiagnosis}>
@@ -200,8 +203,8 @@ export function RudyMissionInspectorView({ mission, detail, operator = false }: 
             </dl>
           ) : !diagnosis.unavailable && <p role="status">Loading diagnosis…</p>}
         </div>
-      </div>
-      <div>
+      </div>}
+      {operator && <div>
         <h4 className="text-sm font-semibold">Evidence</h4>
         {detail.unavailable && <p className={rudyMuted}>{detail.data ? 'Showing the last evidence received.' : 'Evidence unavailable.'}</p>}
         {evidence?.length ? (
@@ -214,7 +217,7 @@ export function RudyMissionInspectorView({ mission, detail, operator = false }: 
             ))}
           </ul>
         ) : !detail.unavailable && <p className={rudyMuted}>{evidence ? 'No evidence recorded.' : 'Loading evidence…'}</p>}
-      </div>
+      </div>}
     </div>
   );
 }
@@ -228,10 +231,10 @@ export function RudyMissionInspector({ mission, operator = false }: { mission?: 
   }, [id]);
   return (
     <aside id={inspectorId} className={`${rudyPanel} min-w-0 self-start space-y-3 p-4 @min-[49rem]:sticky @min-[49rem]:top-0`} aria-labelledby="rudy-inspector-heading">
-      <h2 id="rudy-inspector-heading" ref={heading} tabIndex={-1} className="text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]">Inspect assignment</h2>
+      <h2 id="rudy-inspector-heading" ref={heading} tabIndex={-1} className="text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]">{operator ? 'Inspect assignment' : 'Bot details'}</h2>
       {mission
         ? <RudyMissionInspectorView key={mission.id} mission={mission} detail={detail} operator={operator} />
-        : <p className={rudyMuted}>Select a worker or mission.</p>}
+        : <p className={rudyMuted}>{operator ? 'Select a worker or mission.' : 'Click a bot to see what it is doing.'}</p>}
     </aside>
   );
 }

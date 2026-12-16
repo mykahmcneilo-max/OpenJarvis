@@ -28,12 +28,16 @@ function route(path: string, rudyBuild: boolean) {
 
 describe('desktop routes', () => {
   it.each([
-    ['/', 'command'], ['/rudy', 'command'], ['/missions', 'missions'],
-    ['/intelligence', 'intelligence'], ['/settings', 'Settings'], ['/chat', 'OpenJarvis chat'],
-    ['/data-sources', 'Data Sources'], ['/agents', 'Agents'],
+    ['/', 'command'], ['/rudy', 'command'],
   ])('renders %s in a RUDY build', (path, view) => {
     expect(route(path, true)).toContain(`<h1>${view}</h1>`);
   });
+
+  // User 2026-12-15: "no button should lead to a dashboard ... everything should be in a bubble".
+  it.each(['/missions', '/intelligence', '/settings', '/chat', '/data-sources', '/agents'])(
+    'sends %s back to the town (opened as a bubble) in a RUDY build', (path) => {
+      expect(route(path, true)).not.toContain('<h1>');
+    });
 
   // User 2026-12-14: the RUDY app drops pages they don't use (zeroed telemetry, empty logs, upstream onboarding).
   it.each(['/dashboard', '/logs', '/get-started'])('has no %s page in a RUDY build', (path) => {
