@@ -1,354 +1,66 @@
-import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { Canvas, useFrame, type ThreeEvent } from '@react-three/fiber';
+import { Canvas } from '@react-three/fiber';
 import * as THREE from 'three';
-import { useRudyFeed, type RudyMission } from '../../lib/rudy-feed';
+import type { RudyMission } from '../../lib/rudy-feed';
 import { openJarvisPanel } from '../../lib/jarvis-panel-event';
-import { layoutEmbassies } from './embassy-layout';
-import { buildForces, type Force, type ForceTeam } from './forces';
-import { RudyEmbassies } from './RudyEmbassies';
-import { layoutHarbor } from './harbor-layout';
-import { RudyHarbor } from './RudyHarbor';
 import { FLOOR_ASSIGNMENT_LIMIT } from './floor-layout';
 import { CutawayScene, cutawayCamera } from './RudyCutaway';
 import { RudyAskWidget } from './RudyAskWidget';
 import { RudyForces } from './RudyForces';
-import { RudyHexTerrain } from './RudyHexTerrain';
-import { RudyCulture } from './RudyCulture';
-import { landmarks } from './culture-layout';
-import { RudyBaseDressing } from './RudyBaseDressing';
-import { RudyMarch } from './RudyMarch';
-import { RudyPost } from './RudyPost';
-import { GENERAL_POS, RudyGeneral, RudyGeneralOverlay } from './RudyGeneral';
+import { RudyGeneral, RudyGeneralOverlay } from './RudyGeneral';
 import type { Say } from './RudyReplyBubbles';
-import { IntroSweep, RudyBurst, RudyFoam, RudySea } from './RudyAmbience';
+import { IntroSweep, RudyBurst, RudySea } from './RudyAmbience';
 import { newlyDone } from './wow';
-import { ContactShadow } from './RudyContactShadow';
-import { labelY, terrainHeightAt, useTopY } from './grounding-react';
 import { RudyProgress } from './RudyProgress';
-import { RudyGlbAgent } from './RudyGlbAgent';
-import { BIOMES, BIOME_IDS, ISLANDS, cityBuildings, islandById, placeStations, type BiomeId } from './biome-layout';
-import { isLand, shoreT, type IslandKey } from './island-shape';
-import { buildTowns } from './town-layout';
-import { RudyTownFolk } from './RudyTownFolk';
-import { RudyBridges } from './RudyBridges';
-import { PIER_POS } from './harbor-layout';
-import { RudyCity } from './RudyCity';
-import { teamColor, teamFor } from './RudyKayKit';
-import { MilitaryBase } from './RudyMilitary';
-import { RudyMinimap } from './RudyMinimap';
-import {
-  AgentBody, animateAgent, Controls, CYAN, GOLD, hasWebGL, Inspector, Label, Mat, PerfProbe, SkyFx, skyFor, useAgentRig,
-  type Focus, type Hover, type Sky,
-} from './rudy-3d-kit';
-import { buildWorld, officerFor, statusColor, type Structure, type Unit } from './world-layout';
+import { Controls, hasWebGL, Inspector, PerfProbe, SkyFx, skyFor, type Focus, type Hover, type Sky } from './rudy-3d-kit';
+import { RudyTown, TOWN_HOME_CAM } from './RudyTown';
+import { TownBuildingCard, TownMinimap } from './RudyTownPanels';
+import { BUILDINGS, lots, onDuty, type BuildingId } from './town-plan';
 
-// RUDY Command 3D (D-031 / D-033). Two views of the same live missions: the Cutaway command spire
-// (default) and the Field HQ map. Same props as RudyFloor so the page can swap them.
+// RUDY Command 3D. The world is RUDY Town (2026-12-15): Command HQ on a plaza, nine function buildings round a ring
+// road, and every bot walks the roads between the buildings its mission needs. The old islands, city, harbor,
+// embassies and base props are gone from the scene. Same props as RudyFloor so the page can swap them.
 
 type Mode = 'cutaway' | 'field';
-
-function Building({ s }: { s: Structure }) {
-  switch (s.kind) {
-    case 'command':
-      return <group>
-        <mesh position={[0, 0.5, 0]} castShadow receiveShadow><boxGeometry args={[5, 1, 5]} /><Mat color="#1b2a44" /></mesh>
-        <mesh position={[0, 4.5, 0]} castShadow><boxGeometry args={[2.4, 7, 2.4]} /><Mat color="#2a5a8c" emissive={CYAN} intensity={0.25} opacity={0.82} metal={0.6} rough={0.15} /></mesh>
-        <mesh position={[0, 8.3, 0]}><boxGeometry args={[2.8, 0.25, 2.8]} /><Mat color={CYAN} intensity={1.4} /></mesh>
-        <mesh position={[0, 9.6, 0]}><cylinderGeometry args={[0.05, 0.05, 2.4]} /><Mat color="#c8d6e8" /></mesh>
-        <mesh position={[0.45, 10.4, 0]}><boxGeometry args={[0.9, 0.5, 0.04]} /><Mat color={CYAN} intensity={1.2} /></mesh>
-      </group>;
-    case 'camp':
-      return <group>
-        {[[-1.3, 0.6], [1.3, 0.6], [0, -1.2]].map(([x, z], i) => (
-          <mesh key={i} position={[x, 0.85, z]} rotation={[0, Math.PI / 4, 0]} castShadow>
-            <coneGeometry args={[1.1, 1.7, 4]} /><Mat color={i === 2 ? '#4f6b45' : '#5c7a50'} />
-          </mesh>
-        ))}
-        <mesh position={[0, 0.2, 0.4]}><icosahedronGeometry args={[0.28, 0]} /><Mat color="#ff9a3c" intensity={2.2} /></mesh>
-        <pointLight position={[0, 0.8, 0.4]} color="#ff9a3c" intensity={6} distance={5} />
-      </group>;
-    case 'barracks':
-      return <group>
-        <mesh position={[0, 0.8, 0]} castShadow receiveShadow><boxGeometry args={[4.6, 1.6, 2.2]} /><Mat color="#3b4a5e" /></mesh>
-        <mesh position={[0, 1.95, 0]} rotation={[0, 0, Math.PI / 2]} scale={[0.75, 1, 1.6]} castShadow>
-          <cylinderGeometry args={[1, 1, 4.8, 3]} /><Mat color="#27364a" />
-        </mesh>
-        {[-1.5, 0, 1.5].map((x) => <mesh key={x} position={[x, 0.9, 1.11]}><boxGeometry args={[0.6, 0.4, 0.02]} /><Mat color="#ffd27a" intensity={1.5} /></mesh>)}
-      </group>;
-    case 'workshop':
-      return <group>
-        <mesh position={[0, 1.1, 0]} castShadow receiveShadow><boxGeometry args={[3.6, 2.2, 3]} /><Mat color="#46505e" metal={0.4} /></mesh>
-        {[-1, 0, 1].map((x) => <mesh key={x} position={[x, 2.45, 0]} rotation={[0, 0, 0.5]}><boxGeometry args={[1.1, 0.12, 3]} /><Mat color="#5b6878" /></mesh>)}
-        <mesh position={[1.3, 3, -0.9]}><cylinderGeometry args={[0.22, 0.28, 2.2]} /><Mat color="#2a2f38" /></mesh>
-        <mesh position={[0, 0.8, 1.51]}><boxGeometry args={[1.4, 1.2, 0.02]} /><Mat color={CYAN} intensity={0.9} /></mesh>
-      </group>;
-    case 'depot':
-      return <group>
-        {[-0.9, 0.9].map((x) => <mesh key={x} position={[x, 1, 0]} castShadow><cylinderGeometry args={[0.8, 0.8, 2, 14]} /><Mat color="#6d7a8c" metal={0.7} rough={0.3} /></mesh>)}
-        <mesh position={[0, 0.3, 1.4]}><boxGeometry args={[3, 0.6, 1]} /><Mat color="#334155" /></mesh>
-        <mesh position={[0, 2.05, 0]}><boxGeometry args={[3.2, 0.08, 0.3]} /><Mat color="#4be08a" intensity={1.2} /></mesh>
-      </group>;
-    case 'tower':
-      return <group>
-        {[[-0.6, -0.6], [0.6, -0.6], [-0.6, 0.6], [0.6, 0.6]].map(([x, z], i) => (
-          <mesh key={i} position={[x * 0.8, 2, z * 0.8]}><boxGeometry args={[0.16, 4, 0.16]} /><Mat color="#596476" /></mesh>
-        ))}
-        <mesh position={[0, 4.3, 0]} castShadow><boxGeometry args={[1.8, 1, 1.8]} /><Mat color="#2b3b52" emissive={CYAN} intensity={0.3} /></mesh>
-        <mesh position={[0, 5, 0]}><coneGeometry args={[1.4, 0.7, 4]} /><Mat color="#1d2738" /></mesh>
-        <spotLight position={[0, 4.4, 0]} angle={0.35} intensity={30} distance={14} color="#bfefff" />
-      </group>;
-    case 'vault':
-      return <group>
-        <mesh position={[0, 0.8, 0]} castShadow><boxGeometry args={[3, 1.6, 3]} /><Mat color="#3a3a46" metal={0.5} /></mesh>
-        <mesh position={[0, 1.65, 0]}><boxGeometry args={[3.1, 0.1, 3.1]} /><Mat color={GOLD} intensity={1} metal={0.8} /></mesh>
-        <mesh position={[0, 0.8, 1.51]}><cylinderGeometry args={[0.5, 0.5, 0.05, 20]} /><Mat color={GOLD} intensity={0.6} metal={0.9} /></mesh>
-      </group>;
-  }
-}
-
-/** Buildings read about 1.3 to 1.5 times bigger than the first draft; units keep their size. */
-const BASE_SCALE = 1.4;
-const HQ_SCALE = 1.3;
-
-function StructureView({ s, hovered, onHover, onPick, onFly }: {
-  s: Structure; hovered: boolean; onHover: (h: Hover) => void; onPick: () => void; onFly: () => void;
-}) {
-  const body = useRef<THREE.Group>(null);
-  const top = useTopY(body, s.kind === 'command' ? 7.5 : 5);
-  return (
-    <group position={[s.pos[0], terrainHeightAt(s.pos[0], s.pos[1]), s.pos[1]]}
-      onPointerOver={(e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); onHover({ kind: 'structure', id: s.id }); }}
-      onPointerOut={() => onHover(null)}
-      onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onPick(); }}
-      onDoubleClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onFly(); }}>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, 0]}>
-        <ringGeometry args={[s.kind === 'command' ? 4.9 : 3.7, s.kind === 'command' ? 5.1 : 3.9, 6]} />
-        <meshBasicMaterial color={teamColor[teamFor(s.officer)]} transparent opacity={hovered ? 0.95 : 0.4} />
-      </mesh>
-      <group ref={body}><Suspense fallback={<Building s={s} />}>
-        <group scale={s.kind === 'command' ? HQ_SCALE : BASE_SCALE}><MilitaryBase kind={s.kind} team={teamFor(s.officer)} /></group>
-      </Suspense></group>
-      {(hovered || s.kind === 'command') && <Label text={s.label} sub={s.active ? `${s.active} active · ${s.officer}` : s.officer} position={[0, labelY(top), 0]} />}
-    </group>
-  );
-}
-
-/** Soldiers and bots read big enough to see and click from the battle-map camera, and they work: working units run a
- *  haul loop (build at the station, carry a crate to a drop spot, come back), the rest stroll about their station. */
-const UNIT_SCALE = 3.2;
-const WALK_SPEED = 5.2;
-const SCRATCH = new THREE.Vector3(); // reused every frame instead of a clone per unit per frame
-const CRATE_GEO = new THREE.BoxGeometry(0.9, 0.7, 0.9);
-const CRATE_MAT = new THREE.MeshStandardMaterial({ color: '#b98c55', roughness: 0.8 });
-
-/** Where a working unit drops its crate: about 9 units from its post toward its island's middle, fanned by its id. */
-function errandSpot(pos: [number, number], id: string): [number, number] {
-  let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
-  const isl = ISLANDS.reduce((best, i) => Math.hypot(i.center[0] - pos[0], i.center[1] - pos[1]) < Math.hypot(best.center[0] - pos[0], best.center[1] - pos[1]) ? i : best, ISLANDS[0]);
-  const base = Math.atan2(isl.center[1] - pos[1], isl.center[0] - pos[0]) + ((h % 7) - 3) * 0.28;
-  for (const len of [9, 6, 3.5]) {
-    const p: [number, number] = [pos[0] + Math.cos(base) * len, pos[1] + Math.sin(base) * len];
-    if (isLand(p[0], p[1]) && shoreT(isl.spec, p[0], p[1]) < 0.8) return p;
-  }
-  return [pos[0] + 2, pos[1]];
-}
-
-type Act = 'walk' | 'work' | 'wait' | 'idle';
-
-function UnitView({ unit, officer, selected, onHover, onPick, reduced }: {
-  unit: Unit; officer?: boolean; selected: boolean; onHover: (h: Hover) => void; onPick: () => void; reduced: boolean;
-}) {
-  const root = useRef<THREE.Group>(null);
-  const crate = useRef<THREE.Mesh>(null);
-  const rig = useAgentRig();
-  const [act, setAct] = useState<Act>('wait');
-  const [tx, tz] = unit.pos;
-  const target = useMemo(() => new THREE.Vector3(tx, terrainHeightAt(tx, tz), tz), [tx, tz]);
-  const spot = useMemo(() => { const [x, z] = errandSpot([tx, tz], unit.id); return new THREE.Vector3(x, terrainHeightAt(x, z), z); }, [tx, tz, unit.id]);
-  const loop = useRef({ phase: 0, left: 2 + (unit.id.charCodeAt(unit.id.length - 1) % 5) * 0.6, goal: target.clone() });
-  // Place once on mount; later status changes walk the unit to its new spot instead of jumping.
-  useLayoutEffect(() => {
-    const g = root.current;
-    if (g && (g.userData.placed !== true || reduced)) {
-      g.position.copy(target);
-      g.userData.placed = true;
-    }
-  }, [target, reduced]);
-  // A stuck mission just waits on the map: no alarm colour or pose (troubleshooting lives elsewhere).
-  const status = unit.mission.status === 'blocked' ? 'waiting' : unit.mission.status;
-  const color = officer ? GOLD : statusColor(status);
-  const working = status === 'working';
-  const pose = working ? 'work' : 'idle';
-  useEffect(() => { loop.current.phase = 0; loop.current.goal.copy(target); }, [working, target]);
-  useFrame(({ clock }, dt) => {
-    const g = root.current;
-    if (!g) return;
-    const t = clock.elapsedTime + (unit.id.charCodeAt(0) % 10);
-    const L = loop.current;
-    // Phases: 0 at post, 1 carry out, 2 drop at the spot, 3 walk back. Non-workers stroll 0 -> 1 -> 3 without a crate.
-    if (!officer && !reduced && status !== 'done' && status !== 'cancelled') {
-      const arrived = SCRATCH.copy(L.goal).sub(g.position).length() < 0.3;
-      if (L.phase === 0 || L.phase === 2) { if (arrived) L.left -= dt; }
-      else if (arrived) { L.phase = L.phase === 1 ? 2 : 0; L.left = L.phase === 2 ? 1.6 : 3 + (unit.id.charCodeAt(0) % 4); }
-      if ((L.phase === 0 || L.phase === 2) && L.left <= 0) {
-        if (L.phase === 0) { L.phase = 1; L.goal.copy(working ? spot : SCRATCH.set((target.x + spot.x) / 2, target.y, (target.z + spot.z) / 2)); }
-        else { L.phase = 3; L.goal.copy(target); }
-      }
-      if (L.phase === 3 && arrived) { L.phase = 0; L.left = (working ? 3 : 6) + (unit.id.charCodeAt(0) % 4); }
-    } else L.goal.copy(target);
-    const delta = SCRATCH.copy(L.goal).sub(g.position);
-    const dist = delta.length();
-    const moving = dist > 0.05 && !reduced;
-    const next: Act = moving ? 'walk' : officer ? 'idle' : working ? 'work' : 'wait';
-    if (next !== act) setAct(next);
-    if (crate.current) crate.current.visible = !officer && working && moving && L.phase === 1;
-    if (moving) {
-      g.position.add(delta.multiplyScalar(Math.min(1, (WALK_SPEED * dt) / dist)));
-      g.rotation.y = Math.atan2(L.goal.x - g.position.x, L.goal.z - g.position.z);
-    } else g.rotation.y += (unit.facing - g.rotation.y) * Math.min(1, dt * 4);
-    animateAgent(rig, t, moving, officer ? 'review' : pose, reduced);
-  });
-  return (
-    <group ref={root}
-      onPointerOver={(e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); onHover({ kind: 'unit', id: unit.id }); }}
-      onPointerOut={() => onHover(null)}
-      onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onPick(); }}>
-      <mesh geometry={HIT_GEO} material={HIT_MAT} position={[0, 1.5, 0]} scale={UNIT_SCALE / 1.9} dispose={null} />
-      <mesh ref={crate} geometry={CRATE_GEO} material={CRATE_MAT} position={[0, UNIT_SCALE * 0.62, UNIT_SCALE * 0.28]} scale={UNIT_SCALE / 1.9} visible={false} castShadow dispose={null} />
-      <ContactShadow radius={(officer ? 0.7 : 0.6) * UNIT_SCALE} />
-      <Suspense fallback={<group scale={UNIT_SCALE}><AgentBody rig={rig} color={color} officer={officer} selected={selected} /></group>}>
-        <RudyGlbAgent clip={act === 'walk' ? 'walk' : act === 'work' ? 'work' : act === 'idle' ? 'idle' : 'wait'}
-          tint={teamColor[teamFor(officerFor(unit.station))]} scale={(officer ? 0.8 : 0.72) * UNIT_SCALE} officer={officer} />
-      </Suspense>
-    </group>
-  );
-}
-
-const HIT_GEO = new THREE.CylinderGeometry(1.15, 1.15, 3.2, 8); // shared invisible click/hover target for every unit
-const HIT_MAT = new THREE.MeshBasicMaterial({ visible: false });
 const noop = () => undefined;
+const HOME_CAM = TOWN_HOME_CAM;
+const LOTS = lots();
+const lotPos = (id: BuildingId) => LOTS.find((l) => l.id === id)!;
 
-/** Default camera: high and back enough to frame all five islands and the bridges between them. */
-const HOME_CAM: [number, number, number] = [0, 285, 265];
-
-/** One plain-words banner per island so the map says what each region is for. */
-function Biomes() {
-  return <>{BIOME_IDS.map((id: BiomeId) => {
-    const b = BIOMES[id]; const [x, z] = islandById(id).center;
-    return <Label key={id} text={`${b.title} · ${b.purpose}`} sub={b.sub} position={[x, 22, z]} scale={[30, 6.5]} />;
-  })}</>;
-}
-
-function FieldScene({ missions, selectedId, onSelect, onStationSelect, hover, setHover, reduced, focus, onFocus, sky, forces, now, general }: {
-  missions: RudyMission[]; selectedId: string | null; onSelect: (id: string) => void; forces: Force[]; now: number;
-  onStationSelect: (id: string) => void; hover: Hover; setHover: (h: Hover) => void; reduced: boolean;
-  focus: Focus; onFocus: (at: [number, number, number]) => void; sky: Sky;
+function TownScene({ missions, selectedId, onSelect, setHover, reduced, focus, sky, general, picked, onPick }: {
+  missions: RudyMission[]; selectedId: string | null; onSelect: (id: string) => void;
+  setHover: (h: Hover) => void; reduced: boolean; focus: Focus; sky: Sky;
   general: { overlay: RefObject<HTMLDivElement | null>; onOpen: () => void };
+  picked: BuildingId | null; onPick: (id: BuildingId | null) => void;
 }) {
-  const world = useMemo(() => {
-    const base = buildWorld(missions);
-    // Biomes: each division's station sits in the biome that owns its work; soldiers move with their station.
-    const placed = placeStations(base.structures);
-    const shift = new Map(base.structures.map((st) => { const p = placed.get(st.id) ?? st.pos; return [st.id, [p[0] - st.pos[0], p[1] - st.pos[1]] as [number, number]]; }));
-    const w = {
-      structures: base.structures.map((st) => ({ ...st, pos: placed.get(st.id) ?? st.pos })),
-      units: base.units.map((u) => { const d = shift.get(u.station) ?? [0, 0]; return { ...u, pos: [u.pos[0] + d[0], u.pos[1] + d[1]] as [number, number] }; }),
-    };
-    // KayKit buildings fill a whole hex, so troops muster further out from their station than the old markers.
-    const at = new Map(w.structures.map((s) => [s.id, s.pos]));
-    const spread = (u: Unit): Unit => {
-      const [sx, sz] = at.get(u.station) ?? [0, 0];
-      const k = u.station === 'hq' ? 3.2 : 2.9;
-      return { ...u, pos: [sx + (u.pos[0] - sx) * k, sz + (u.pos[1] - sz) * k] };
-    };
-    const units = w.units.map(spread);
-    return { ...w, units };
-  }, [missions]);
-  // Celebrate missions that just finished: a spark fountain at the worker's spot (never on first load).
+  const shown = useMemo(() => onDuty(missions, FLOOR_ASSIGNMENT_LIMIT), [missions]);
+  // Celebrate missions that just finished: a spark fountain at the Barracks door (never on first load).
   const seen = useRef<Map<string, string>>(new Map());
   const [bursts, setBursts] = useState<{ id: string; at: [number, number, number] }[]>([]);
   useEffect(() => {
-    const done = newlyDone(seen.current, world.units.map((u) => ({ id: u.id, status: u.mission.status })));
-    seen.current = new Map(world.units.map((u) => [u.id, u.mission.status]));
+    const done = newlyDone(seen.current, shown.map((m) => ({ id: m.id, status: m.status })));
+    seen.current = new Map(shown.map((m) => [m.id, m.status]));
     if (!done.length || reduced) return;
-    const at = new Map(world.units.map((u) => [u.id, u.pos]));
-    setBursts((b) => [...b, ...done.slice(0, 6).map((id) => ({ id: `${id}-${Date.now()}`, at: [at.get(id)![0], 0, at.get(id)![1]] as [number, number, number] }))]);
-  }, [world.units, reduced]);
+    const d = lotPos('barracks').door;
+    setBursts((b) => [...b, ...done.slice(0, 3).map((id) => ({ id: `${id}-${Date.now()}`, at: [d[0], 0, d[1]] as [number, number, number] }))]);
+  }, [shown, reduced]);
   const dropBurst = useCallback((id: string) => setBursts((b) => b.filter((x) => x.id !== id)), []);
-  // Allied embassies (every model/tool) on the island edge; terrain stays clear under them.
-  const allies = useMemo(() => layoutEmbassies(forces, missions, world.structures), [forces, missions, world.structures]);
-  const ships = useMemo(() => layoutHarbor(missions, now), [missions, now]);
-  const terrainClear = useMemo(() => [...world.structures,
-    ...allies.embassies.map((e) => ({ id: `ally-${e.id}`, label: e.label, kind: 'camp' as const, pos: e.pos, officer: '', active: 0 })),
-    { id: 'general', label: 'General', kind: 'camp' as const, pos: GENERAL_POS, officer: '', active: 0 },
-    { id: 'harbor', label: 'Harbor', kind: 'camp' as const, pos: PIER_POS, officer: '', active: 0 },
-    ...landmarks().map((l) => ({ id: l.id, label: l.kind, kind: 'camp' as const, pos: l.pos, officer: '', active: 0 }))],
-  [world.structures, allies.embassies]);
-  // The towns: streets and houses on every island, kept clear of stations, landmarks, embassies and the KayKit city ring.
-  const town = useMemo(() => buildTowns(
-    world.structures.map((st) => st.pos), landmarks().map((l) => l.pos),
-    [...allies.embassies.map((e) => e.pos), GENERAL_POS, PIER_POS, ...cityBuildings().map((b) => b.pos)]),
-  [world.structures, allies.embassies]);
-  const workingBy = useMemo(() => {
-    const out: Partial<Record<IslandKey, number>> = {};
-    for (const u of world.units) {
-      if (u.mission.status !== 'working') continue;
-      const isl = ISLANDS.reduce((b, i) => (Math.hypot(i.center[0] - u.pos[0], i.center[1] - u.pos[1]) < Math.hypot(b.center[0] - u.pos[0], b.center[1] - u.pos[1]) ? i : b));
-      out[isl.id as IslandKey] = (out[isl.id as IslandKey] ?? 0) + 1;
-    }
-    return out;
-  }, [world.units]);
-  const clearAll = useMemo(() => ({ structures: terrainClear, keep: town.keepClear }), [terrainClear, town]);
   return (
     <>
       <color attach="background" args={['#a9cfe6']} />
-      <fog attach="fog" args={['#a9cfe6', 380, 1000]} />
+      <fog attach="fog" args={['#a9cfe6', 260, 700]} />
       <RudySea reduced={reduced} />
-      <RudyFoam reduced={reduced} />
       <hemisphereLight args={['#e4f3ff', '#4a3a28', 0.7 + sky.light * 0.5]} />
-      <SkyFx sky={sky} reduced={reduced} box={{ x: 150, y0: 0, y1: 40, z0: -150, z1: 150 }} />
-      <directionalLight position={[-20, 32, 14]} intensity={1.2 + sky.light * 1.2} color="#ffe3bd" castShadow shadow-mapSize={[4096, 4096]}
-        shadow-bias={-0.0004} shadow-camera-left={-180} shadow-camera-right={180} shadow-camera-top={180} shadow-camera-bottom={-180} />
-      <directionalLight position={[26, 14, -18]} intensity={0.35 + sky.light * 0.25} color="#a9c8ff" />
-      <Suspense fallback={<mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow><circleGeometry args={[30, 6]} /><meshStandardMaterial color="#6f9a4c" /></mesh>}>
-        <RudyHexTerrain structures={clearAll.structures} keepClear={clearAll.keep} />
-      </Suspense>
-      <Suspense fallback={null}>
-        <RudyBaseDressing structures={world.structures} />
-      </Suspense>
-      <Biomes />
-      <RudyBridges />
-      <RudyCulture extra={town.prims} />
-      <RudyCity reduced={reduced} />
-      <RudyTownFolk streets={town.streets} working={workingBy} reduced={reduced} />
-      <RudyMarch structures={world.structures} reduced={reduced} />
-      <RudyEmbassies embassies={allies.embassies} lines={allies.lines} reduced={reduced} onHover={() => undefined} />
-      <RudyHarbor ships={ships} reduced={reduced} onHover={setHover} onPick={onSelect} />
-      <RudyPost />
-      <RudyGeneral overlay={general.overlay} onOpen={general.onOpen} reduced={reduced} />
-      {world.structures.map((s) => (
-        <StructureView key={s.id} s={s} hovered={hover?.kind === 'structure' && hover.id === s.id}
-          onHover={setHover} onPick={() => onStationSelect(s.id)} onFly={() => onFocus([s.pos[0], 0, s.pos[1]])} />
-      ))}
-      {world.structures.map((s) => {
-        const a = Math.atan2(-s.pos[1], -s.pos[0]) || -Math.PI / 2;
-        const r = s.kind === 'command' ? 7.2 : 5.8;
-        const pos: [number, number] = [s.pos[0] + Math.cos(a + 0.7) * r, s.pos[1] + Math.sin(a + 0.7) * r];
-        const officer: Unit = {
-          id: `officer-${s.id}`, station: s.id, pos, facing: Math.atan2(-pos[0], -pos[1]),
-          mission: { id: `officer-${s.id}`, playbook: `${s.label} command`, status: 'reviewing', step: 0, total_steps: 0, department: s.id, worker: s.officer },
-        };
-        return <UnitView key={officer.id} unit={officer} officer selected={false} reduced={reduced}
-          onHover={(h) => setHover(h && { kind: 'structure', id: s.id })} onPick={() => onStationSelect(s.id)} />;
-      })}
-      {world.units.map((u) => (
-        <UnitView key={u.id} unit={u} selected={u.id === selectedId} reduced={reduced}
-          onHover={setHover} onPick={() => onSelect(u.id)} />
-      ))}
+      <SkyFx sky={sky} reduced={reduced} box={{ x: 90, y0: 0, y1: 40, z0: -90, z1: 90 }} />
+      <directionalLight position={[-40, 70, 30]} intensity={1.3 + sky.light * 1.2} color="#ffe3bd" castShadow shadow-mapSize={[4096, 4096]}
+        shadow-bias={-0.0004} shadow-normalBias={0.03} shadow-camera-left={-90} shadow-camera-right={90} shadow-camera-top={90} shadow-camera-bottom={-90} shadow-camera-far={300} />
+      <directionalLight position={[50, 30, -40]} intensity={0.35 + sky.light * 0.25} color="#a9c8ff" />
+      <RudyTown missions={shown} selectedId={selectedId} onSelect={onSelect} setHover={setHover} picked={picked} onPick={onPick} reduced={reduced} />
+      <RudyGeneral overlay={general.overlay} onOpen={general.onOpen} reduced={reduced} at={[-6.5, 0.05, 11.5]} />
       {bursts.map((b) => <RudyBurst key={b.id} at={b.at} reduced={reduced} onDone={() => dropBurst(b.id)} />)}
       <IntroSweep home={HOME_CAM} reduced={reduced} />
-      <Controls focus={focus} focusDistance={16} minDistance={4} maxDistance={520} reduced={reduced} />
+      <Controls focus={focus} focusDistance={36} minDistance={8} maxDistance={300} reduced={reduced} />
     </>
   );
 }
@@ -357,8 +69,6 @@ function readMode(): Mode {
   // The cutaway "Spire" view is retired: the world map is the only view (a stored 'cutaway' is ignored).
   return 'field';
 }
-
-const toggle = 'pointer-events-auto rounded-md px-2.5 py-1 font-mono text-[11px] tracking-widest transition-colors';
 
 export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, onUnavailable, immersive = false, detail, onCloseDetail, menuExtra }: {
   /** Full details for the selected bot, shown as a glass sheet inside the world (immersive mode). */
@@ -381,8 +91,7 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
   const [say, setSay] = useState<Say>({ lines: [], typing: false });
   const generalOverlay = useRef<HTMLDivElement>(null);
   const openChat = () => setOpenSignal((n) => n + 1);
-  const report = useRudyFeed<{ teams: ForceTeam[] }>('report', 15000);
-  const allied = useMemo(() => buildForces(report.data?.teams ?? []), [report.data]);
+  const [picked, setPicked] = useState<BuildingId | null>(null);
   // Keyboard focus shows the same glass inspector as hover (prompt v3: hover or keyboard focus).
   const [keyInspect, setKeyInspect] = useState(false);
   // The keyboard inspector is a pop-up, not a fixture: it closes after 6 s or as soon as the pointer moves on the map.
@@ -404,7 +113,7 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
     return () => document.removeEventListener('visibilitychange', update);
   }, []);
   const selected = missions.find((m) => m.id === selectedId);
-  const shown = missions.slice(0, FLOOR_ASSIGNMENT_LIMIT);
+  const shown = onDuty(missions, FLOOR_ASSIGNMENT_LIMIT);
   const sky = useMemo(() => {
     const open = missions.slice(0, FLOOR_ASSIGNMENT_LIMIT).filter((m) => m.status !== 'done' && m.status !== 'cancelled');
     return skyFor(new Date().getHours(), 0, open.length) // no stormy 'something is stuck' weather;
@@ -413,8 +122,8 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     // One Esc dismisses the keyboard inspector and leaves full window together.
-    if (event.key === 'Escape' && (progress || keyInspect || menuOpen || (full && !immersive))) {
-      event.preventDefault(); setKeyInspect(false); setMenuOpen(false); setProgress(false); if (!immersive) setFull(false); return;
+    if (event.key === 'Escape' && (picked || progress || keyInspect || menuOpen || (full && !immersive))) {
+      event.preventDefault(); setPicked(null); setKeyInspect(false); setMenuOpen(false); setProgress(false); if (!immersive) setFull(false); return;
     }
     if (!missions.length || (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft')) return;
     event.preventDefault();
@@ -429,30 +138,32 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
   const view = (
     <div className={`${full ? 'fixed inset-0 z-[9999] h-screen' : 'relative h-[min(72vh,52rem)] min-h-[30rem] rounded-lg'} w-full overflow-hidden bg-[#050b14] outline-none focus-visible:ring-2 focus-visible:ring-[#38e1ff]`}
       tabIndex={0} role="application" onKeyDown={onKeyDown} onPointerMove={() => keyInspect && setKeyInspect(false)}
-      aria-label={`RUDY Command, ${mode === 'cutaway' ? 'field map' : 'field map'} 3D view. Use the left and right arrow keys to step through workers; the worker list button shows every worker as text.`}>
+      aria-label={`RUDY Command, town 3D view. Click a building to see its job and bots. Use the left and right arrow keys to step through workers; the worker list button shows every worker as text.`}>
       <Canvas key={mode} shadows={mode === 'field' ? 'soft' : false} dpr={[1, 1.5]} frameloop={visible ? 'always' : 'never'}
         camera={mode === 'cutaway'
           ? { position: cutCam.position, fov: cutCam.fov, near: 0.5, far: 300 }
           : { position: HOME_CAM, fov: 40, near: 0.3, far: 1600 }}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
         onCreated={({ gl }) => { gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05; }}
-        onPointerMissed={() => setHover(null)}>
+        onPointerMissed={() => { setHover(null); setPicked(null); }}>
         {mode === 'cutaway'
           ? <CutawayScene missions={missions} selectedId={selectedId} onSelect={onSelect} onStationSelect={onStationSelect}
               hover={hover} setHover={setHover} reduced={reduced} now={now} focus={focus} onFocus={fly} sky={sky} />
-          : <FieldScene missions={missions} selectedId={selectedId} onSelect={onSelect} onStationSelect={onStationSelect}
-              hover={hover} setHover={setHover} reduced={reduced} focus={focus} onFocus={fly} sky={sky} forces={allied} now={now}
-              general={{ overlay: generalOverlay, onOpen: openChat }} />}
+          : <TownScene missions={missions} selectedId={selectedId} onSelect={onSelect} setHover={setHover} reduced={reduced}
+              focus={focus} sky={sky} general={{ overlay: generalOverlay, onOpen: openChat }} picked={picked} onPick={setPicked} />}
         <PerfProbe onSample={noop} />
       </Canvas>
       <Inspector hover={hover} selected={hover || keyInspect ? selected : undefined} missions={missions} />
       {mode === 'field' && <RudyGeneralOverlay overlay={generalOverlay} say={say} onOpen={openChat} />}
       <RudyAskWidget missions={missions} onOpen={onSelect} onOpenChange={setAskOpen} openSignal={openSignal} onSay={setSay} />
-      {!askOpen && <RudyMinimap mode={mode} missions={missions} now={now} onFocus={fly} />}
+      {!askOpen && <TownMinimap missions={shown} onFocus={fly} onPick={setPicked} />}
+      {picked && <TownBuildingCard id={picked} missions={shown} onClose={() => setPicked(null)} onSelect={onSelect}
+        onFly={() => { const l = lotPos(picked); fly([l.pos[0], BUILDINGS[picked].height / 3, l.pos[1]]); }}
+        onOpenList={onStationSelect} />}
       {progress && <RudyProgress missions={missions} onOpenMission={onSelect} onClose={() => setProgress(false)} />}
       {forces && <RudyForces onClose={() => setForces(false)} />}
       <div className="pointer-events-none absolute left-3 top-3 rounded-full border border-white/35 bg-[#0b1726]/40 px-4 py-1.5 text-sm font-semibold text-white shadow-lg backdrop-blur-xl">
-        {mode === 'cutaway' ? 'BATTLE MAP' : 'BATTLE MAP'} · {shown.length} of {missions.length} missions shown
+        RUDY TOWN · {shown.length} of {missions.length} bots on duty
       </div>
       {detail && <aside aria-label="Selected bot" tabIndex={0} className="rudy-reveal pointer-events-auto absolute bottom-4 left-3 top-24 z-10 w-[24rem] max-w-[calc(100%-1.5rem)] overflow-y-auto rounded-3xl shadow-2xl">
         {onCloseDetail && <button type="button" onClick={onCloseDetail} aria-label="Close details" className="sticky top-2 z-10 float-right m-2 rounded-full bg-[#0b1726]/80 px-2.5 py-1 text-sm text-white hover:bg-[#0b1726]">✕</button>}

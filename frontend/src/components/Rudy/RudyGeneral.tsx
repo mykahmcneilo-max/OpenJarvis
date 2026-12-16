@@ -17,7 +17,7 @@ const GENERAL_SCALE = 1.3;
 const GENERAL_HEIGHT = 1.9;
 const BUBBLE_LINGER_MS = 25000;
 
-export function RudyGeneral({ overlay, onOpen, reduced }: { overlay: RefObject<HTMLDivElement | null>; onOpen: () => void; reduced: boolean }) {
+export function RudyGeneral({ overlay, onOpen, reduced, at }: { overlay: RefObject<HTMLDivElement | null>; onOpen: () => void; reduced: boolean; at?: [number, number, number] }) {
   const root = useRef<THREE.Group>(null);
   const body = useRef<THREE.Group>(null);
   const top = GENERAL_HEIGHT;
@@ -39,7 +39,7 @@ export function RudyGeneral({ overlay, onOpen, reduced }: { overlay: RefObject<H
   });
   const [x, z] = GENERAL_POS;
   return (
-    <group ref={root} position={[x, terrainHeightAt(x, z), z]} rotation={[0, 0.5, 0]} scale={GENERAL_SCALE}
+    <group ref={root} position={at ?? [x, terrainHeightAt(x, z), z]} rotation={[0, 0.5, 0]} scale={GENERAL_SCALE}
       onPointerOver={(e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); gl.domElement.style.cursor = 'pointer'; }}
       onPointerOut={() => { gl.domElement.style.cursor = ''; }}
       onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onOpen(); }}>
