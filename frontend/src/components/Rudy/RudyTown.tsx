@@ -21,7 +21,8 @@ export const TOWN_HOME_CAM: [number, number, number] = [0, 84, 96];
 const BOT_SCALE = 1.42;     // RudyGlbAgent scale: the hero trooper is ~2.6 tall at 1x
 /** User 2026-12-15: "make the bots bigger so i can see them working". Toy scale: bots ~4.2 tall beside 3.4 doors. */
 export const BOT_GROW = 1.6;
-const WALK = 8.5;           // units per second
+const WALK = 4.5;           // units per second (user 2026-12-15: "slow their walking speed"; was 8.5)
+const WALK_PACE = 0.6;      // leg animation speed to match the slower walk (1 = the clip's own speed)
 const ENTER_SECS = 0.45;    // shrink-in-the-doorway time
 
 /** Live count of bots inside each building (written by bots, read by doors and the building card). */
@@ -354,7 +355,7 @@ const TownBot = memo(function TownBot({ mission, graph, lotBy, selected, onHover
         </mesh>}
         {mission.status === 'working' && <mesh ref={mark} geometry={MARK_GEO} material={markMat(tint)} position={[0, 3.3, 0]} dispose={null} />}
         <mesh ref={crate} geometry={CRATE_GEO} material={CRATE_MAT} position={[0, 1.75, 0.55]} visible={false} castShadow dispose={null} />
-        <Suspense fallback={null}><RudyGlbAgent clip={clip} tint={tint} scale={BOT_SCALE} /></Suspense>
+        <Suspense fallback={null}><RudyGlbAgent clip={clip} tint={tint} scale={BOT_SCALE} walkPace={WALK_PACE} /></Suspense>
       </group></group>
     </group>
   );

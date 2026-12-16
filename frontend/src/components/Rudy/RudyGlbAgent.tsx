@@ -27,7 +27,7 @@ const officerClips: Record<AgentClip, string> = {
   alarm: 'CharacterArmature|No',
 };
 
-export function RudyGlbAgent({ clip, tint, scale = 0.5, officer = false }: { clip: AgentClip; tint: string; scale?: number; officer?: boolean }) {
+export function RudyGlbAgent({ clip, tint, scale = 0.5, officer = false, walkPace = 1 }: { clip: AgentClip; tint: string; scale?: number; officer?: boolean; walkPace?: number }) {
   const gltf = useLoader(GLTFLoader, officer ? OFFICER_MODEL_URL : HERO_MODEL_URL);
   const model = useMemo(() => {
     const c = cloneSkinned(gltf.scene);
@@ -69,7 +69,7 @@ export function RudyGlbAgent({ clip, tint, scale = 0.5, officer = false }: { cli
     disposeClone(model, true); // each clone owns a Skeleton (bone texture) and its own materials
   }, [mixer, model]);
 
-  useFrame((_, dt) => mixer.update(dt));
+  useFrame((_, dt) => mixer.update(clip === 'walk' ? dt * walkPace : dt));
   // Rigged characters are authored with their feet at the origin (a skinned bounding box is unreliable), so the parent group sits them on the terrain.
   return <primitive object={model} scale={officer ? scale : scale * HERO_FIT} />;
 }
