@@ -49,6 +49,7 @@ ROLE_RANK: dict[str, tuple[str, str | None]] = {
     "Grader": ("Lieutenant", "Mission Commander"),
     "Re-planner": ("Lieutenant", "Mission Commander"),
     "Clip Analyst": ("Sergeant", "Intel Lead"),
+    "TikTok Scout": ("Sergeant", "Intel Lead"),
     "Cartographer": ("Corporal", "Intel Lead"),
     "Swarm Researcher": ("Sergeant", "Intel Lead"),
     "Tool Evaluator": ("Sergeant", "Quartermaster"),

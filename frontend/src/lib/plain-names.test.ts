@@ -10,6 +10,8 @@ describe('plain names (user: "extremely user friendly", no .next_ code names)', 
     expect(botName('ops-runner-03')).toBe('Runner 3');
     expect(botName('school-1 (assignments)')).toBe('School bot 1');
     expect(botName('3d-artist')).toBe('3D artist');
+    expect(botName('tiktok-scout')).toBe('TikTok scout');
+    expect(jobName('tiktok.check_saves')).toBe('Checking your TikTok saves');
   });
   it('turns results into sentences, not JSON', () => {
     expect(plainResult('reliability.jarvis_health', 200)).toBe('Jarvis is up and answering.');

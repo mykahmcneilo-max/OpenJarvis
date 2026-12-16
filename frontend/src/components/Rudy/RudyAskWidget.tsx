@@ -24,21 +24,14 @@ export const isOrder = (q: string, _a?: RudyAnswer) => {
 };
 const MAX_TURNS = 50;
 
-/** RUDY as a small character: round helmet, visor eyes, antenna light (user: "a widget guy that looks like an assistant"). */
+/**
+ * RUDY's face: the official tough logo (olive helmet, night-vision goggles, angry cyan pixel eyes).
+ * User 2026-12-16: "make the rudy in corner fit the theme better" - the old white smiling robot was the cute look
+ * they rejected on 2026-12-14.
+ */
 function BotIcon({ size = 22 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true">
-      <line x1="24" y1="4" x2="24" y2="10" stroke="#cfe9ff" strokeWidth="2" strokeLinecap="round" />
-      <circle cx="24" cy="4" r="2.6" fill="#ffcc4d" />
-      <rect x="7" y="10" width="34" height="30" rx="14" fill="#eaf4ff" stroke="#9fc7ef" strokeWidth="1.5" />
-      <rect x="12" y="17" width="24" height="13" rx="6.5" fill="#12304d" />
-      <circle cx="19" cy="23.5" r="2.6" fill="#5ee7ff" />
-      <circle cx="29" cy="23.5" r="2.6" fill="#5ee7ff" />
-      <path d="M19 34q5 3 10 0" fill="none" stroke="#7aa6cf" strokeWidth="2" strokeLinecap="round" />
-      <rect x="3" y="21" width="5" height="9" rx="2.5" fill="#cfe2f7" />
-      <rect x="40" y="21" width="5" height="9" rx="2.5" fill="#cfe2f7" />
-    </svg>
-  );
+  return <img src="/rudy/rudy-badge.png" width={size} height={size} alt="" aria-hidden="true" draggable={false}
+    className="rounded-[22%] shadow-[0_2px_8px_rgba(0,0,0,0.45)]" />;
 }
 
 /** What RUDY says for a turn (the text that becomes bubbles). */
@@ -129,27 +122,30 @@ export function RudyAskWidget({ missions, onOpen, onOpenChange, openSignal = 0, 
   if (!open) {
     return (
       <button type="button" onClick={() => setOpen(true)} aria-label="Ask RUDY"
-        className="pointer-events-auto absolute bottom-4 right-4 flex items-center gap-2 rounded-full border border-white/40 bg-white/20 py-1.5 pl-1.5 pr-4 text-sm font-semibold text-white shadow-[0_8px_30px_rgba(0,0,0,0.25)] backdrop-blur-xl hover:bg-white/30">
-        <span className="rudy-bob grid size-11 place-items-center rounded-full bg-white/80 shadow-inner"><BotIcon size={38} /></span>
-        <span className="rounded-2xl rounded-bl-sm bg-white/90 px-3 py-1 text-[#0b1726]">Ask RUDY</span>
+        className="pointer-events-auto absolute bottom-4 right-4 flex items-center gap-2.5 rounded-2xl border border-[#8a9a5b]/50 bg-[#141a10]/75 py-1.5 pl-1.5 pr-4 text-sm font-semibold text-white shadow-[0_8px_30px_rgba(0,0,0,0.45)] backdrop-blur-xl hover:border-[#ffb547]/70 hover:bg-[#1c2414]/85">
+        <BotIcon size={44} />
+        <span className="flex flex-col items-start leading-tight">
+          <span className="text-[10px] font-bold uppercase tracking-[0.25em] text-[#ffb547]">Command</span>
+          <span className="tracking-wide">Ask RUDY</span>
+        </span>
       </button>
     );
   }
   return (
     <section aria-label="Ask RUDY" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } }}
-      className="pointer-events-auto absolute bottom-4 right-4 flex h-[36rem] max-h-[calc(100%-2rem)] w-[26rem] max-w-[calc(100%-2rem)] flex-col rounded-[28px] border border-white/35 bg-white/15 text-sm text-white shadow-[0_20px_60px_rgba(0,0,0,0.35)] backdrop-blur-2xl">
+      className="pointer-events-auto absolute bottom-4 right-4 flex h-[36rem] max-h-[calc(100%-2rem)] w-[26rem] max-w-[calc(100%-2rem)] flex-col rounded-[28px] border border-[#8a9a5b]/45 bg-[#141a10]/80 text-sm text-white shadow-[0_20px_60px_rgba(0,0,0,0.35)] backdrop-blur-2xl">
       <header className="flex items-center justify-between px-4 pb-2 pt-3">
-        <span className="flex items-center gap-2 font-semibold"><span className="grid size-9 place-items-center rounded-full bg-white/85"><BotIcon size={30} /></span> RUDY <span className="text-xs font-normal text-white/70">· your command assistant</span></span>
+        <span className="flex items-center gap-2 font-semibold"><BotIcon size={34} /> RUDY <span className="text-xs font-normal text-white/70">· your command assistant</span></span>
         <span className="flex gap-1">
           {turns.length > 0 && <button type="button" onClick={() => setTurns([])} className="rounded-full bg-white/15 px-2.5 py-1 text-xs hover:bg-white/30">Clear chat</button>}
           <button type="button" onClick={() => setOpen(false)} aria-label="Close Ask RUDY" className="rounded-full bg-white/15 px-2.5 py-1 hover:bg-white/30">✕</button>
         </span>
       </header>
       <div ref={log} tabIndex={0} aria-label="Conversation with RUDY" className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-2 outline-none focus-visible:ring-2 focus-visible:ring-white/70" aria-live="polite">
-        {!turns.length && <div className="flex items-end gap-2"><BotIcon size={26} /><p className="rounded-2xl rounded-bl-sm bg-white/90 px-3 py-2 text-[#0b1726]">Hi! Ask me anything. I can see the live mission feed, so I can also tell you what's stuck or done. To give my teams a job, start with "build", "make" or "research".</p></div>}
+        {!turns.length && <div className="flex items-end gap-2"><BotIcon size={26} /><p className="rounded-2xl rounded-bl-sm border border-[#8a9a5b]/35 bg-[#26301c]/95 px-3 py-2 text-white">RUDY here. Ask me anything about your bots: what they're working on, what's done, what's stuck. To give a team a job, start with "build", "make" or "research".</p></div>}
         {turns.map((turn, i) => (
           <div key={i} className="space-y-1.5">
-            <p className="ml-10 rounded-2xl rounded-br-sm bg-[#0a84ff] px-3 py-2 text-right text-white">{turn.q}</p>
+            <p className="ml-10 rounded-2xl rounded-br-sm bg-[#ffb547] px-3 py-2 text-right font-medium text-[#1a1408]">{turn.q}</p>
             <ReplyBubbles id={`${turn.id}-main`} text={replyText(turn)} icon={<BotIcon size={26} />} onSay={i === turns.length - 1 ? onSay : undefined} />
             {turn.reply && <p className="ml-8 text-[10px] text-white/70" title={turn.reply.trail.map((s) => `${s.tier}: ${s.why}`).join(' → ')}>{routeTag(turn.reply)}</p>}
             {turn.order && turn.order.gate === 'pending' && turn.started === undefined && (
@@ -186,8 +182,8 @@ export function RudyAskWidget({ missions, onOpen, onOpenChange, openSignal = 0, 
         <textarea ref={input} value={text} rows={Math.min(5, Math.max(1, text.split('\n').length))} onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); ask(text); } }}
           placeholder="Message RUDY…  (Shift+Enter for a new line)" aria-label="Message for RUDY"
-          className="min-w-0 flex-1 resize-none rounded-2xl border border-white/40 bg-white/85 px-4 py-2 text-[#0b1726] outline-none placeholder:text-[#4d6a85] focus:ring-2 focus:ring-[#0a84ff]" />
-        <button type="submit" disabled={!text.trim()} className="rounded-full bg-[#0a84ff] px-4 py-2 font-semibold text-white disabled:opacity-50">Send</button>
+          className="min-w-0 flex-1 resize-none rounded-2xl border border-[#8a9a5b]/45 bg-[#0d120a]/80 px-4 py-2 text-white outline-none placeholder:text-white/50 focus:ring-2 focus:ring-[#ffb547]" />
+        <button type="submit" disabled={!text.trim()} className="rounded-full bg-[#ffb547] px-4 py-2 font-semibold text-[#1a1408] disabled:opacity-50">Send</button>
       </form>
     </section>
   );

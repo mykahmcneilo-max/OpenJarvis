@@ -12,6 +12,7 @@ const JOBS: Record<string, { doing: string; done: string }> = {
   'fixture.blocked_demo': { doing: 'Running a practice drill', done: 'Ran a practice drill' },
   'local.task': { doing: 'Working on a task', done: 'Finished a task' },
   cartographer: { doing: 'Mapping new sources', done: 'Mapped new sources' },
+  'tiktok.check_saves': { doing: 'Checking your TikTok saves', done: 'Checked your TikTok saves' },
 };
 
 function guess(playbook: string) {
@@ -30,7 +31,7 @@ const BOT_KINDS: Record<string, string> = {
   'ops-runner': 'Runner', school: 'School bot', rel: 'Safety bot', 'red-teamer': 'Red team bot',
   'design-critic': 'Design critic', 'trend-scout': 'Trend scout', 'tool-evaluator': 'Tool tester',
   '3d-artist': '3D artist', 'privacy-officer': 'Privacy officer', 'product-analyst': 'Product analyst',
-  'screenshot-clerk': 'Screenshot clerk',
+  'screenshot-clerk': 'Screenshot clerk', 'tiktok-scout': 'TikTok scout',
 };
 
 /** "ops-runner-03" -> "Runner 3", "school-1 (assignments)" -> "School bot 1". */

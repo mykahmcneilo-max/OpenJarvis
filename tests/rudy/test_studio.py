@@ -43,8 +43,9 @@ def test_studio_roster():
         ("Critique", "Screenshot Clerk", "script", 30, "screenshot"): 1,
     }
     count = Counter(s["role"] for s in seats)
-    roles = ("Archivist", "Librarian", "Cartographer", "Clip Analyst")
-    assert [count[role] for role in roles] == [1, 1, 3, 4]
+    roles = ("Archivist", "Librarian", "Cartographer", "Clip Analyst", "TikTok Scout")
+    # 2026-12-16: one clip analyst became the TikTok scout (checks the saved collections every 2 h).
+    assert [count[role] for role in roles] == [1, 1, 3, 3, 1]
 
 
 def test_inspiration_rotates_sources_and_caps_open_backlog(vault, monkeypatch):

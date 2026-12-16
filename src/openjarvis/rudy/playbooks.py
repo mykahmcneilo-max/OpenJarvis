@@ -431,3 +431,7 @@ PLAYBOOKS.update(_RECRUIT)
 from .playbooks_jarvis import JARVIS as _JARVIS  # noqa: E402
 
 PLAYBOOKS.update(_JARVIS)
+
+from .playbooks_tiktok import TIKTOK as _TIKTOK  # noqa: E402
+
+PLAYBOOKS.update(_TIKTOK)
