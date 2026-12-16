@@ -68,7 +68,7 @@ export function TownBuildingCard({ id, missions, onClose, onSelect, onFly, onOpe
 
 const SIZE = 132;
 
-export function TownMinimap({ missions, onFocus, onPick }: { missions: RudyMission[]; onFocus: (at: At) => void; onPick: (id: BuildingId) => void }) {
+export function TownMinimap({ missions, onFly, onPick }: { missions: RudyMission[]; onFly: (id: BuildingId) => void; onPick: (id: BuildingId) => void }) {
   const lotList = useMemo(() => lots(), []);
   const busy = useMemo(() => {
     const c = new Map<BuildingId, number>();
@@ -89,7 +89,7 @@ export function TownMinimap({ missions, onFocus, onPick }: { missions: RudyMissi
         const r = id === 'hq' ? 8 : 6 + Math.min(3, busy.get(id) ?? 0);
         return (
           <button key={id} type="button" title={BUILDINGS[id].name} aria-label={`Go to ${BUILDINGS[id].name}`}
-            onClick={() => { onFocus([lot.pos[0], 0, lot.pos[1]]); onPick(id); }}
+            onClick={() => { onFly(id); onPick(id); }}
             className="absolute rounded-full border border-white/70 hover:ring-2 hover:ring-white focus-visible:ring-2 focus-visible:ring-white"
             style={{ left: x - r, top: y - r, width: r * 2, height: r * 2, background: BUILDINGS[id].accent, opacity: busy.get(id) || id === 'hq' ? 1 : 0.6 }} />
         );

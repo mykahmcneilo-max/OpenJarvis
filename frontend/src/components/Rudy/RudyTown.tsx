@@ -3,7 +3,7 @@
 // it goes in a door (and the door lights up), works inside, comes out, runs errands, and heads home.
 // Building models: scripts/rudy/build_town_buildings.py (Blender) -> public/rudy/models/town/*.glb.
 
-import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useLoader, useThree, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -16,9 +16,11 @@ import {
   type BuildingId, type Graph, type Lot, type Stop, type V2,
 } from './town-plan';
 
-export const TOWN_HOME_CAM: [number, number, number] = [0, 92, 104];
-const BOT_SCALE = 1.42;     // RudyGlbAgent scale: the hero trooper stands ~2.6 tall, doors are 3.4
-const WALK = 6.5;           // units per second
+export const TOWN_HOME_CAM: [number, number, number] = [0, 84, 96];
+const BOT_SCALE = 1.42;     // RudyGlbAgent scale: the hero trooper is ~2.6 tall at 1x
+/** User 2026-12-15: "make the bots bigger so i can see them working". Toy scale: bots ~4.2 tall beside 3.4 doors. */
+export const BOT_GROW = 1.6;
+const WALK = 8.5;           // units per second
 const ENTER_SECS = 0.45;    // shrink-in-the-doorway time
 
 /** Live count of bots inside each building (written by bots, read by doors and the building card). */
@@ -207,10 +209,13 @@ function Building({ lot, hovered, picked, count, onHover, onPick, reduced }: {
   const { gl } = useThree();
   const r = lot.id === 'hq' ? 11.5 : 9.5;
   return (
-    <group position={[lot.pos[0], 0, lot.pos[1]]} rotation={[0, lot.rot, 0]}
-      onPointerOver={(e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); onHover(lot.id); gl.domElement.style.cursor = 'pointer'; }}
-      onPointerOut={() => { onHover(null); gl.domElement.style.cursor = ''; }}
-      onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onPick(lot.id); }}>
+    <group position={[lot.pos[0], 0, lot.pos[1]]} rotation={[0, lot.rot, 0]}>
+      <mesh position={[0, spec.height / 2, 0]} material={HIT_MAT} dispose={null}
+        onPointerOver={(e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); onHover(lot.id); gl.domElement.style.cursor = 'pointer'; }}
+        onPointerOut={() => { onHover(null); gl.domElement.style.cursor = ''; }}
+        onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onPick(lot.id); }}>
+        <boxGeometry args={[r * 1.5, spec.height, r * 1.5]} />
+      </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.08, 0]}>
         <ringGeometry args={[r, r + 0.5, 48]} />
         <meshBasicMaterial color={spec.accent} transparent opacity={picked ? 0.95 : hovered ? 0.75 : 0} depthWrite={false} />
@@ -231,18 +236,25 @@ const CRATE_MAT = new THREE.MeshStandardMaterial({ color: '#b98c55', roughness: 
 const HIT_GEO = new THREE.CylinderGeometry(1.0, 1.0, 2.8, 8);
 const HIT_MAT = new THREE.MeshBasicMaterial({ visible: false });
 const SEL_GEO = new THREE.RingGeometry(0.95, 1.2, 32);
+const MARK_GEO = new THREE.OctahedronGeometry(0.32, 0);
+const markMats = new Map<string, THREE.MeshStandardMaterial>();
+const markMat = (c: string) => {
+  if (!markMats.has(c)) markMats.set(c, new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 1.6, roughness: 0.3 }));
+  return markMats.get(c)!;
+};
 
-function TownBot({ mission, graph, lotBy, selected, onHover, onPick, reduced }: {
+const TownBot = memo(function TownBot({ mission, graph, lotBy, selected, onHover, onPick, reduced }: {
   mission: RudyMission; graph: Graph; lotBy: Map<BuildingId, Lot>; selected: boolean; reduced: boolean;
   onHover: (h: Hover) => void; onPick: (id: string) => void;
 }) {
   const root = useRef<THREE.Group>(null);
   const body = useRef<THREE.Group>(null);
   const crate = useRef<THREE.Mesh>(null);
+  const mark = useRef<THREE.Mesh>(null);
   const [clip, setClip] = useState<AgentClip>('idle');
   const stops = useMemo(() => itinerary(mission), [mission.status, mission.department, mission.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const h = hashId(mission.id);
-  const lane = ((h % 5) - 2) * 0.55;
+  const lane = ((h % 5) - 2) * 0.55 * BOT_GROW;
   const slot = h % 15;
   const tint = BUILDINGS[stops[0].at].accent;
   const S = useRef<{ i: number; mode: Mode; path: V2[]; seg: number; left: number; at: BuildingId; inside: boolean; shrink: number; carry: boolean }>(null!);
@@ -327,26 +339,32 @@ function TownBot({ mission, graph, lotBy, selected, onHover, onPick, reduced }: 
     body.current.scale.setScalar(Math.max(0.001, s.shrink));
     body.current.visible = s.shrink > 0.02;
     if (crate.current) crate.current.visible = s.carry && s.mode === 'walk';
+    if (mark.current) { mark.current.rotation.y += dt * 2.4; mark.current.position.y = 3.3 + Math.sin(mark.current.rotation.y * 1.3) * 0.12; }
     if (want !== clip) setClip(want);
   });
 
   return (
-    <group ref={root}
-      onPointerOver={(e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); onHover({ kind: 'unit', id: mission.id }); }}
-      onPointerOut={() => onHover(null)}
-      onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onPick(mission.id); }}>
-      <group ref={body}>
-        <mesh geometry={HIT_GEO} material={HIT_MAT} position={[0, 1.4, 0]} dispose={null} />
+    <group ref={root}>
+      <group ref={body}><group scale={BOT_GROW}>
+        {/* Pointer events live on this invisible cylinder only: R3F raycasts an event owner's whole subtree, and
+            raycasting 40 skinned bots on every pointer move froze the town (user 2026-12-15 "seems to freeze"). */}
+        <mesh geometry={HIT_GEO} material={HIT_MAT} position={[0, 1.4, 0]} dispose={null}
+          onPointerOver={(e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); onHover({ kind: 'unit', id: mission.id }); }}
+          onPointerOut={() => onHover(null)}
+          onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onPick(mission.id); }} />
         <ContactShadow radius={0.9} />
         {selected && <mesh geometry={SEL_GEO} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.09, 0]} dispose={null}>
           <meshBasicMaterial color="#ffffff" transparent opacity={0.95} depthWrite={false} />
         </mesh>}
+        {mission.status === 'working' && <mesh ref={mark} geometry={MARK_GEO} material={markMat(tint)} position={[0, 3.3, 0]} dispose={null} />}
         <mesh ref={crate} geometry={CRATE_GEO} material={CRATE_MAT} position={[0, 1.75, 0.55]} visible={false} castShadow dispose={null} />
         <Suspense fallback={null}><RudyGlbAgent clip={clip} tint={tint} scale={BOT_SCALE} /></Suspense>
-      </group>
+      </group></group>
     </group>
   );
-}
+}, (a, b) => a.mission.id === b.mission.id && a.mission.status === b.mission.status && a.mission.department === b.mission.department
+  && a.selected === b.selected && a.reduced === b.reduced && a.graph === b.graph && a.lotBy === b.lotBy
+  && a.onHover === b.onHover && a.onPick === b.onPick); // the feed polls every 1.5 s with fresh objects; skip no-op re-renders
 
 // ---------------------------------------------------------------- the town
 export function RudyTown({ missions, selectedId, onSelect, setHover, picked, onPick, reduced }: {

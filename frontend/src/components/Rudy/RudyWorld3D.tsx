@@ -53,7 +53,7 @@ function TownScene({ missions, selectedId, onSelect, setHover, reduced, focus, s
       <RudySea reduced={reduced} />
       <hemisphereLight args={['#e4f3ff', '#4a3a28', 0.7 + sky.light * 0.5]} />
       <SkyFx sky={sky} reduced={reduced} box={{ x: 90, y0: 0, y1: 40, z0: -90, z1: 90 }} />
-      <directionalLight position={[-40, 70, 30]} intensity={1.3 + sky.light * 1.2} color="#ffe3bd" castShadow shadow-mapSize={[4096, 4096]}
+      <directionalLight position={[-40, 70, 30]} intensity={1.3 + sky.light * 1.2} color="#ffe3bd" castShadow shadow-mapSize={[2048, 2048]}
         shadow-bias={-0.0004} shadow-normalBias={0.03} shadow-camera-left={-90} shadow-camera-right={90} shadow-camera-top={90} shadow-camera-bottom={-90} shadow-camera-far={300} />
       <directionalLight position={[50, 30, -40]} intensity={0.35 + sky.light * 0.25} color="#a9c8ff" />
       <RudyTown missions={shown} selectedId={selectedId} onSelect={onSelect} setHover={setHover} picked={picked} onPick={onPick} reduced={reduced} />
@@ -118,7 +118,12 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
     const open = missions.slice(0, FLOOR_ASSIGNMENT_LIMIT).filter((m) => m.status !== 'done' && m.status !== 'cancelled');
     return skyFor(new Date().getHours(), 0, open.length) // no stormy 'something is stuck' weather;
   }, [missions]);
-  const fly = (at: [number, number, number]) => setFocus((f) => ({ at, n: (f?.n ?? 0) + 1 }));
+  const fly = (at: [number, number, number], dir?: [number, number, number]) => setFocus((f) => ({ at, n: (f?.n ?? 0) + 1, dir }));
+  /** Zoom to a building from in front of its door, a little above, so you watch bots go in and out. */
+  const flyTo = (id: BuildingId) => {
+    const l = lotPos(id); const fx = l.door[0] - l.pos[0]; const fz = l.door[1] - l.pos[1];
+    fly([l.pos[0], BUILDINGS[id].height / 3, l.pos[1]], [fx, Math.hypot(fx, fz) * 0.9, fz]);
+  };
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     // One Esc dismisses the keyboard inspector and leaves full window together.
@@ -156,9 +161,9 @@ export function RudyWorld3D({ missions, selectedId, onSelect, onStationSelect, o
       <Inspector hover={hover} selected={hover || keyInspect ? selected : undefined} missions={missions} />
       {mode === 'field' && <RudyGeneralOverlay overlay={generalOverlay} say={say} onOpen={openChat} />}
       <RudyAskWidget missions={missions} onOpen={onSelect} onOpenChange={setAskOpen} openSignal={openSignal} onSay={setSay} />
-      {!askOpen && <TownMinimap missions={shown} onFocus={fly} onPick={setPicked} />}
+      {!askOpen && <TownMinimap missions={shown} onFly={flyTo} onPick={setPicked} />}
       {picked && <TownBuildingCard id={picked} missions={shown} onClose={() => setPicked(null)} onSelect={onSelect}
-        onFly={() => { const l = lotPos(picked); fly([l.pos[0], BUILDINGS[picked].height / 3, l.pos[1]]); }}
+        onFly={() => flyTo(picked)}
         onOpenList={onStationSelect} />}
       {progress && <RudyProgress missions={missions} onOpenMission={onSelect} onClose={() => setProgress(false)} />}
       {forces && <RudyForces onClose={() => setForces(false)} />}

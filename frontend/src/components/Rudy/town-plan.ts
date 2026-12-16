@@ -166,8 +166,9 @@ export function itinerary(m: RudyMission): Stop[] {
     case 'working': {
       const errand = ERRANDS.filter((b) => b !== home)[h % 3];
       return [
-        { at: home, inside: true, secs: 10 + (h % 7), act: 'work' },
-        { at: home, inside: false, secs: 4, act: 'work' },
+        // Mostly working in view outside the door (user: "so i can see them working"), with short trips inside.
+        { at: home, inside: true, secs: 5 + (h % 4), act: 'work' },
+        { at: home, inside: false, secs: 11 + (h % 6), act: 'work' },
         { at: errand, inside: errand !== 'mess', secs: errand === 'mess' ? 5 : 4, act: errand === 'mess' ? 'idle' : 'work' },
       ];
     }
@@ -202,5 +203,6 @@ export function standSpot(lot: Lot, slot: number): V2 {
   const L = Math.hypot(out[0], out[1]) || 1;
   const fx = out[0] / L; const fz = out[1] / L; // facing out of the door
   const col = (slot % 5) - 2; const row = Math.floor(slot / 5) % 3;
-  return [lot.door[0] + fx * (1.6 + row * 1.5) - fz * col * 1.5, lot.door[1] + fz * (1.6 + row * 1.5) + fx * col * 1.5];
+  const gap = 2.4; // bots are drawn 1.6x (BOT_GROW), so they need ~2.4 between them
+  return [lot.door[0] + fx * (2.4 + row * gap) - fz * col * gap, lot.door[1] + fz * (2.4 + row * gap) + fx * col * gap];
 }

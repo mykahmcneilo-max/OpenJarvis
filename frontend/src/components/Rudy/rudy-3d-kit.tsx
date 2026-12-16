@@ -78,7 +78,8 @@ export function Label({ text, sub, position, scale = [4, 1] }: {
   );
 }
 
-export type Focus = { at: [number, number, number]; n: number } | null;
+/** `dir` (optional): look from this side, e.g. a building's front; otherwise keep the current viewing angle. */
+export type Focus = { at: [number, number, number]; n: number; dir?: [number, number, number] } | null;
 
 /** Pan/zoom camera; rotation only where the view allows it (the Cutaway is a flat cross-section).
  *  `focus` flies the camera to a spot (minimap click or double-click); any drag cancels the flight. */
@@ -112,7 +113,7 @@ export function Controls({ rotate = true, target = [0, 0, 0], minDistance = 10, 
   useEffect(() => {
     if (!focus) return;
     const t = new THREE.Vector3(...focus.at);
-    const dir = camera.position.clone().sub(controls.target).normalize();
+    const dir = focus.dir ? new THREE.Vector3(...focus.dir).normalize() : camera.position.clone().sub(controls.target).normalize();
     const c = t.clone().add(dir.multiplyScalar(focusDistance));
     if (reduced) {
       controls.target.copy(t);
