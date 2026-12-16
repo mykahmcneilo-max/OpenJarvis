@@ -14,6 +14,7 @@ import { Label, type Hover } from './rudy-3d-kit';
 import {
   BUILDINGS, ROAD, SPOKES, buildGraph, hashId, itinerary, lots, standSpot, walkPath,
   type BuildingId, type Graph, type Lot, type Stop, type V2,
+  stepAlong,
 } from './town-plan';
 
 export const TOWN_HOME_CAM: [number, number, number] = [0, 84, 96];
@@ -306,16 +307,11 @@ const TownBot = memo(function TownBot({ mission, graph, lotBy, selected, onHover
     }
     if (s.mode === 'walk') {
       want = 'walk';
-      let step = WALK * dt;
-      while (step > 0 && s.seg < s.path.length) {
-        const [tx, tz] = s.path[s.seg];
-        const dx = tx - g.position.x; const dz = tz - g.position.z; const d = Math.hypot(dx, dz);
-        if (d < 1e-3) { s.seg++; continue; }
-        const k = Math.min(1, step / d);
-        g.position.x += dx * k; g.position.z += dz * k; step -= d * k;
-        const yaw = Math.atan2(dx, dz); const dy = Math.atan2(Math.sin(yaw - g.rotation.y), Math.cos(yaw - g.rotation.y));
+      const r = stepAlong([g.position.x, g.position.z], s.path, s.seg, WALK * Math.min(dt, 0.25));
+      g.position.x = r.pos[0]; g.position.z = r.pos[1]; s.seg = r.seg;
+      if (r.heading !== null) {
+        const dy = Math.atan2(Math.sin(r.heading - g.rotation.y), Math.cos(r.heading - g.rotation.y));
         g.rotation.y += dy * Math.min(1, dt * 10);
-        if (k >= 1) s.seg++;
       }
       if (s.seg >= s.path.length) { s.mode = 'stay'; s.left = stop.secs; }
     } else {

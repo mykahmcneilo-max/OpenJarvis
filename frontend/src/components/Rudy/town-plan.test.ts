@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RudyMission } from '../../lib/rudy-feed';
-import { BUILDING_IDS, BUILDINGS, ROAD, buildGraph, buildingFor, itinerary, lots, onDuty, route, walkPath } from './town-plan';
+import { BUILDING_IDS, BUILDINGS, ROAD, buildGraph, buildingFor, itinerary, lots, onDuty, route, stepAlong, walkPath } from './town-plan';
 
 const mission = (status: string, department = 'appdev', id = 'm1'): RudyMission =>
   ({ id, playbook: 'Build it', status, step: 1, total_steps: 3, department });
@@ -66,5 +66,21 @@ describe('RUDY Town plan', () => {
   it('puts missions still in play on the map before finished ones', () => {
     const list = [mission('done', 'appdev', 'a'), mission('done', 'appdev', 'b'), mission('working', 'appdev', 'c')];
     expect(onDuty(list, 2).map((m) => m.id)).toEqual(['c', 'a']);
+  });
+
+  it('stepAlong always finishes and still arrives (froze the app when it could spin forever)', () => {
+    let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let t = 0; t < 20000; t++) {
+      const target: [number, number] = [(rnd() - 0.5) * 100, (rnd() - 0.5) * 100];
+      const step = rnd() * 0.5;
+      const r = stepAlong([target[0] - step * 0.999999, target[1]], [target, [0, 0]], 0, step);
+      expect(Number.isFinite(r.pos[0]) && Number.isFinite(r.pos[1])).toBe(true);
+    }
+    let pos: [number, number] = [0, 0]; let seg = 0; let frames = 0;
+    const path: [number, number][] = [[10, 0], [10, 10], [-5, 10], [-5, -20]];
+    while (seg < path.length && frames < 2000) { const r = stepAlong(pos, path, seg, 8.5 / 60); pos = r.pos; seg = r.seg; frames++; }
+    expect(seg).toBe(path.length);
+    expect(frames).toBeLessThan(470);
+    expect(stepAlong([NaN, 0], path, 0, 1).pos).toEqual([-5, -20]);
   });
 });

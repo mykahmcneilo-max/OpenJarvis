@@ -206,3 +206,22 @@ export function standSpot(lot: Lot, slot: number): V2 {
   const gap = 2.4; // bots are drawn 1.6x (BOT_GROW), so they need ~2.4 between them
   return [lot.door[0] + fx * (2.4 + row * gap) - fz * col * gap, lot.door[1] + fz * (2.4 + row * gap) + fx * col * gap];
 }
+
+/**
+ * Move a walker up to `step` units along `path` from segment `seg`. Returns the new position and segment.
+ * Bounded on purpose: an unbounded `while (step > 0)` can spin forever on a float leftover (step shrinks to a
+ * denormal, step / d underflows to 0) and froze the whole app (user 2026-12-15 "it froze again").
+ */
+export function stepAlong(pos: V2, path: V2[], seg: number, step: number): { pos: V2; seg: number; heading: number | null } {
+  let [x, z] = pos; let heading: number | null = null;
+  for (let guard = 0; guard < 16 && step > 1e-6 && seg < path.length; guard++) {
+    const [tx, tz] = path[seg];
+    const dx = tx - x; const dz = tz - z; const d = Math.hypot(dx, dz);
+    if (!(d >= 1e-3)) { seg++; continue; } // also skips NaN
+    heading = Math.atan2(dx, dz);
+    if (step >= d) { x = tx; z = tz; step -= d; seg++; }
+    else { x += dx * (step / d); z += dz * (step / d); step = 0; }
+  }
+  if (!Number.isFinite(x) || !Number.isFinite(z)) { const end = path[path.length - 1] ?? [0, 0]; return { pos: [end[0], end[1]], seg: path.length, heading }; }
+  return { pos: [x, z], seg, heading };
+}
