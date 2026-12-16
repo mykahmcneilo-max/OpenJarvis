@@ -563,11 +563,11 @@ SPEC: list[tuple] = [
         "TikTok Scout",
         1,
         "script",
-        120,
+        180,
         "run_playbook",
         {"cycle": ["tiktok.check_saves"]},
-        # User 2026-11-19: pull the saved TikToks "every 2 hour"; 2026-12-16: "i should be seeing bots check my
-        # tictok saves". One of the four clip analysts became this scout so the army stays at 200.
+        # User 2026-12-16: "this should be done automatic and it should check if theri new vids every 3 hr".
+        # One of the four clip analysts became this scout so the army stays at 200.
         "TikTok scout: look through the saved AI TikTok collections and review every new video. Read-only on TikTok.",
     ),
     (

@@ -7,7 +7,7 @@ bots check my tictok saves and grabbing relevant stuff".
 Read-only on TikTok: it reuses ``~/.openjarvis/rudy/tiktok_fullwatch.py`` (logged-in RUDY Chrome profile; never
 posts, likes, follows, comments or unfavorites). The quick look runs inside the job; the slow full watch (download,
 transcript, on-screen text, comments -> one Obsidian report per video) runs in the background so the bot roster is
-never held up.
+never held up. Runs every 3 hours (user 2026-12-16).
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ FULLWATCH = RUDY / "tiktok_fullwatch.py"
 BROWSER_PY = Path.home() / ".local" / "share" / "rudy-browser" / "Scripts" / "python.exe"
 LOCK = RUDY / "tiktok-fullwatch.running"
 LOG = RUDY / "tiktok_fullwatch.log"
-WATCH_PER_RUN = 3
+WATCH_PER_RUN = 30  # every new save each round (user 2026-12-16: all of them, automatically)
 LIST_TIMEOUT = 300
 STALE_LOCK = 3 * 3600
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -54,10 +54,11 @@ def summary(cols: list[str], vids: list[tuple[str, str]], started: bool, busy: b
     where = " and ".join(f'"{c}"' for c in cols) or "your saved collections"
     if not vids:
         return f"Looked through {where}. Every saved video has already been reviewed."
-    who = ", ".join(f"@{a}" for a, _ in vids[:WATCH_PER_RUN])
+    who = ", ".join(f"@{a}" for a, _ in vids[:3])
     head = f"Found {len(vids)} saved video{'s' if len(vids) != 1 else ''} in {where} not reviewed yet."
     if started:
-        return f"{head} Watching the next {min(WATCH_PER_RUN, len(vids))} now ({who}); reports go to Obsidian."
+        more = f" and {len(vids) - 3} more" if len(vids) > 3 else ""
+        return f"{head} Watching {'them' if len(vids) <= WATCH_PER_RUN else f'the next {WATCH_PER_RUN}'} now ({who}{more}); reports go to Obsidian."
     if busy:
         return f"{head} Still watching the last batch; the rest come next round."
     return head
