@@ -1,0 +1,1 @@
+script-src 'self'; style-src 'self'; connect-src self ws: wss:
