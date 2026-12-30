@@ -47,19 +47,19 @@ KINDS = ("code", "design", "art", "test", "doc")
 OPEN = ("backlog", "todo", "doing", "review", "build")
 MAX_OPEN = 30
 MAX_BUILDS_WAITING = 2
-RULES = (
-    "RULES: never touch src/openjarvis/engine/nim.py or tests/engine/test_nim.py; don't commit or push (the General "
-    "runs the tests and commits); never hardcode phone numbers, emails or secrets (the fork is PUBLIC); never "
-    "download models; no outbound messages, accounts or billing. Add 3 lines to "
-    f"{os.environ.get('RUDY_SHIFT_LOG', str(Path.home() / 'Documents' / 'Jarvis Notes' / 'Agents' / 'RUDY Shift Log.md'))} "
-    "under '### <time> Cody.1'."
-)
-
-# ── paths ────────────────────────────────────────────────────────────────────
 def vault() -> Path:
     return Path(
         os.environ.get("RUDY_VAULT", Path.home() / "Documents" / "Jarvis Notes")
     )
+
+
+RULES = (
+    "RULES: never touch src/openjarvis/engine/nim.py or tests/engine/test_nim.py; don't commit or push (the General "
+    "runs the tests and commits); never hardcode phone numbers, emails or secrets (the fork is PUBLIC); never "
+    "download models; no outbound messages, accounts or billing. Add 3 lines to "
+    f"{os.environ.get('RUDY_SHIFT_LOG', str(vault() / 'Agents' / 'RUDY Shift Log.md'))} "
+    "under '### <time> Cody.1'."
+)
 
 
 def company_dir() -> Path:
