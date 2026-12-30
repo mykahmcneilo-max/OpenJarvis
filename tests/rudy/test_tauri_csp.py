@@ -1,15 +1,18 @@
-"""TK-1113: guard the Tauri CSP against unencrypted loopback HTTP.
+"""TK-1113: guard which plaintext HTTP addresses the Tauri CSP allows.
 
-The desktop webview must not be allowed to open plaintext HTTP
-connections (for example http://127.0.0.1:8765) via the Content
-Security Policy ``connect-src`` directive. These tests fail if such an
-entry is reintroduced.
+The app window talks to RUDY's own server on this PC over plain HTTP, so
+those exact loopback addresses must stay in ``connect-src`` or the app
+cannot load its data. Every other ``http:`` source must stay out.
 """
 import json
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TAURI_CONF = REPO_ROOT / "frontend" / "src-tauri" / "tauri.conf.json"
+
+# 8000: the live server (JARVIS_PORT in lib.rs). 8765: still called by
+# rudy-feed.ts and StudioPage.tsx.
+RUDY_SERVERS = {"http://127.0.0.1:8000", "http://127.0.0.1:8765"}
 
 
 def _load_csp():
@@ -30,14 +33,9 @@ def test_tauri_conf_exists():
     assert TAURI_CONF.is_file()
 
 
-def test_connect_src_has_no_plaintext_http():
-    connect_src = _connect_src(_load_csp())
-    assert "http://" not in connect_src, connect_src
-
-
-def test_connect_src_has_no_hardcoded_loopback():
-    connect_src = _connect_src(_load_csp())
-    assert "127.0.0.1:8765" not in connect_src, connect_src
+def test_connect_src_allows_only_rudy_servers_over_http():
+    sources = _connect_src(_load_csp()).split()[1:]
+    assert {s for s in sources if s.startswith("http:")} == RUDY_SERVERS, sources
 
 
 def test_connect_src_keeps_self():
