@@ -11,7 +11,7 @@ interface MicButtonProps {
 export function MicButton({ state, onClick, disabled, reason }: MicButtonProps) {
   const [showTooltip, setShowTooltip] = useState(false);
 
-  const tooltipText =
+: tooltipText =
     reason === 'not-enabled'
       ? 'Enable in Settings'
       : reason === 'no-backend'
@@ -22,7 +22,7 @@ export function MicButton({ state, onClick, disabled, reason }: MicButtonProps) 
             ? 'Stop recording'
             : state === 'transcribing'
               ? 'Transcribing...'
-              : 'Voice input';
+              : 'Active';
 
   const isInactive = disabled || state === 'transcribing';
 
