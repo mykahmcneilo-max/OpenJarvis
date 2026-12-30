@@ -50,10 +50,10 @@ MAX_BUILDS_WAITING = 2
 RULES = (
     "RULES: never touch src/openjarvis/engine/nim.py or tests/engine/test_nim.py; don't commit or push (the General "
     "runs the tests and commits); never hardcode phone numbers, emails or secrets (the fork is PUBLIC); never "
-    "download models; no outbound messages, accounts or billing. Add 3 lines to C:/Users/Uoza/Documents/Jarvis "
-    "Notes/Agents/RUDY Shift Log.md under '### <time> Cody.1'."
+    "download models; no outbound messages, accounts or billing. Add 3 lines to "
+    f"{os.environ.get('RUDY_SHIFT_LOG', str(Path.home() / 'Documents' / 'Jarvis Notes' / 'Agents' / 'RUDY Shift Log.md'))} "
+    "under '### <time> Cody.1'."
 )
-
 
 # ── paths ────────────────────────────────────────────────────────────────────
 def vault() -> Path:
