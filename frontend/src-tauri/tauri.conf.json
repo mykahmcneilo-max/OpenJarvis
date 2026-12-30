@@ -57,7 +57,7 @@
   },
   "plugins": {
     "shell": {
-      "open": "(((mailto:\\w+)|(tel:\\w+)|(https?://\\w+)).+|obsidian://open\\?vault=Jarvis%20Notes&file=([A-Za-z0-9_.!~*'()-]|%[A-Fa-f0-9]{2})+)"
+      "open": "(((mailto:[^\\s?#]+(?:\\?[\\w.-]+=[\\w.-]+)*)|(tel:[\\d+\\-().\\s@/]+)|(https?:[/?][^\"]+))|obsidian://open\\?vault=Jarvis%20Notes&file=([A-Za-z0-9_.!~*'()-]|%[A-Fa-f0-9]{2})+)"
     },
     "updater": {
       "active": true,
