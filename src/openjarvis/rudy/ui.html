@@ -166,3 +166,5 @@ $("#send").onclick=send;$("#q").onkeydown=e=>{if(e.key==="Enter")send()};
 async function refresh(){try{await refreshRecruits()}finally{await tick()}}
 refresh();setInterval(refresh,1500);requestAnimationFrame(draw);
 </script></body></html>
+
+<div id='loading-screen' style='display:none;'>Loading...</div>
