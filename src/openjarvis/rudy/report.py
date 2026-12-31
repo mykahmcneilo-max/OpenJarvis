@@ -20,7 +20,6 @@ SCHEDULED_WORK = {
     "Deep Watch vision": "Read on-screen clues from saved clips",
 }
 
-
 def _task(row: dict, status: str, goal: str) -> dict:
     return {
         "id": row.get("id"),
