@@ -2,6 +2,14 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>RUDY Command</title>
 <style>
+/* Ensure icon background contrast for visibility */
+.icon-background {
+  background-color: var(--brand-icon-bg); /* Use brand-identity skill to validate color values */
+}
+.icon-foreground {
+  color: var(--brand-icon-fg); /* Use brand-identity skill to validate color values */
+}
+
 :root{--bg:#07080b;--panel:#0d1016;--line:#1d2430;--fg:#d9dfe7;--dim:#6b7686;--acc:#ff7a45;--ok:#4ade80;--warn:#fbbf24;--bad:#f87171;--rev:#60a5fa}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:13px/1.45 ui-monospace,"Cascadia Code",Consolas,monospace;height:100vh;display:flex;flex-direction:column}
 header{display:flex;align-items:center;gap:18px;padding:10px 16px;border-bottom:1px solid var(--line)}
