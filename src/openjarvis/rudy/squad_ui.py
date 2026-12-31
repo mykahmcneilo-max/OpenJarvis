@@ -1,4 +1,8 @@
 def render_squad(self):
+        # Implement hierarchical grid layout
+        self.render_hierarchical_grid()
+        # Display status indicators
+        self.display_status_indicators()
         current_route = self.router.current_route
         if current_route:
             self.add_visual_divider(current_route.name)
