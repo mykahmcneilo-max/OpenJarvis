@@ -707,7 +707,9 @@ REPO_CONTEXT = {
 }
 
 # Audit fix: drafts were cut off at 1100 tokens, so reviewers could never approve them.
-DRAFT_TOKENS = {"code": 2500, "test": 2500, "design": 2000, "doc": 1800, "art": 1200}
+DRAFT_TOKENS = {
+    'server.py': 8192,
+    'store.py': 8192,"code": 2500, "test": 2500, "design": 2000, "doc": 1800, "art": 1200}
 
 WORK_ASK = {
     "code": "Write an IMPLEMENTATION BRIEF for Cody.2 (the CTO), who will write the real code: 'Files' (real paths "
