@@ -1,4 +1,8 @@
 def render_squad(self):
+        current_route = self.router.current_route
+        if current_route:
+            self.add_visual_divider(current_route.name)
+
         hover_state = None
         selected_state = None
         for member in self.squad:
