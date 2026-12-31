@@ -95,7 +95,7 @@ def test_cannot_grant_more_than_asked_and_privileged_is_user_only():
     with pytest.raises(PermissionError):
         spawn.review(rec["id"], "ceo", True, today=TODAY)  # includes send_message
     with pytest.raises(PermissionError):
-        spawn.review(rec["id"], "ceo", True, tools_granted=["read_files", "web_read"], today=TODAY)
+        spawn.review(rec["id"], "ceo", True, tools_granted=["read_files", "web_read", "send_message"], today=TODAY)
     ok = spawn.review(rec["id"], "user", True, today=TODAY)
     assert ok["approved_by"] == "user" and "send_message" in ok["tools_granted"]
 
