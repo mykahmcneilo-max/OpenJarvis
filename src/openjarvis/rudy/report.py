@@ -11,6 +11,7 @@ from tempfile import NamedTemporaryFile
 
 from .playbooks import PLAYBOOKS
 from .store import Store, database_path
+import sqlite3
 
 ROSTER = Path(__file__).with_name("roster.json")
 SCHEDULED_WORK = {
