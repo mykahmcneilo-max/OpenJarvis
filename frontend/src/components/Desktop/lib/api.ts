@@ -151,7 +151,9 @@ export interface AgentTrace {
   steps: number;
 }
 
-export async function fetchLearningLog(apiUrl: string, agentId: string): Promise<LearningLogEntry[]> {
+export async function fetchLearningLog(apiUrl, agentId, searchTerm) {
+  const url = `${apiUrl}/v1/managed-agents/${agentId}/learning?query=${encodeURIComponent(searchTerm)}`;
+  return request<{ learning_log: LearningLogEntry[] }>(apiUrl, url);(apiUrl: string, agentId: string): Promise<LearningLogEntry[]> {
   const data = await request<{ learning_log: LearningLogEntry[] }>(apiUrl, `/v1/managed-agents/${agentId}/learning`);
   return data.learning_log || [];
 }

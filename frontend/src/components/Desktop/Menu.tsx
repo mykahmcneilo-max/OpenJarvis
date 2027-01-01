@@ -1,0 +1,1 @@
+const items = searchActive ? items.filter(item => item.action.includes('search')) : items;
