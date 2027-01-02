@@ -3,6 +3,7 @@ import { Outlet, useNavigate } from 'react-router';
 import { Sidebar } from './Sidebar/Sidebar';
 import { useIconMap } from '../types/layout';
 import { SystemPulse } from './SystemPulse';
+import { MissionList } from './MissionList';
 import { useAppStore } from '../lib/store';
 import { checkHealth } from '../lib/api';
 import { useChannelConversationSync } from '../lib/channelSync';
