@@ -59,7 +59,12 @@ export function Layout() {
 
       <div className="flex flex-1 min-h-0 relative z-10">
         <Sidebar />
-        {sidebarOpen && (
+sidebarOpen && (
+        <div className="flex items-center gap-2 px-3 py-2 text-sm shrink-0">
+          <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: 'var(--color-error)' }}></span>
+          <span>Leftmost Icon</span>
+        </div>
+      
 <button className="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded">
   Click me
 </button>
