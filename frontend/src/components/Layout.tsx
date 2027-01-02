@@ -60,7 +60,9 @@ export function Layout() {
       <div className="flex flex-1 min-h-0 relative z-10">
         <Sidebar />
         {sidebarOpen && (
-          />
+<button className="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded">
+  Click me
+</button>
         <main className="flex-1 flex flex-col min-w-0 h-full relative overflow-hidden" style={{ background: 'transparent' }}>
           <div className="flex-1 flex flex-col min-w-0 min-h-0 relative z-[2]">
             <Outlet />
